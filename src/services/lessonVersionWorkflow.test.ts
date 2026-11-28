@@ -35,7 +35,7 @@ describe('lesson version workflow', () => {
 
   it('builds a separate draft insertion payload without touching topics', () => {
     const payload = buildDraftInsertPayload('e5003f68-f3aa-404b-85a9-847cdb103a81', geometryDraftLesson, 'admin-1');
-    expect(payload).toEqual({ topic_id: 'e5003f68-f3aa-404b-85a9-847cdb103a81', lesson_content: geometryDraftLesson, status: 'draft', created_by: 'admin-1' });
+    expect(payload).toEqual({ topic_id: 'e5003f68-f3aa-404b-85a9-847cdb103a81', lesson_content: geometryDraftLesson, status: 'draft', created_by: 'admin-1', language: 'fr' });
     expect(payload).not.toHaveProperty('lesson_content_update');
   });
 

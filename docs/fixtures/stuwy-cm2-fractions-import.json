@@ -1,0 +1,118 @@
+{
+  "schema": "stuwy.external-lesson.v1",
+  "topic_id": "b8c901c9-839c-47e1-b416-70d833b7df01",
+  "country": "fr",
+  "grade": "cm2",
+  "subject": "f34e5bb1-34f0-41c8-aa3a-8f8b11f2f6de",
+  "language": "fr",
+  "objective_ids": [
+    "175bd3b1-ee3b-41a8-80d0-af31855d762a",
+    "160734aa-f1e9-43b4-917f-04438af84243",
+    "e080126b-89be-4a0e-9aea-2a98ca1f632f",
+    "0abd426d-7fec-46ca-bcf1-ef6ad343d7f3",
+    "ec67f46b-78bf-4f7b-b04a-8ad3144f573e",
+    "f48e0410-618f-4326-bd9c-2ab67f883d11",
+    "47b864a3-9e2b-4c52-9a16-bafe140b9bba",
+    "b12669fb-75f4-4b4b-a095-eca64e1391bc",
+    "243e9cdb-2132-406c-aad2-72cd3e4b4086",
+    "485de762-46dc-4520-a1f6-581af984391e"
+  ],
+  "lesson_content": {
+    "version": "2.1",
+    "topic_goal": "Interpréter, représenter, comparer et calculer avec des fractions dans des situations de partage et de mesure.",
+    "levels": [
+      {
+        "id": "cm2-fractions-real-level-1",
+        "level_number": 1,
+        "title": "Lire une fraction comme une quantité",
+        "purpose": "Relier numérateur, dénominateur et parts égales.",
+        "difficulty": "découverte",
+        "objective_ids": ["175bd3b1-ee3b-41a8-80d0-af31855d762a", "160734aa-f1e9-43b4-917f-04438af84243"],
+        "lesson": {
+          "lesson_goal": "Lire et représenter une fraction dans une situation de partage.",
+          "success_criteria": ["Je distingue le nombre total de parts du nombre de parts prises.", "Je représente la fraction avec des parts égales."],
+          "prerequisites": [{"id": "parts-egales-1", "description": "Comprendre qu'un tout peut être partagé en parts de même taille.", "prompt": "Les parts d'une fraction doivent-elles être égales ?", "type": "multiple_choice", "choices": ["Oui", "Non"], "expected_answer": "Oui", "remediation_hint": "Compare la taille des parts avant de les compter."}],
+          "misconceptions": [{"id": "compter-morceaux-1", "description": "Compter des morceaux inégaux comme des parts de fraction.", "detect_if": "L'élève accepte des parts de tailles différentes.", "feedback": "Une fraction partage le même tout en parts égales.", "remediation_strategy": "Repartager une barre en parts de même longueur."}],
+          "sequence": [
+            {"id": "l1-concept", "type": "concept", "title": "Le tout et ses parts", "content": "Dans 3/4, le 4 indique les quatre parts égales du tout et le 3 indique les parts choisies.", "representation": "\\frac{3}{4}", "key_points": [{"label": "Dénominateur", "text": "Il indique le nombre de parts égales."}, {"label": "Numérateur", "text": "Il indique le nombre de parts prises."}]},
+            {"id": "l1-visual", "type": "visual", "title": "Une tablette de chocolat", "content": "La tablette est partagée en quatre parts égales et trois sont prises.", "visual": {"kind": "fraction_bar", "purpose": "Voir la quantité prise.", "alt_text": "Une barre en quatre parts égales dont trois sont colorées.", "data": {"numerator": 3, "denominator": 4}}},
+            {"id": "l1-guided", "type": "guided_example", "context": "Une recette utilise trois quarts d'une tablette.", "steps": [{"instruction": "Compte les parts égales du tout.", "reason": "Le dénominateur est le nombre total de parts."}, {"instruction": "Compte les parts utilisées.", "reason": "Le numérateur est le nombre de parts prises."}]},
+            {"id": "l1-activity", "type": "interactive_activity", "content": "Construis la fraction demandée avec la barre.", "activity": {"schemaVersion": 1, "id": "cm2-real-fraction-select-1", "kind": "fraction-select", "schoolLevel": "CM2", "title": "Construire trois quarts", "prompt": "Sélectionne trois parts parmi quatre parts égales.", "target": {"n": 3, "d": 4}, "transfer": {"n": 2, "d": 3}}},
+            {"id": "l1-try", "type": "student_try", "question": "Quelle fraction représente deux parts prises sur cinq ?", "answer_type": "short_text", "correct_answer": "2/5", "hints": ["Le nombre du haut compte les parts prises."], "success_feedback": "Oui, 2/5 décrit deux parts sur cinq.", "error_feedback": "Compte d'abord les parts prises, puis toutes les parts égales."},
+            {"id": "l1-mastery", "type": "mastery_check", "content": "Vérifie que tu sais lire une fraction.", "questions": [{"id": "cm2-real-q-1", "question": "Dans 4/7, que représente 7 ?", "answer_type": "multiple_choice", "choices": ["Les parts prises", "Les parts égales du tout"], "correct_answer": "Les parts égales du tout", "skill": "Lire une fraction", "difficulty": 1, "success_feedback": "Exact.", "error_feedback": "Le dénominateur est le nombre total de parts égales."}]}
+          ],
+          "mastery": {"skills": ["Lire et représenter une fraction"], "threshold": 0.8}
+        }
+      },
+      {
+        "id": "cm2-fractions-real-level-2",
+        "level_number": 2,
+        "title": "Comparer des fractions simplement",
+        "purpose": "Comparer des fractions en utilisant le même tout et des représentations.",
+        "difficulty": "consolidation",
+        "objective_ids": ["e080126b-89be-4a0e-9aea-2a98ca1f632f", "0abd426d-7fec-46ca-bcf1-ef6ad343d7f3", "ec67f46b-78bf-4f7b-b04a-8ad3144f573e"],
+        "lesson": {
+          "lesson_goal": "Comparer deux fractions et les placer entre deux entiers.",
+          "success_criteria": ["Je compare des fractions qui ont le même dénominateur.", "Je peux expliquer une comparaison avec une barre ou une demi-droite."],
+          "prerequisites": [{"id": "parts-egales-2", "description": "Lire le numérateur et le dénominateur.", "prompt": "Quelle fraction est la plus grande : 3/8 ou 5/8 ?", "type": "multiple_choice", "choices": ["3/8", "5/8"], "expected_answer": "5/8", "remediation_hint": "Quand les dénominateurs sont identiques, compare les numérateurs."}],
+          "misconceptions": [{"id": "denominateur-plus-grand-2", "description": "Croire qu'un dénominateur plus grand rend toujours la fraction plus grande.", "detect_if": "L'élève compare uniquement les nombres du bas.", "feedback": "Il faut comparer la taille des parts et le nombre de parts prises.", "remediation_strategy": "Aligner deux barres qui représentent le même tout."}],
+          "sequence": [
+            {"id": "l2-concept", "type": "concept", "title": "Comparer avec le même dénominateur", "content": "Pour comparer 3/8 et 5/8, les parts ont la même taille. Cinq parts sont plus nombreuses que trois.", "representation": "\\frac{3}{8} < \\frac{5}{8}"},
+            {"id": "l2-visual", "type": "visual", "title": "Deux barres alignées", "content": "Les deux barres ont le même tout et huit parts égales.", "visual": {"kind": "comparison", "purpose": "Comparer les longueurs colorées.", "alt_text": "Deux barres de huit parts, trois puis cinq parts colorées.", "data": {"left": {"numerator": 3, "denominator": 8}, "right": {"numerator": 5, "denominator": 8}}}},
+            {"id": "l2-guided", "type": "guided_example", "context": "Deux élèves ont mangé 3/8 et 5/8 d'une pizza de même taille.", "steps": [{"instruction": "Vérifie que les dénominateurs sont identiques.", "reason": "Les parts comparées ont la même taille."}, {"instruction": "Compare 3 et 5.", "reason": "Cinq parts colorées représentent une plus grande quantité."}]},
+            {"id": "l2-activity", "type": "interactive_activity", "content": "Compare les parts colorées.", "activity": {"schemaVersion": 1, "id": "cm2-real-fraction-select-2", "kind": "fraction-select", "schoolLevel": "CM2", "title": "Comparer des parts", "prompt": "Sélectionne la fraction la plus grande.", "target": {"n": 5, "d": 8}, "transfer": {"n": 3, "d": 5}}},
+            {"id": "l2-try", "type": "student_try", "question": "Complète : 2/9 __ 7/9.", "answer_type": "short_text", "correct_answer": "<", "hints": ["Les dénominateurs sont identiques."], "success_feedback": "Oui, deux neuvièmes est inférieur à sept neuvièmes.", "error_feedback": "Compare les numérateurs quand le dénominateur est le même."},
+            {"id": "l2-mastery", "type": "mastery_check", "content": "Termine la comparaison.", "questions": [{"id": "cm2-real-q-2", "question": "Quelle fraction est la plus grande : 6/10 ou 4/10 ?", "answer_type": "multiple_choice", "choices": ["6/10", "4/10"], "correct_answer": "6/10", "skill": "Comparer des fractions", "difficulty": 2, "success_feedback": "Exact.", "error_feedback": "Les parts ont la même taille : compare 6 et 4."}]}
+          ],
+          "mastery": {"skills": ["Comparer et encadrer des fractions"], "threshold": 0.8}
+        }
+      },
+      {
+        "id": "cm2-fractions-real-level-3",
+        "level_number": 3,
+        "title": "Décomposer et additionner des fractions",
+        "purpose": "Décomposer une fraction et additionner des fractions de même dénominateur.",
+        "difficulty": "application",
+        "objective_ids": ["f48e0410-618f-4326-bd9c-2ab67f883d11", "47b864a3-9e2b-4c52-9a16-bafe140b9bba"],
+        "lesson": {
+          "lesson_goal": "Calculer une somme de fractions en conservant le dénominateur commun.",
+          "success_criteria": ["Je garde le même dénominateur pour des fractions de même taille.", "Je vérifie le résultat avec une représentation."],
+          "prerequisites": [{"id": "parts-egales-3", "description": "Comparer des fractions de même dénominateur.", "prompt": "Que vaut 2/7 + 3/7 ?", "type": "short_text", "expected_answer": "5/7", "remediation_hint": "Additionne les numérateurs et garde le dénominateur."}],
+          "misconceptions": [{"id": "addition-denominateurs-3", "description": "Additionner aussi les dénominateurs.", "detect_if": "L'élève répond 5/14.", "feedback": "Les septièmes restent des septièmes : seules les parts prises s'additionnent.", "remediation_strategy": "Colorier deux puis trois parts sur une barre en sept parts."}],
+          "sequence": [
+            {"id": "l3-concept", "type": "concept", "title": "Additionner des parts de même taille", "content": "Pour 2/7 + 3/7, on réunit deux parts et trois parts de même taille : 5/7.", "representation": "\\frac{2}{7}+\\frac{3}{7}=\\frac{5}{7}"},
+            {"id": "l3-visual", "type": "visual", "title": "La barre des septièmes", "content": "Une barre en sept parts montre les cinq parts réunies.", "visual": {"kind": "fraction_bar", "purpose": "Vérifier la somme par les longueurs.", "alt_text": "Une barre en sept parts dont cinq sont colorées.", "data": {"numerator": 5, "denominator": 7}}},
+            {"id": "l3-guided", "type": "guided_example", "context": "Une randonnée représente 2/7 le matin puis 3/7 l'après-midi.", "steps": [{"instruction": "Repère la taille commune : des septièmes.", "reason": "Les deux fractions ont le même dénominateur."}, {"instruction": "Additionne les numérateurs : 2 + 3.", "reason": "On compte les parts prises au total."}]},
+            {"id": "l3-activity", "type": "interactive_activity", "content": "Construis les parts réunies.", "activity": {"schemaVersion": 1, "id": "cm2-real-fraction-bar-3", "kind": "fraction-bar", "schoolLevel": "CM2", "title": "Réunir des fractions", "prompt": "Montre 2/7 + 3/7 avec deux barres.", "left": {"n": 2, "d": 7}, "right": {"n": 3, "d": 7}, "targetDenominator": 7, "transfer": {"left": {"n": 1, "d": 5}, "right": {"n": 2, "d": 5}, "targetDenominator": 5}}},
+            {"id": "l3-try", "type": "student_try", "question": "Calcule 4/9 + 2/9.", "answer_type": "short_text", "correct_answer": "6/9", "hints": ["Les neuvièmes gardent la même taille."], "success_feedback": "Bravo : 4/9 + 2/9 = 6/9.", "error_feedback": "Additionne 4 et 2, mais garde 9 au dénominateur."},
+            {"id": "l3-mastery", "type": "mastery_check", "content": "Vérifie le calcul d'une somme.", "questions": [{"id": "cm2-real-q-3", "question": "Quel est le résultat de 1/6 + 4/6 ?", "answer_type": "short_text", "correct_answer": "5/6", "skill": "Additionner des fractions", "difficulty": 3, "success_feedback": "Exact.", "error_feedback": "Les dénominateurs restent égaux à 6."}]}
+          ],
+          "mastery": {"skills": ["Additionner des fractions de même dénominateur"], "threshold": 0.8}
+        }
+      },
+      {
+        "id": "cm2-fractions-real-level-4",
+        "level_number": 4,
+        "title": "Résoudre un problème de fractions et transférer",
+        "purpose": "Choisir une représentation et transférer le raisonnement à une situation nouvelle.",
+        "difficulty": "transfert",
+        "objective_ids": ["b12669fb-75f4-4b4b-a095-eca64e1391bc", "243e9cdb-2132-406c-aad2-72cd3e4b4086", "485de762-46dc-4520-a1f6-581af984391e"],
+        "lesson": {
+          "lesson_goal": "Résoudre et expliquer un problème où une fraction décrit une quantité.",
+          "success_criteria": ["Je choisis une représentation adaptée.", "Je calcule et j'explique le résultat dans le contexte."],
+          "prerequisites": [{"id": "parts-egales-4", "description": "Additionner des fractions de même dénominateur.", "prompt": "Quelle opération convient pour réunir 2/8 et 3/8 ?", "type": "multiple_choice", "choices": ["Une addition", "Une soustraction"], "expected_answer": "Une addition", "remediation_hint": "Réunir des quantités correspond à une addition."}],
+          "misconceptions": [{"id": "resultat-sans-contexte-4", "description": "Donner un calcul sans interpréter la quantité obtenue.", "detect_if": "L'élève écrit seulement une fraction sans unité ni phrase.", "feedback": "Une solution explique ce que la fraction représente dans le problème.", "remediation_strategy": "Relire la question et rédiger une phrase-réponse."}],
+          "sequence": [
+            {"id": "l4-concept", "type": "concept", "title": "Du calcul au problème", "content": "Dans un problème, la fraction calculée doit être reliée à la quantité demandée et vérifiée par une estimation.", "representation": "\\frac{2}{5}+\\frac{1}{5}=\\frac{3}{5}"},
+            {"id": "l4-visual", "type": "visual", "title": "Un bidon rempli", "content": "Deux cinquièmes puis un cinquième du bidon sont utilisés.", "visual": {"kind": "fraction_bar", "purpose": "Modéliser la quantité totale utilisée.", "alt_text": "Un bidon représenté par une barre en cinq parts, trois colorées.", "data": {"numerator": 3, "denominator": 5}}},
+            {"id": "l4-guided", "type": "guided_example", "context": "Une classe utilise 2/5 d'un bidon le matin et 1/5 l'après-midi.", "steps": [{"instruction": "Repère les quantités et leur unité commune.", "reason": "Les deux quantités sont des cinquièmes du même bidon."}, {"instruction": "Calcule puis écris une phrase-réponse.", "reason": "Le résultat doit répondre au problème, pas seulement donner un nombre."}]},
+            {"id": "l4-activity", "type": "interactive_activity", "content": "Modélise une situation nouvelle avec la barre.", "activity": {"schemaVersion": 1, "id": "cm2-real-fraction-bar-4", "kind": "fraction-bar", "schoolLevel": "CM2", "title": "Transférer au bidon", "prompt": "Représente 3/5 de bidon utilisé.", "left": {"n": 2, "d": 5}, "right": {"n": 1, "d": 5}, "targetDenominator": 5, "transfer": {"left": {"n": 3, "d": 4}, "right": {"n": 1, "d": 4}, "targetDenominator": 4}}},
+            {"id": "l4-try", "type": "student_try", "question": "Lina parcourt 3/8 km puis 2/8 km. Quelle distance parcourt-elle ?", "answer_type": "short_text", "correct_answer": "5/8 km", "hints": ["Les deux distances sont exprimées en huitièmes.", "Additionne les numérateurs et conserve l'unité."], "success_feedback": "Oui, Lina parcourt 5/8 km.", "error_feedback": "Réunis les huitièmes puis ajoute l'unité kilomètre."},
+            {"id": "l4-mastery", "type": "mastery_check", "content": "Vérifie le transfert dans une situation réelle.", "questions": [{"id": "cm2-real-q-4", "question": "Une recette utilise 2/6 L puis 1/6 L. Quelle quantité est utilisée ?", "answer_type": "short_text", "correct_answer": "3/6 L", "skill": "Résoudre un problème de fractions", "difficulty": 4, "success_feedback": "Exact, et tu peux simplifier ensuite si demandé.", "error_feedback": "Les litres sont des sixièmes : additionne 2 et 1."}]}
+          ],
+          "mastery": {"skills": ["Résoudre et transférer un problème de fractions"], "threshold": 0.8}
+        }
+      }
+    ]
+  }
+}

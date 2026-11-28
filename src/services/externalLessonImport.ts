@@ -10,6 +10,7 @@ export type ExternalLessonTopicContext = {
   subjectName?: string | null;
   objectiveIds: string[];
   objectiveTexts?: Record<string, string>;
+  requestedLanguage?: 'fr' | 'en';
 };
 
 export type ExternalLessonImport = {
@@ -79,6 +80,7 @@ export function validateExternalLessonImport(input: ExternalLessonImport, topic:
   if (normalize(input.country) !== normalize(topic.countryCode)) add('country', `Must match curriculum country ${topic.countryCode ?? '—'}.`);
   if (normalize(input.grade) !== normalize(topic.gradeCode)) add('grade', `Must match curriculum grade ${topic.gradeCode ?? '—'}.`);
   if (normalize(input.subject) !== normalize(topic.subjectId) && normalize(input.subject) !== normalize(topic.subjectName)) add('subject', `Must match curriculum subject ${topic.subjectId ?? topic.subjectName ?? '—'}.`);
+  if (topic.requestedLanguage && input.language !== topic.requestedLanguage) add('language', `Must match the selected language ${topic.requestedLanguage}.`);
   const expectedObjectives = new Set(topic.objectiveIds);
   const importedObjectives = new Set(input.objective_ids);
   input.objective_ids.forEach((id) => { if (!expectedObjectives.has(id)) add('objective_ids', `Objective ${id} is not linked to the selected topic.`); });
@@ -95,7 +97,8 @@ export function validateExternalLessonImport(input: ExternalLessonImport, topic:
     if (titles.has(normalize(item.title))) add(`${path}.title`, 'Level titles must be distinct.'); else titles.add(normalize(item.title));
     if (ids.has(String(item.id))) add(`${path}.id`, 'Level identifiers must be unique across the lesson.'); else ids.add(String(item.id));
     const levelObjectives = Array.isArray(item.objective_ids) ? item.objective_ids : [];
-    levelObjectives.forEach((id) => { if (ids.has(String(id))) add(`${path}.objective_ids`, `Identifier ${String(id)} is duplicated as a level identifier.`); });
+    if (levelObjectives.length === 0) add(`${path}.objective_ids`, 'Each level must declare at least one curriculum objective.');
+    levelObjectives.forEach((id) => { if (!expectedObjectives.has(String(id))) add(`${path}.objective_ids`, `Objective ${String(id)} is not linked to the selected topic.`); });
     const lesson = record(item.lesson);
     const sequence = Array.isArray(lesson?.sequence) ? lesson.sequence : [];
     sequence.forEach((block, blockIndex) => {
@@ -119,4 +122,29 @@ export function validateExternalLessonImport(input: ExternalLessonImport, topic:
 export function buildLessonGenerationBrief(topic: ExternalLessonTopicContext, language: 'fr' | 'en' = 'fr'): string {
   const objectiveLines = topic.objectiveIds.map((id) => `- ${id}: ${topic.objectiveTexts?.[id] ?? 'Use the curriculum objective text linked to this ID.'}`).join('\n');
   return `STUWY EXTERNAL LESSON GENERATION BRIEF\nSchema: stuwy.external-lesson.v1\nLanguage: ${language}\nCountry: ${topic.countryCode ?? ''}\nGrade: ${topic.gradeCode ?? ''}\nSubject: ${topic.subjectId ?? topic.subjectName ?? ''}\nTopic ID: ${topic.id}\nTopic: ${topic.name}\n\nCURRICULUM OBJECTIVES (use every ID exactly)\n${objectiveLines}\n\nOUTPUT\nReturn JSON only, with no Markdown fences, matching this shape:\n{"schema":"stuwy.external-lesson.v1","topic_id":"${topic.id}","country":"${topic.countryCode ?? ''}","grade":"${topic.gradeCode ?? ''}","subject":"${topic.subjectId ?? ''}","language":"${language}","objective_ids":${JSON.stringify(topic.objectiveIds)},"lesson_content":{"version":"2.1","topic_goal":"...","levels":[...]}}\n\nCONTRACT\nUse exactly four levels numbered 1–4. Each level needs a distinct title, purpose, objective_ids, and lesson with explanations, varied real-life examples, at least one visual and mathematical representation, guided practice, independent practice, hints, corrective feedback, and a mastery_check. Use only the seven supported interactive activities: fraction-select, fraction-bar, coordinate-plane, algebra-tiles, linear-function, line-fit, equation-decomposition. Use valid JSON numbers (decimal point, never a locale comma). Do not include prose outside the JSON.`;
+}
+
+export function buildCompleteLessonGenerationBrief(topic: ExternalLessonTopicContext, language: 'fr' | 'en' = 'fr'): string {
+  const objectiveLines = topic.objectiveIds.map((id) => '- ' + id + ': ' + (topic.objectiveTexts?.[id] ?? 'Use the linked curriculum objective text.')).join('\n');
+  const envelope = JSON.stringify({ schema: 'stuwy.external-lesson.v1', topic_id: topic.id, country: topic.countryCode ?? '', grade: topic.gradeCode ?? '', subject: topic.subjectId ?? '', language, objective_ids: topic.objectiveIds, lesson_content: { version: '2.1', topic_goal: '...', levels: [] } });
+  return [
+    'STUWY EXTERNAL LESSON GENERATION BRIEF',
+    'Return JSON only; never add Markdown fences, comments or prose.',
+    'Schema: stuwy.external-lesson.v1',
+    'Country: ' + (topic.countryCode ?? '') + ' | Grade: ' + (topic.gradeCode ?? '') + ' | Subject: ' + (topic.subjectId ?? topic.subjectName ?? ''),
+    'Topic ID: ' + topic.id + ' | Topic: ' + topic.name + ' | Language: ' + language,
+    '', 'REAL CURRICULUM OBJECTIVES — use every ID exactly', objectiveLines,
+    '', 'ENVELOPE EXAMPLE', envelope,
+    '', 'LESSON CONTRACT',
+    'lesson_content.version is 2.1. Include topic_goal and exactly four levels numbered 1, 2, 3, 4. Every level has a unique id and title, purpose, difficulty, objective_ids containing only linked IDs, and lesson.',
+    'Every lesson has lesson_goal, success_criteria, prerequisites with id/description/prompt/type/expected_answer/remediation_hint, misconceptions with id/description/detect_if/feedback/remediation_strategy, sequence and mastery with skills/threshold. Every block and activity id is globally unique.',
+    '', 'SUPPORTED BLOCKS',
+    'hook, concept, rule, visual, prediction, guided_example, student_try, feedback_checkpoint, contrast, worked_example, reflection, mastery_check, interactive_activity. Use the exact fields of the existing Stuwy contract; do not invent fields.',
+    '', 'SUPPORTED VISUALS',
+    'clock, timeline, number_line, fraction_bar, fraction_circle, triangle, rectangle, circle, polygon, angle, symmetry, coordinate_plane, geometric_solid, solid_section, measurement, unit_conversion, groups, comparison, part_whole, table, equation, diagram. Each visual must have drawable data, purpose and alt_text.',
+    '', 'SUPPORTED ACTIVITIES',
+    'fraction-select, fraction-bar, coordinate-plane, algebra-tiles, linear-function, line-fit, equation-decomposition only. Use schemaVersion 1, unique id, schoolLevel, title, prompt and the exact kind-specific fields in the Stuwy activity contract.',
+    '', 'PEDAGOGY AND MATH',
+    'Make four distinct, age-appropriate, progressively harder levels. Include explanations, varied real-life examples, an illustration, a mathematical representation, guided practice, independent exercises, targeted hints, corrective feedback, transfer exercises and completion checks in every level. Use safe LaTeX such as \\frac{3}{4} for stacked fractions. Use JSON decimal points, never locale decimal commas. Keep all learner-facing text in the selected language. Never reveal correct_answer before submission.',
+  ].join('\n');
 }

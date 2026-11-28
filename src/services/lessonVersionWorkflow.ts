@@ -4,6 +4,7 @@ import { validateLessonV21, type ContractIssue } from '@/types/lesson-v21-contra
 
 export const LESSON_VERSION_STATUSES = ['draft', 'validated', 'published', 'rejected'] as const;
 export type LessonVersionStatus = typeof LESSON_VERSION_STATUSES[number];
+export type LessonLanguage = 'fr' | 'en';
 
 export type LessonVersion = {
   id: string;
@@ -17,6 +18,8 @@ export type LessonVersion = {
   validated_by?: string | null;
   published_at?: string | null;
   published_by?: string | null;
+  language?: LessonLanguage;
+  rejection_reason?: string | null;
 };
 
 export type StagingReviewMetadata = {
@@ -360,8 +363,8 @@ export function assertReturnedTopicMatches(requestedTopicId: string, returnedTop
   }
 }
 
-export function buildDraftInsertPayload(topicId: string, lessonContent: unknown, userId: string) {
-  return { topic_id: topicId, lesson_content: lessonContent, status: 'draft' as const, created_by: userId };
+export function buildDraftInsertPayload(topicId: string, lessonContent: unknown, userId: string, language: LessonLanguage = 'fr') {
+  return { topic_id: topicId, lesson_content: lessonContent, status: 'draft' as const, created_by: userId, language };
 }
 
 export async function generateStagingDraft(topicId: string, modelId?: string, expectedTopicId: string | null = null, language: 'fr' | 'en' = 'fr') {
@@ -471,7 +474,7 @@ export async function generateStagingDraft(topicId: string, modelId?: string, ex
   return { ...data, clientDurationMs } as { lesson_content: unknown; topic_id: string; topicKind?: StagingTopicKind; providerCalls: number; retryCount?: number; requestId?: string; build?: string; promptVersion?: string; clientDurationMs?: number; canonicalValid: true; pedagogicalValid: true; prerequisiteValid?: true; geometryValid: true; interactionValid?: true; validation?: unknown; levelResults?: Array<Record<string, unknown>>; progress?: Array<{ level: number; status: string; providerCalls: number; retryCount?: number; parseStage?: string; tokenUsage?: unknown; build?: string; promptVersion?: string; requestId?: string; validation?: Record<string, unknown>; diagnostics?: string[] }> };
 }
 
-export async function saveDraftVersion(topicId: string, lessonContent: unknown, returnedTopicId: unknown = topicId, expectedTopicId: string | null = null, topicKind?: StagingTopicKind, stagingMetadata?: StagingReviewMetadata): Promise<LessonVersion> {
+export async function saveDraftVersion(topicId: string, lessonContent: unknown, returnedTopicId: unknown = topicId, expectedTopicId: string | null = null, topicKind?: StagingTopicKind, stagingMetadata?: StagingReviewMetadata, language: LessonLanguage = 'fr'): Promise<LessonVersion> {
   if (expectedTopicId === null) assertExplicitStagingTopicId(topicId);
   else assertGenerationTopic(topicId, expectedTopicId);
   assertReturnedTopicMatches(topicId, returnedTopicId);
@@ -482,8 +485,30 @@ export async function saveDraftVersion(topicId: string, lessonContent: unknown, 
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) throw Object.assign(new Error('You must be signed in as an admin to save a lesson draft.'), { code: 'database_save_unauthorized', stage: 'database_save' });
   const persistedLessonContent = withStagingMetadata(withStagingTopicKind(lessonContent, topicKind), stagingMetadata);
-  const { data, error } = await supabase.from('topic_lesson_versions').insert(buildDraftInsertPayload(topicId, persistedLessonContent, user.id) as any).select('*').single();
+  const { data, error } = await supabase.from('topic_lesson_versions').insert(buildDraftInsertPayload(topicId, persistedLessonContent, user.id, language) as any).select('*').single();
   if (error) throw Object.assign(new Error(`Draft save failed: ${error.message}`), { code: 'database_save_failed', stage: 'database_save', technicalDetail: error.message });
+  return data as unknown as LessonVersion;
+}
+
+export async function rejectLessonVersion(version: LessonVersion, reason: string): Promise<LessonVersion> {
+  const trimmed = reason.trim();
+  if (!trimmed) throw new Error('A rejection reason is required.');
+  if (version.status === 'published') throw new Error('Published lesson versions cannot be rejected from the teacher workflow.');
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) throw new Error('You must be signed in as an admin to reject a lesson draft.');
+  const { data, error } = await supabase.from('topic_lesson_versions').update({ status: 'rejected', rejection_reason: trimmed, updated_at: new Date().toISOString() }).eq('id', version.id).in('status', ['draft', 'validated']).select('*').single();
+  if (error) throw new Error(`Lesson rejection failed: ${error.message}`);
+  return data as unknown as LessonVersion;
+}
+
+export async function updateDraftVersion(version: LessonVersion, lessonContent: unknown, topicKind?: StagingTopicKind, language: LessonLanguage = 'fr'): Promise<LessonVersion> {
+  if (version.status !== 'draft') throw new Error('Only draft versions can be edited. Published and validated versions remain immutable in the editor.');
+  const validation = validateLessonVersion(lessonContent, { topicKind });
+  if (!validation.canonicalValid || !validation.pedagogicalValid || validation.prerequisiteValid === false || !validation.geometryValid || validation.interactionValid === false) throw new Error('Edited lesson validation failed.');
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) throw new Error('You must be signed in as an admin to edit a lesson draft.');
+  const { data, error } = await supabase.from('topic_lesson_versions').update({ lesson_content: lessonContent, language, updated_at: new Date().toISOString() }).eq('id', version.id).eq('status', 'draft').select('*').single();
+  if (error) throw new Error(`Draft edit failed: ${error.message}`);
   return data as unknown as LessonVersion;
 }
 

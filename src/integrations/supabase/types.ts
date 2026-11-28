@@ -2643,11 +2643,13 @@ export type Database = {
           created_by: string
           id: string
           lesson_content: Json
+          language: string
           published_at: string | null
           published_by: string | null
           status: string
           topic_id: string
           updated_at: string
+          rejection_reason: string | null
           validated_at: string | null
           validated_by: string | null
         }
@@ -2656,11 +2658,13 @@ export type Database = {
           created_by?: string
           id?: string
           lesson_content: Json
+          language?: string
           published_at?: string | null
           published_by?: string | null
           status?: string
           topic_id: string
           updated_at?: string
+          rejection_reason?: string | null
           validated_at?: string | null
           validated_by?: string | null
         }
@@ -2669,11 +2673,13 @@ export type Database = {
           created_by?: string
           id?: string
           lesson_content?: Json
+          language?: string
           published_at?: string | null
           published_by?: string | null
           status?: string
           topic_id?: string
           updated_at?: string
+          rejection_reason?: string | null
           validated_at?: string | null
           validated_by?: string | null
         }
