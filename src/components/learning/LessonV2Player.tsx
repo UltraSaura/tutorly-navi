@@ -3,6 +3,7 @@ import { CheckCircle2, Lightbulb, XCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useLearner } from '@/context/FamilyProfileContext';
 import { trackLearningInteraction } from '@/services/learningAnalytics';
+import { createLearningSessionId, recordLearningEvidence } from '@/services/learningEvidence';
 import type { LessonBlock, LessonV2 } from '@/types/lesson-generator';
 import { PedagogicalVisual } from './PedagogicalVisual';
 import { LessonVisualBlock } from './LessonVisualBlock';
@@ -12,7 +13,7 @@ import { InteractiveActivityHost } from '@/features/explanation-v2/InteractiveAc
 import type { ActivityProgress } from '@/features/explanation-v2/activityContract';
 import { MathText, MathTextTree } from '@/components/math/MathText';
 
-type Props = { topicId: string; subjectId?: string | null; topicName: string; lesson: LessonV2; onMasteryResult?: (score: number, threshold: number) => void; onSequencePosition?: (position: number) => void; readOnly?: boolean };
+type Props = { topicId: string; subjectId?: string | null; topicName: string; lesson: LessonV2; lessonVersionId?: string | null; levelId?: string | null; objectiveIds?: string[]; sessionId?: string; onMasteryResult?: (score: number, threshold: number) => void; onSequencePosition?: (position: number) => void; readOnly?: boolean };
 
 export function lessonPlayerSessionKey(topicId: string, lesson: LessonV2): string {
   return JSON.stringify({
@@ -171,7 +172,7 @@ function ConceptPresentation({ block }: { block: any }) {
   );
 }
 
-function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, onMasteryResult, onSequencePosition, readOnly = false }: Props) {
+function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVersionId, levelId, objectiveIds, sessionId: suppliedSessionId, onMasteryResult, onSequencePosition, readOnly = false }: Props) {
   const { user } = useLearner();
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState('');
@@ -187,6 +188,8 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, onMaster
   const [prerequisitesPassed, setPrerequisitesPassed] = useState(false);
   const [activityProgressById, setActivityProgressById] = useState<Record<string, ActivityProgress>>({});
   const completedActivityBlocks = useRef(new Set<string>());
+  const emittedEvidence = useRef(new Set<string>());
+  const sessionId = useRef(suppliedSessionId ?? createLearningSessionId());
   const block = lesson.sequence[index];
   useEffect(() => { onSequencePosition?.(index); }, [index, onSequencePosition]);
   const required = block?.type === 'student_try' || block?.type === 'feedback_checkpoint' || block?.type === 'mastery_check' || block?.type === 'prediction' || block?.type === 'interactive_activity';
@@ -202,12 +205,16 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, onMaster
 
   const progress = useMemo(() => Math.round(((index + (completed ? 1 : 0)) / lesson.sequence.length) * 100), [index, completed, lesson.sequence.length]);
   const record = (eventType: Parameters<typeof trackLearningInteraction>[0]['eventType'], data: Record<string, unknown> = {}) => { if (!readOnly) void trackLearningInteraction({ studentId: user?.id, eventType, topicId, metadata: { lessonVersion: '2.0', blockId: block?.id, ...data } }); };
+  const evidence = (eventKind: Parameters<typeof recordLearningEvidence>[0]['eventKind'], evidenceClass: Parameters<typeof recordLearningEvidence>[0]['evidenceClass'], data: Record<string, unknown> = {}) => { if (!readOnly && user?.id) void recordLearningEvidence({ studentId: user.id, topicId, lessonVersionId, sessionId: sessionId.current, levelId, blockId: block?.id, activityId: block?.type === 'interactive_activity' ? block.activity.id : undefined, objectiveIds, eventKind, evidenceClass, metadata: data }); };
+  const emitOnce = (key: string, eventKind: Parameters<typeof recordLearningEvidence>[0]['eventKind'], evidenceClass: Parameters<typeof recordLearningEvidence>[0]['evidenceClass'], data: Record<string, unknown> = {}) => { if (!emittedEvidence.current.has(key)) { emittedEvidence.current.add(key); evidence(eventKind, evidenceClass, data); } };
+  useEffect(() => { if (!readOnly && user?.id && block?.id) emitOnce(`block:${block.id}`, 'concept_exposure', 'exposure', { blockType: block.type }); }, [block?.id, block?.type, readOnly, user?.id]);
 
   const next = async () => {
     if (index >= lesson.sequence.length - 1) {
       setCompleted(true);
       if (user?.id && !readOnly) await supabase.from('user_learning_progress').upsert({ user_id: user.id, topic_id: topicId, subject_id: subjectId ?? null, progress_type: 'lesson_completed', progress_percentage: 100, time_spent_seconds: 0 }, { onConflict: 'user_id,topic_id,progress_type' });
       record('lesson_completed');
+      evidence('completion_check', 'completion');
       return;
     }
     setIndex((value) => value + 1); setAnswer(''); setSubmitted(false); setCorrect(null); setHint(0); setAttempts(0); setMasteryAnswers({}); setMasteryResults({});
@@ -219,6 +226,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, onMaster
     setAttempts((value) => value + 1); setSubmitted(true); setCorrect(result);
     record('quiz_answer_submitted', { wasCorrect: result, attemptNumber: attempts + 1 });
     record(result ? 'quiz_completed' : 'quiz_wrong_answer');
+    evidence(result ? 'correct_attempt' : 'incorrect_attempt', result ? 'correct' : 'incorrect', { attemptNumber: attempts + 1 });
   };
 
   const submitMastery = () => {
@@ -227,6 +235,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, onMaster
     setAttempts((value) => value + 1); setSubmitted(true); setCorrect(passed);
     onMasteryResult?.(results.length ? results.filter(Boolean).length / results.length : 0, lesson.mastery.threshold);
     record('lesson_mastery_checked', { wasCorrect: passed, score: results.filter(Boolean).length, total: results.length });
+    evidence(passed ? 'correct_attempt' : 'incorrect_attempt', passed ? 'correct' : 'incorrect', { attemptNumber: attempts + 1, score: results.filter(Boolean).length, total: results.length });
   };
 
   const prerequisite = lesson.prerequisites[prerequisiteIndex];
@@ -256,6 +265,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, onMaster
     const passed = sameAnswer(prerequisite.expected_answer, prerequisiteAnswer);
     setPrerequisiteResult(passed);
     record('lesson_prerequisite_checked', { wasCorrect: passed, prerequisiteId: prerequisite.id });
+    evidence(passed ? 'correct_attempt' : 'incorrect_attempt', passed ? 'correct' : 'incorrect', { prerequisiteId: prerequisite.id });
     if (passed && prerequisiteIndex >= lesson.prerequisites.length - 1) setPrerequisitesPassed(true);
     else if (passed) { setPrerequisiteIndex((value) => value + 1); setPrerequisiteAnswer(''); setTimeParts({ hours: '', minutes: '', seconds: '' }); setPrerequisiteResult(null); }
   };
@@ -289,6 +299,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, onMaster
               onFinish={(passed) => {
                 setPrerequisiteResult(passed);
                 record('lesson_prerequisite_checked', { wasCorrect: passed, prerequisiteId: prerequisite.id });
+                evidence(passed ? 'correct_attempt' : 'incorrect_attempt', passed ? 'correct' : 'incorrect', { prerequisiteId: prerequisite.id });
                 if (passed && prerequisiteIndex >= lesson.prerequisites.length - 1) setPrerequisitesPassed(true);
                 else if (passed) {
                   setPrerequisiteIndex((value) => value + 1);
@@ -367,13 +378,17 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, onMaster
           {block.type === 'interactive_activity' && <InteractiveActivityHost
             spec={block.activity}
             progress={activityProgressById[block.id]}
-            onProgressChange={(activityProgress) => setActivityProgressById((current) => ({ ...current, [block.id]: activityProgress }))}
+            onProgressChange={(activityProgress) => { setActivityProgressById((current) => ({ ...current, [block.id]: activityProgress })); const learning = activityProgress.learningEvidence; if (learning?.exposure) emitOnce(`exposure:${block.id}`, 'demonstration_viewed', 'demonstration'); if (learning?.guidedCompleted) emitOnce(`guided:${block.id}`, 'guided_completion', 'guided'); if (learning?.assisted) emitOnce(`assisted:${block.id}`, 'assisted_success', 'assisted'); if (learning?.independent) emitOnce(`independent:${block.id}`, 'independent_success', 'independent'); if (learning?.transfer) emitOnce(`transfer:${block.id}`, 'transfer_success', 'transfer'); if (learning?.disclosedItems.length) emitOnce(`disclosure:${block.id}`, 'answer_disclosed', 'disclosure', { disclosureCount: learning.disclosedItems.length }); if (activityProgress.correct === false) evidence('incorrect_attempt', 'incorrect', { attemptNumber: activityProgress.attempts }); }}
             onComplete={(result) => {
               setSubmitted(true);
               setCorrect(true);
               if (!completedActivityBlocks.current.has(block.id)) {
                 completedActivityBlocks.current.add(block.id);
                 record('quiz_completed', { activityId: block.activity.id, attempts: result.attempts, hintsUsed: result.hintsUsed, independent: result.independent });
+                evidence(result.independent ? 'independent_success' : 'assisted_success', result.independent ? 'independent' : 'assisted', { attempts: result.attempts, hintsUsed: result.hintsUsed });
+                evidence('correct_attempt', 'correct', { attemptNumber: result.attempts });
+                if (result.hintsUsed > 0) evidence('hint_used', 'hint', { hintsUsed: result.hintsUsed });
+                if (activityProgressById[block.id]?.learningEvidence?.transfer) evidence('transfer_success', 'transfer');
               }
             }}
           />}
@@ -422,7 +437,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, onMaster
           )}
           {submitted && !correct && (questionData?.hints?.[hint + 1] || attempts > 1) && (
             <button
-              onClick={() => { setHint((value) => value + 1); record('lesson_hint_used', { hintNumber: hint + 1 }); }}
+              onClick={() => { setHint((value) => value + 1); record('lesson_hint_used', { hintNumber: hint + 1 }); evidence('hint_used', 'hint', { hintNumber: hint + 1 }); }}
               className="w-full rounded-xl border p-3 text-sm font-bold"
             >
               Indice

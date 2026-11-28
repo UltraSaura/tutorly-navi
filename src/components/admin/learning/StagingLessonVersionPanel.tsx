@@ -69,6 +69,11 @@ export function StagingLessonVersionPanel({ topics }: { topics: TopicOption[] })
     })();
   }, [topicId]);
 
+  useEffect(() => {
+    setValidatedImport(null);
+    setValidationMessages([]);
+  }, [language]);
+
   const refresh = async () => {
     const { data, error: queryError } = await supabase
       .from('topic_lesson_versions')
@@ -91,9 +96,9 @@ export function StagingLessonVersionPanel({ topics }: { topics: TopicOption[] })
     assertExplicitStagingTopicId(topicId);
     const topic = topicNames.get(topicId);
     if (!topic) throw new Error(`Topic ${topicId} is not in the loaded topic list.`);
-    const existing = await supabase.from('topic_lesson_versions').select('id,status').eq('topic_id', topic.id).in('status', ['draft', 'validated', 'published']).limit(1);
+    const existing = await supabase.from('topic_lesson_versions').select('id,status,language').eq('topic_id', topic.id).in('status', ['draft', 'validated']).limit(20);
     if (existing.error) throw new Error(`Duplicate draft check failed: ${existing.error.message}`);
-    if ((existing.data ?? []).length > 0) throw new Error(`A staging lesson version already exists for ${topic.name}. Generation blocked to preserve draft history.`);
+    if ((existing.data ?? []).some((version) => (version.language ?? 'fr') === language)) throw new Error(`A ${language} staging lesson version already exists for ${topic.name}. Generation blocked to preserve draft history.`);
     if (!window.confirm(`Generate a staging draft for:\n${topic.name}\n${topic.id}\n\nThis calls the AI (up to 4 calls).`)) return;
     const generated = await generateStagingDraft(topicId, undefined, null);
     const saved = await saveDraftVersion(topicId, generated.lesson_content, generated.topic_id, null, generated.topicKind ?? classifyStagingTopic(topic.name), generated.validation as any);
@@ -115,10 +120,14 @@ export function StagingLessonVersionPanel({ topics }: { topics: TopicOption[] })
 
   const saveValidatedImport = () => run('save-import', async () => {
     if (!selectedTopic || !validatedImport) throw new Error('Validate an import and review its preview before saving.');
-    const existing = await supabase.from('topic_lesson_versions').select('id,status').eq('topic_id', selectedTopic.id).in('status', ['draft', 'validated', 'published']).limit(1);
+    const currentImport = parseExternalLessonJson(importText);
+    const currentContext: ExternalLessonTopicContext = { id: selectedTopic.id, name: selectedTopic.name, countryCode: selectedTopic.curriculum_country_code ?? null, gradeCode: selectedTopic.curriculum_level_code, subjectId: selectedTopic.curriculum_subject_id ?? null, objectiveIds, objectiveTexts, requestedLanguage: language };
+    const currentValidation = validateExternalLessonImport(currentImport, currentContext, selectedKind ?? 'general');
+    if (!currentValidation.valid) throw new Error(currentValidation.issues.slice(0, 20).map((issue) => `${issue.path}: ${issue.message}`).join('\n'));
+    const existing = await supabase.from('topic_lesson_versions').select('id,status,language').eq('topic_id', selectedTopic.id).in('status', ['draft', 'validated']).limit(20);
     if (existing.error) throw new Error(`Duplicate draft check failed: ${existing.error.message}`);
-    if ((existing.data ?? []).length > 0) throw new Error(`An active lesson version already exists for ${selectedTopic.name}. Import blocked to preserve draft history.`);
-    const saved = await saveDraftVersion(selectedTopic.id, validatedImport.lesson_content, selectedTopic.id, null, selectedKind ?? 'general', undefined, validatedImport.language);
+    if ((existing.data ?? []).some((version) => (version.language ?? 'fr') === currentImport.language)) throw new Error(`An active ${currentImport.language} lesson version already exists for ${selectedTopic.name}. Import blocked to preserve draft history.`);
+    const saved = await saveDraftVersion(selectedTopic.id, currentImport.lesson_content, selectedTopic.id, null, selectedKind ?? 'general', undefined, currentImport.language);
     setImportText(''); setValidatedImport(null); await refresh(); navigate(`/admin/generated-lessons?version=${encodeURIComponent(saved.id)}`);
   });
 
@@ -158,7 +167,7 @@ export function StagingLessonVersionPanel({ topics }: { topics: TopicOption[] })
       </div>
       <div className="grid gap-3 rounded border p-4" data-testid="external-lesson-import">
         <div><p className="font-semibold">External ChatGPT JSON import</p><p className="text-xs text-muted-foreground">Paste the JSON returned by ChatGPT or choose a .json file. Validation happens before any database insert.</p></div>
-        <div className="flex flex-wrap items-center gap-2"><label className="text-sm" htmlFor="lesson-language">Language</label><select id="lesson-language" className="rounded-md border bg-background px-2 py-1 text-sm" value={language} onChange={(event) => setLanguage(event.target.value as 'fr' | 'en')}><option value="fr">Français</option><option value="en">English</option></select><input aria-label="Lesson JSON file" type="file" accept="application/json,.json" onChange={(event) => { const file = event.target.files?.[0]; if (file) void file.text().then(setImportText); }} /></div>
+        <div className="flex flex-wrap items-center gap-2"><label className="text-sm" htmlFor="lesson-language">Language</label><select id="lesson-language" className="rounded-md border bg-background px-2 py-1 text-sm" value={language} onChange={(event) => setLanguage(event.target.value as 'fr' | 'en')}><option value="fr">Français</option><option value="en">English</option></select><input aria-label="Lesson JSON file" type="file" accept="application/json,.json" onChange={(event) => { const file = event.target.files?.[0]; if (file) void file.text().then((text) => { setImportText(text); setValidatedImport(null); setValidationMessages([]); }); }} /></div>
         <textarea className="min-h-40 w-full rounded-md border bg-background p-3 font-mono text-xs" value={importText} onChange={(event) => { setImportText(event.target.value); setValidatedImport(null); setValidationMessages([]); }} placeholder={'{"schema":"stuwy.external-lesson.v1", ...}'} />
         <div className="flex flex-wrap gap-2"><Button onClick={validateExternal} disabled={busy !== null || !topicId || !importText.trim() || !objectiveIds.length || curriculumLoading} data-testid="validate-external-lesson">{busy === 'validate-import' ? 'Validating…' : 'Validate JSON'}</Button><Button onClick={saveValidatedImport} disabled={busy !== null || !validatedImport} data-testid="save-external-lesson">{busy === 'save-import' ? 'Saving…' : 'Save as new draft'}</Button></div>
         {curriculumLoading && <p className="text-xs text-muted-foreground">Loading linked curriculum objectives…</p>}

@@ -18,6 +18,9 @@ export type LessonVersion = {
   validated_by?: string | null;
   published_at?: string | null;
   published_by?: string | null;
+  pedagogical_approved_at?: string | null;
+  pedagogical_approved_by?: string | null;
+  pedagogical_approval_notes?: string | null;
   language?: LessonLanguage;
   rejection_reason?: string | null;
 };
@@ -505,10 +508,30 @@ export async function updateDraftVersion(version: LessonVersion, lessonContent: 
   if (version.status !== 'draft') throw new Error('Only draft versions can be edited. Published and validated versions remain immutable in the editor.');
   const validation = validateLessonVersion(lessonContent, { topicKind });
   if (!validation.canonicalValid || !validation.pedagogicalValid || validation.prerequisiteValid === false || !validation.geometryValid || validation.interactionValid === false) throw new Error('Edited lesson validation failed.');
+  await assertDraftObjectiveBinding(version.topic_id, lessonContent);
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) throw new Error('You must be signed in as an admin to edit a lesson draft.');
-  const { data, error } = await supabase.from('topic_lesson_versions').update({ lesson_content: lessonContent, language, updated_at: new Date().toISOString() }).eq('id', version.id).eq('status', 'draft').select('*').single();
+  const { data, error } = await supabase.from('topic_lesson_versions').update({ lesson_content: lessonContent, language, updated_at: new Date().toISOString() }).eq('id', version.id).eq('status', 'draft').eq('updated_at', version.updated_at).select('*').single();
   if (error) throw new Error(`Draft edit failed: ${error.message}`);
+  return data as unknown as LessonVersion;
+}
+
+async function assertDraftObjectiveBinding(topicId: string, lessonContent: unknown): Promise<void> {
+  const levels = object(lessonContent)?.levels;
+  if (!Array.isArray(levels)) return;
+  const objectiveIds = levels.flatMap((level) => Array.isArray(object(level)?.objective_ids) ? object(level)?.objective_ids as unknown[] : []);
+  const links = await supabase.from('topic_objective_links').select('objective_id').eq('topic_id', topicId);
+  if (links.error) throw new Error(`Draft objective binding check failed: ${links.error.message}`);
+  const allowed = new Set((links.data ?? []).map((row) => row.objective_id));
+  if (!objectiveIds.length || objectiveIds.some((id) => typeof id !== 'string' || !allowed.has(id))) throw new Error('Edited lesson objective IDs must match the selected topic curriculum links.');
+}
+
+export async function approvePedagogicalLessonVersion(version: LessonVersion, notes?: string): Promise<LessonVersion> {
+  if (version.status !== 'validated') throw new Error('Only technically validated versions can receive pedagogical approval.');
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) throw new Error('You must be signed in as an authorized teacher to approve pedagogy.');
+  const { data, error } = await supabase.rpc('approve_topic_lesson_version', { p_version_id: version.id, p_notes: notes?.trim() || null });
+  if (error) throw new Error(`Pedagogical approval failed: ${error.message}`);
   return data as unknown as LessonVersion;
 }
 

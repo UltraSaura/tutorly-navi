@@ -1596,6 +1596,65 @@ export type Database = {
           },
         ]
       }
+      learning_interaction_events: {
+        Row: {
+          activity_id: string | null
+          block_id: string | null
+          created_at: string
+          event_id: string
+          event_kind: string
+          evidence_class: string
+          lesson_version_id: string | null
+          level_id: string | null
+          metadata: Json
+          objective_id: string | null
+          occurred_at: string
+          sequence_number: number
+          session_id: string
+          student_id: string
+          topic_id: string | null
+        }
+        Insert: {
+          activity_id?: string | null
+          block_id?: string | null
+          created_at?: string
+          event_id?: string
+          event_kind: string
+          evidence_class: string
+          lesson_version_id?: string | null
+          level_id?: string | null
+          metadata?: Json
+          objective_id?: string | null
+          occurred_at?: string
+          sequence_number: number
+          session_id: string
+          student_id: string
+          topic_id?: string | null
+        }
+        Update: {
+          activity_id?: string | null
+          block_id?: string | null
+          created_at?: string
+          event_id?: string
+          event_kind?: string
+          evidence_class?: string
+          lesson_version_id?: string | null
+          level_id?: string | null
+          metadata?: Json
+          objective_id?: string | null
+          occurred_at?: string
+          sequence_number?: number
+          session_id?: string
+          student_id?: string
+          topic_id?: string | null
+        }
+        Relationships: [
+          { foreignKeyName: "learning_interaction_events_lesson_version_id_fkey", columns: ["lesson_version_id"], isOneToOne: false, referencedRelation: "topic_lesson_versions", referencedColumns: ["id"] },
+          { foreignKeyName: "learning_interaction_events_objective_id_fkey", columns: ["objective_id"], isOneToOne: false, referencedRelation: "objectives", referencedColumns: ["id"] },
+          { foreignKeyName: "learning_interaction_events_student_id_fkey", columns: ["student_id"], isOneToOne: false, referencedRelation: "users", referencedColumns: ["id"] },
+          { foreignKeyName: "learning_interaction_events_topic_id_fkey", columns: ["topic_id"], isOneToOne: false, referencedRelation: "topics", referencedColumns: ["id"] },
+        ]
+      }
       objective_mastery: {
         Row: {
           attempts_count: number
@@ -1983,6 +2042,9 @@ export type Database = {
           description: string | null
           id: string
           language: string
+          pedagogical_approved_at: string | null
+          pedagogical_approved_by: string | null
+          pedagogical_approval_notes: string | null
           questions: Json
           title: string
           updated_at: string
@@ -2003,6 +2065,9 @@ export type Database = {
           description?: string | null
           id?: string
           language?: string
+          pedagogical_approved_at?: string | null
+          pedagogical_approved_by?: string | null
+          pedagogical_approval_notes?: string | null
           questions?: Json
           title?: string
           updated_at?: string
@@ -2659,6 +2724,9 @@ export type Database = {
           id?: string
           lesson_content: Json
           language?: string
+          pedagogical_approved_at?: string | null
+          pedagogical_approved_by?: string | null
+          pedagogical_approval_notes?: string | null
           published_at?: string | null
           published_by?: string | null
           status?: string
@@ -3373,6 +3441,11 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      approve_topic_lesson_version: {
+        Args: { p_notes?: string | null; p_version_id: string }
+        Returns: Database["public"]["Tables"]["topic_lesson_versions"]["Row"]
+        SetofOptions: { from: "*"; to: "topic_lesson_versions"; isOneToOne: true; isSetofReturn: false }
       }
       resolve_edition: {
         Args: {

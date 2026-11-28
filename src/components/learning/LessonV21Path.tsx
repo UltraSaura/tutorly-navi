@@ -7,7 +7,7 @@ import type { LessonV21 } from '@/types/lesson-generator';
 import { updateMasteryFromTaskResult } from '@/lib/mastery';
 import { MathText } from '@/components/math/MathText';
 
-type Props = { topicId: string; subjectId?: string | null; topicName: string; lesson: LessonV21; levelLabelsOnly?: boolean; levelTopicIds?: string[] };
+type Props = { topicId: string; subjectId?: string | null; topicName: string; lesson: LessonV21; lessonVersionId?: string | null; levelLabelsOnly?: boolean; levelTopicIds?: string[] };
 const key = (topicId: string, learnerId?: string) => learnerStorageKey(`stuwy:v21-levels:${topicId}`, learnerId);
 const positionKey = (topicId: string, learnerId?: string) => learnerStorageKey(`stuwy:v21-level-position:${topicId}`, learnerId);
 export const LESSON_LEVEL_LABELS = ['Découverte', 'Comprendre', "S’entraîner", 'Maîtriser'] as const;
@@ -18,7 +18,7 @@ export function getLessonLevelState(index: number, completedCount: number, total
   return 'locked' as const;
 }
 
-export function LessonV21Path({ topicId, subjectId, topicName, lesson, levelLabelsOnly = false, levelTopicIds }: Props) {
+export function LessonV21Path({ topicId, subjectId, topicName, lesson, lessonVersionId, levelLabelsOnly = false, levelTopicIds }: Props) {
   const { user } = useLearner();
   const [completed, setCompleted] = useState<Record<string, number>>({});
   const [positions, setPositions] = useState<Record<string, number>>({});
@@ -62,7 +62,7 @@ export function LessonV21Path({ topicId, subjectId, topicName, lesson, levelLabe
     const levelLabel = LESSON_LEVEL_LABELS[level.level_number - 1] ?? `Étape ${level.level_number}`;
     return <div className="fixed inset-0 z-[100] flex flex-col bg-background">
       <div className="flex items-center gap-3 border-b bg-white p-3"><button onClick={() => setSelected(null)} aria-label="Retour"><ArrowLeft className="h-5 w-5" /></button><div><p className="text-xs font-bold uppercase text-primary">Niveau {level.level_number} — {levelLabel}</p>{!levelLabelsOnly && <p className="font-bold"><MathText>{level.title}</MathText></p>}</div></div>
-      <div className="min-h-0 flex-1"><LessonV2Player topicId={levelTopicIds?.[selected] ?? topicId} subjectId={subjectId} topicName={topicName} lesson={level.lesson} onMasteryResult={(score) => persist(selected, score)} onSequencePosition={handleSequencePosition} /></div>
+      <div className="min-h-0 flex-1"><LessonV2Player topicId={levelTopicIds?.[selected] ?? topicId} subjectId={subjectId} topicName={topicName} lesson={level.lesson} lessonVersionId={lessonVersionId} levelId={level.id} objectiveIds={level.objective_ids} onMasteryResult={(score) => persist(selected, score)} onSequencePosition={handleSequencePosition} /></div>
     </div>;
   }
 
