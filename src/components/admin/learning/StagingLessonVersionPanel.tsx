@@ -16,9 +16,10 @@ import {
   getStoredStagingTopicKind,
   type LessonVersion,
 } from '@/services/lessonVersionWorkflow';
+import { buildLessonGenerationBrief, parseExternalLessonJson, validateExternalLessonImport, type ExternalLessonTopicContext } from '@/services/externalLessonImport';
 import { formatAdminGenerationError } from './generationErrorMapping';
 
-type TopicOption = { id: string; name: string; curriculum_level_code: string | null };
+type TopicOption = { id: string; name: string; curriculum_level_code: string | null; curriculum_country_code?: string | null; curriculum_subject_id?: string | null };
 
 export function formatStagingTopicLabel(topic: TopicOption): string {
   return `${topic.name} · ${topic.curriculum_level_code ?? '—'}`;
@@ -31,10 +32,28 @@ export function StagingLessonVersionPanel({ topics }: { topics: TopicOption[] })
   const [versions, setVersions] = useState<LessonVersion[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [language, setLanguage] = useState<'fr' | 'en'>('fr');
+  const [importText, setImportText] = useState('');
+  const [objectiveIds, setObjectiveIds] = useState<string[]>([]);
+  const [objectiveTexts, setObjectiveTexts] = useState<Record<string, string>>({});
 
   const topicNames = useMemo(() => new Map(topics.map((topic) => [topic.id, topic])), [topics]);
   const topicKindOf = (id: string | null | undefined, lesson?: unknown) => getStoredStagingTopicKind(lesson) ?? classifyStagingTopic(id ? topicNames.get(id)?.name : undefined);
   const selectedKind = topicId ? topicKindOf(topicId) : null;
+  const selectedTopic = topicId ? topicNames.get(topicId) : undefined;
+
+  useEffect(() => {
+    if (!topicId) { setObjectiveIds([]); setObjectiveTexts({}); return; }
+    void (async () => {
+      const links = await supabase.from('topic_objective_links').select('objective_id,order_index').eq('topic_id', topicId).order('order_index');
+      if (links.error) { setError(`Curriculum objectives could not be loaded: ${links.error.message}`); return; }
+      const ids = (links.data ?? []).map((item) => item.objective_id);
+      setObjectiveIds(ids);
+      if (!ids.length) { setObjectiveTexts({}); return; }
+      const objectives = await supabase.from('objectives').select('id,text').in('id', ids);
+      if (!objectives.error) setObjectiveTexts(Object.fromEntries((objectives.data ?? []).map((item) => [item.id, item.text])));
+    })();
+  }, [topicId]);
 
   const refresh = async () => {
     const { data, error: queryError } = await supabase
@@ -68,6 +87,21 @@ export function StagingLessonVersionPanel({ topics }: { topics: TopicOption[] })
     navigate(`/admin/generated-lessons?version=${encodeURIComponent(saved.id)}`);
   });
 
+  const importExternal = () => run('import', async () => {
+    if (!selectedTopic) throw new Error('Choose a curriculum topic before importing.');
+    const parsed = parseExternalLessonJson(importText);
+    const context: ExternalLessonTopicContext = { id: selectedTopic.id, name: selectedTopic.name, countryCode: selectedTopic.curriculum_country_code ?? null, gradeCode: selectedTopic.curriculum_level_code, subjectId: selectedTopic.curriculum_subject_id ?? null, objectiveIds, objectiveTexts };
+    const validation = validateExternalLessonImport(parsed, context, selectedKind ?? 'general');
+    if (!validation.valid) throw new Error(validation.issues.slice(0, 12).map((issue) => `${issue.path}: ${issue.message}`).join('\n'));
+    const existing = await supabase.from('topic_lesson_versions').select('id,status').eq('topic_id', selectedTopic.id).in('status', ['draft', 'validated', 'published']).limit(1);
+    if (existing.error) throw new Error(`Duplicate draft check failed: ${existing.error.message}`);
+    if ((existing.data ?? []).length > 0) throw new Error(`An active lesson version already exists for ${selectedTopic.name}. Import blocked to preserve draft history.`);
+    const saved = await saveDraftVersion(selectedTopic.id, parsed.lesson_content, selectedTopic.id, null, selectedKind ?? 'general');
+    setImportText(''); await refresh(); navigate(`/admin/generated-lessons?version=${encodeURIComponent(saved.id)}`);
+  });
+
+  const brief = selectedTopic ? buildLessonGenerationBrief({ id: selectedTopic.id, name: selectedTopic.name, countryCode: selectedTopic.curriculum_country_code ?? null, gradeCode: selectedTopic.curriculum_level_code, subjectId: selectedTopic.curriculum_subject_id ?? null, objectiveIds, objectiveTexts }, language) : '';
+
   const validate = (version: LessonVersion) => run(`validate:${version.id}`, async () => {
     await validateSavedDraft(version, topicKindOf(version.topic_id, version.lesson_content));
     await refresh();
@@ -94,9 +128,17 @@ export function StagingLessonVersionPanel({ topics }: { topics: TopicOption[] })
           <SelectContent>{topics.map((topic) => <SelectItem key={topic.id} value={topic.id}>{formatStagingTopicLabel(topic)}</SelectItem>)}</SelectContent>
         </Select>
         <Button onClick={generate} disabled={busy !== null || !topicId} data-testid="generate-draft">{busy === 'generate' ? 'Generating…' : 'Generate draft'}</Button>
+        <Button variant="outline" onClick={() => void navigator.clipboard?.writeText(brief)} disabled={!brief || !objectiveIds.length}>Copy ChatGPT brief</Button>
         {selectedKind && selectedKind !== 'geometry'
           ? <Button variant="outline" disabled title="The geometry draft preview only applies to geometry topics." data-testid="preview-geometry-draft-disabled">Preview geometry draft (geometry topics only)</Button>
           : <Button asChild variant="outline"><Link to="/admin/generated-lessons?draft=geometry">Preview geometry draft</Link></Button>}
+      </div>
+      <div className="grid gap-3 rounded border p-4" data-testid="external-lesson-import">
+        <div><p className="font-semibold">External ChatGPT JSON import</p><p className="text-xs text-muted-foreground">Paste the JSON returned by ChatGPT or choose a .json file. Validation happens before any database insert.</p></div>
+        <div className="flex flex-wrap items-center gap-2"><label className="text-sm" htmlFor="lesson-language">Language</label><select id="lesson-language" className="rounded-md border bg-background px-2 py-1 text-sm" value={language} onChange={(event) => setLanguage(event.target.value as 'fr' | 'en')}><option value="fr">Français</option><option value="en">English</option></select><input aria-label="Lesson JSON file" type="file" accept="application/json,.json" onChange={(event) => { const file = event.target.files?.[0]; if (file) void file.text().then(setImportText); }} /></div>
+        <textarea className="min-h-40 w-full rounded-md border bg-background p-3 font-mono text-xs" value={importText} onChange={(event) => setImportText(event.target.value)} placeholder={'{"schema":"stuwy.external-lesson.v1", ...}'} />
+        <Button onClick={importExternal} disabled={busy !== null || !topicId || !importText.trim() || !objectiveIds.length} data-testid="import-external-lesson">{busy === 'import' ? 'Importing…' : 'Validate and save new draft'}</Button>
+        {!objectiveIds.length && topicId && <p className="text-xs text-destructive">No linked curriculum objectives were found for this topic; import is disabled.</p>}
       </div>
       <p className="text-xs text-muted-foreground" data-testid="selected-topic">
         Selected: {topicId ? `${topicNames.get(topicId)?.name ?? '?'} · ${topicId}` : 'none'}
