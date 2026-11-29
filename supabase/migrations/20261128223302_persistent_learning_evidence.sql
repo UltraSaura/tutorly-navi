@@ -64,8 +64,66 @@ BEGIN
       ALTER COLUMN evidence_class SET NOT NULL;
     ALTER TABLE public.learning_interaction_events
       ADD CONSTRAINT learning_interaction_events_student_session_sequence_key UNIQUE (student_id, session_id, sequence_number);
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'learning_interaction_events' AND column_name = 'event_name'
+    ) THEN
+      ALTER TABLE public.learning_interaction_events
+        ALTER COLUMN event_name SET DEFAULT 'learning_evidence';
+    ELSIF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'learning_interaction_events' AND column_name = 'event_type'
+    ) THEN
+      ALTER TABLE public.learning_interaction_events
+        ALTER COLUMN event_type SET DEFAULT 'concept_exposure';
+    END IF;
+  END IF;
+END;
+$$;
+
+-- A historical empty table may retain its old primary key and columns. Add the
+-- canonical foreign keys and event-id uniqueness without reinterpreting rows.
+CREATE UNIQUE INDEX IF NOT EXISTS learning_interaction_events_event_id_key
+  ON public.learning_interaction_events(event_id);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'learning_interaction_events_student_id_fkey') THEN
     ALTER TABLE public.learning_interaction_events
-      ALTER COLUMN event_name SET DEFAULT 'learning_evidence';
+      ADD CONSTRAINT learning_interaction_events_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.users(id) ON DELETE CASCADE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'learning_interaction_events_topic_id_fkey') THEN
+    ALTER TABLE public.learning_interaction_events
+      ADD CONSTRAINT learning_interaction_events_topic_id_fkey FOREIGN KEY (topic_id) REFERENCES public.topics(id) ON DELETE SET NULL;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'learning_interaction_events_lesson_version_id_fkey') THEN
+    ALTER TABLE public.learning_interaction_events
+      ADD CONSTRAINT learning_interaction_events_lesson_version_id_fkey FOREIGN KEY (lesson_version_id) REFERENCES public.topic_lesson_versions(id) ON DELETE SET NULL;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'learning_interaction_events_objective_id_fkey') THEN
+    ALTER TABLE public.learning_interaction_events
+      ADD CONSTRAINT learning_interaction_events_objective_id_fkey FOREIGN KEY (objective_id) REFERENCES public.objectives(id) ON DELETE SET NULL;
+  END IF;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'learning_interaction_events_event_kind_check') THEN
+    ALTER TABLE public.learning_interaction_events
+      ADD CONSTRAINT learning_interaction_events_event_kind_check CHECK (event_kind IN (
+        'concept_exposure', 'demonstration_viewed', 'guided_completion',
+        'incorrect_attempt', 'correct_attempt', 'hint_used',
+        'assisted_success', 'independent_success', 'answer_disclosed',
+        'transfer_success', 'completion_check'
+      ));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'learning_interaction_events_evidence_class_check') THEN
+    ALTER TABLE public.learning_interaction_events
+      ADD CONSTRAINT learning_interaction_events_evidence_class_check CHECK (evidence_class IN (
+        'exposure', 'demonstration', 'guided', 'incorrect', 'correct',
+        'hint', 'assisted', 'independent', 'disclosure', 'transfer', 'completion'
+      ));
   END IF;
 END;
 $$;

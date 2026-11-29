@@ -99,8 +99,8 @@ function stableUuid(value: string): string {
 }
 
 function safeMetadata(metadata?: Record<string, unknown>): Record<string, unknown> {
-  const blocked = new Set(['answer', 'studentAnswer', 'student_answer', 'prompt', 'rawResponse', 'lessonText', 'email', 'name']);
-  return Object.fromEntries(Object.entries(metadata ?? {}).filter(([key, value]) => !blocked.has(key) && value !== undefined).slice(0, 12).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, 120) : typeof value === 'number' || typeof value === 'boolean' || value === null ? value : String(value).slice(0, 120)]));
+  const allowed = new Set(['blockType', 'activityKind', 'attemptNumber', 'attempts', 'hintsUsed', 'hintNumber', 'disclosureCount', 'score', 'total', 'wasCorrect', 'prerequisiteId']);
+  return Object.fromEntries(Object.entries(metadata ?? {}).filter(([key, value]) => allowed.has(key) && value !== undefined).slice(0, 12).map(([key, value]) => [key, typeof value === 'string' ? value.slice(0, 120) : typeof value === 'number' || typeof value === 'boolean' || value === null ? value : String(value).slice(0, 120)]));
 }
 
 function outboxKey(studentId: string): string { return `${OUTBOX_KEY}:${studentId}`; }
@@ -183,10 +183,12 @@ async function flushStudentEvidence(studentId: string): Promise<void> {
 
 export async function flushLearningEvidence(studentId?: string): Promise<void> {
   if (flushPromise) return flushPromise;
-  flushPromise = (async () => {
+  const run = mutationPromise.then(async () => {
     if (!learningEvidenceEnabled || !studentId) return;
     await flushStudentEvidence(studentId);
-  })().finally(() => { flushPromise = null; });
+  });
+  mutationPromise = run.then(() => undefined, () => undefined);
+  flushPromise = run.finally(() => { flushPromise = null; });
   return flushPromise;
 }
 
@@ -222,7 +224,7 @@ export async function getLearningEvidenceSummary(studentId: string, topicId?: st
     counts: { exposure: 0, demonstration: 0, guided: 0, incorrect: 0, correct: 0, hint: 0, assisted: 0, independent: 0, disclosure: 0, transfer: 0, completion: 0 },
   };
   if (!safeUuid(studentId) || !learningEvidenceEnabled) return empty;
-  let query = supabase.from('learning_interaction_events').select('objective_id,evidence_class,event_kind').eq('student_id', studentId);
+  let query = supabase.from('learning_interaction_events').select('objective_id,evidence_class,event_kind,occurred_at').eq('student_id', studentId);
   if (topicId) query = query.eq('topic_id', topicId);
   const { data, error } = await query;
   if (error) return empty;
@@ -233,9 +235,23 @@ export async function getLearningEvidenceSummary(studentId: string, topicId?: st
   empty.assistedObjectiveIds = [...new Set([...ids('guided'), ...ids('assisted')])];
   empty.independentObjectiveIds = ids('independent');
   empty.transferObjectiveIds = ids('transfer');
-  const incorrect = ids('incorrect');
-  empty.historicalIncorrectObjectiveIds = incorrect.filter((id) => empty.independentObjectiveIds.includes(id) || empty.transferObjectiveIds.includes(id));
-  empty.unresolvedObjectiveIds = incorrect.filter((id) => !empty.historicalIncorrectObjectiveIds.includes(id));
+  const objectiveRows = new Map<string, Array<{ evidence_class?: string; occurred_at?: string }>>();
+  for (const row of data ?? []) {
+    if (!row.objective_id) continue;
+    const list = objectiveRows.get(row.objective_id) ?? [];
+    list.push(row as { evidence_class?: string; occurred_at?: string });
+    objectiveRows.set(row.objective_id, list);
+  }
+  for (const [objectiveId, objectiveEvents] of objectiveRows) {
+    const chronological = objectiveEvents.sort((a, b) => String(a.occurred_at ?? '').localeCompare(String(b.occurred_at ?? '')));
+    const hadIncorrect = chronological.some((event) => event.evidence_class === 'incorrect');
+    if (!hadIncorrect) continue;
+    const lastResolution = [...chronological].reverse().find((event) => ['correct', 'independent', 'transfer', 'incorrect', 'assisted'].includes(event.evidence_class ?? ''))?.evidence_class;
+    if (lastResolution === 'independent' || lastResolution === 'transfer' || lastResolution === 'correct') empty.historicalIncorrectObjectiveIds.push(objectiveId);
+    else empty.unresolvedObjectiveIds.push(objectiveId);
+  }
+  empty.historicalIncorrectObjectiveIds = [...new Set(empty.historicalIncorrectObjectiveIds)];
+  empty.unresolvedObjectiveIds = [...new Set(empty.unresolvedObjectiveIds)];
   empty.reinforcementObjectiveIds = [...new Set([...empty.unresolvedObjectiveIds, ...empty.assistedObjectiveIds.filter((id) => !empty.independentObjectiveIds.includes(id) && !empty.transferObjectiveIds.includes(id))])];
   empty.availability = 'available';
   return empty;

@@ -3019,7 +3019,10 @@ export type Database = {
           consecutive_correct: number
           created_at: string
           id: string
+          lesson_version_id: string | null
+          checkpoint_level_id: string | null
           last_watched_position_seconds: number
+          checkpoint_state: Json
           mastery_score: number
           progress_percentage: number
           progress_type: string
@@ -3036,7 +3039,10 @@ export type Database = {
           consecutive_correct?: number
           created_at?: string
           id?: string
+          lesson_version_id?: string | null
+          checkpoint_level_id?: string | null
           last_watched_position_seconds?: number
+          checkpoint_state?: Json
           mastery_score?: number
           progress_percentage?: number
           progress_type: string
@@ -3053,7 +3059,10 @@ export type Database = {
           consecutive_correct?: number
           created_at?: string
           id?: string
+          lesson_version_id?: string | null
+          checkpoint_level_id?: string | null
           last_watched_position_seconds?: number
+          checkpoint_state?: Json
           mastery_score?: number
           progress_percentage?: number
           progress_type?: string

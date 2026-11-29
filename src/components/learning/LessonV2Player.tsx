@@ -204,11 +204,14 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
   const resume = useLessonResume(topicId, user?.id, Math.max(0, lesson.sequence.length - 1), {
     keySuffix: `:${lessonVersionId ?? 'legacy'}:${levelId ?? 'lesson'}`,
     versionKey: resumeVersionKey,
-    dbEnabled: !readOnly && (resumeDbEnabled ?? !levelId),
+    lessonVersionId,
+    dbEnabled: !readOnly && (resumeDbEnabled ?? true),
+    levelId,
   });
   const restoredRef = useRef(false);
   const sessionState = useRef(suppliedSessionId ?? createLearningSessionId());
   const sessionId = sessionState;
+  const [sessionHydrationVersion, setSessionHydrationVersion] = useState(0);
   const activityObjectiveIds = block?.type === 'interactive_activity' && 'objective_ids' in block.activity
     ? block.activity.objective_ids
     : undefined;
@@ -216,13 +219,16 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
     versionKey: resumeVersionKey,
     index,
     state: { answer, submitted, correct, hint, attempts, prerequisiteIndex, prerequisiteAnswer, timeParts, prerequisiteResult, prerequisitesPassed, activityProgressById, masteryAnswers, masteryResults, completed, sessionId: sessionId.current },
-  }), [resumeVersionKey, index, answer, submitted, correct, hint, attempts, prerequisiteIndex, prerequisiteAnswer, timeParts, prerequisiteResult, prerequisitesPassed, activityProgressById, masteryAnswers, masteryResults, completed, sessionId]);
+  }), [resumeVersionKey, index, answer, submitted, correct, hint, attempts, prerequisiteIndex, prerequisiteAnswer, timeParts, prerequisiteResult, prerequisitesPassed, activityProgressById, masteryAnswers, masteryResults, completed, sessionId, sessionHydrationVersion]);
   useEffect(() => {
     if (!resume.ready || restoredRef.current) return;
     restoredRef.current = true;
     const restored = resume.restoredCheckpoint?.state as Partial<NonNullable<typeof checkpoint.state>> | undefined;
     if (!restored) return;
-    if (typeof restored.sessionId === 'string') sessionId.current = restored.sessionId;
+    if (typeof restored.sessionId === 'string') {
+      sessionId.current = restored.sessionId;
+      setSessionHydrationVersion((value) => value + 1);
+    }
     setIndex(Math.max(0, Math.min(lesson.sequence.length - 1, resume.restoredIndex ?? restored.index ?? 0)));
     if (typeof restored.answer === 'string') setAnswer(restored.answer);
     if (typeof restored.submitted === 'boolean') setSubmitted(restored.submitted);
@@ -241,7 +247,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
   }, [resume.ready, resume.restoredCheckpoint, resume.restoredIndex, lesson.sequence.length, resume, sessionId, checkpoint]);
   useEffect(() => {
     if (!resume.ready || readOnly || completed) return;
-    resume.save(index, Math.round(((index + 1) / Math.max(1, lesson.sequence.length)) * 100));
+    resume.save(index, Math.round(((index + 1) / Math.max(1, lesson.sequence.length)) * 100), checkpoint);
     resume.saveCheckpoint(checkpoint);
   }, [resume.ready, readOnly, completed, index, checkpoint, lesson.sequence.length, resume]);
   const masteryPracticeQuestions = masteryQuestions.map((item) => practiceQuestion(item));
@@ -258,7 +264,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
   const next = async () => {
     if (index >= lesson.sequence.length - 1) {
       setCompleted(true);
-      resume.clear();
+      if (!readOnly) resume.clear();
       if (user?.id && !readOnly) {
         try {
           const { data: existing } = await supabase.from('user_learning_progress').select('id').eq('user_id', user.id).eq('topic_id', topicId).eq('progress_type', 'lesson_completed').limit(1).maybeSingle();

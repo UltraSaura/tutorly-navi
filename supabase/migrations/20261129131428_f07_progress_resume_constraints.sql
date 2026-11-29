@@ -1,6 +1,15 @@
 -- F.07 resume/completion safety. This migration is intentionally prepared only;
 -- it must be reviewed and applied through the normal staging migration gate.
 -- Existing duplicates are a human-reviewed data issue, not silently discarded.
+ALTER TABLE public.user_learning_progress
+  ADD COLUMN IF NOT EXISTS lesson_version_id uuid REFERENCES public.topic_lesson_versions(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS checkpoint_level_id text,
+  ADD COLUMN IF NOT EXISTS checkpoint_state jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+CREATE INDEX IF NOT EXISTS user_learning_progress_resume_version_idx
+  ON public.user_learning_progress(user_id, topic_id, lesson_version_id, checkpoint_level_id)
+  WHERE progress_type = 'lesson_in_progress';
+
 DO $$
 DECLARE
   duplicate_count integer;

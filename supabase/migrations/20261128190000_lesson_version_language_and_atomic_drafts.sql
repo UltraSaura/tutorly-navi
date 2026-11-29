@@ -2,11 +2,23 @@
 -- explicit authorization and a reviewed duplicate report.
 
 ALTER TABLE public.topic_lesson_versions
-  ADD COLUMN IF NOT EXISTS language text NOT NULL DEFAULT 'fr',
+  ADD COLUMN IF NOT EXISTS language text,
   ADD COLUMN IF NOT EXISTS rejection_reason text,
   ADD COLUMN IF NOT EXISTS pedagogical_approved_at timestamptz,
   ADD COLUMN IF NOT EXISTS pedagogical_approved_by uuid REFERENCES auth.users(id) ON DELETE RESTRICT,
   ADD COLUMN IF NOT EXISTS pedagogical_approval_notes text;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM public.topic_lesson_versions WHERE language IS NULL) THEN
+    RAISE EXCEPTION 'Historical lesson versions require an owner-reviewed language backfill before F.05 constraints can be applied';
+  END IF;
+END;
+$$;
+
+ALTER TABLE public.topic_lesson_versions
+  ALTER COLUMN language SET DEFAULT 'fr',
+  ALTER COLUMN language SET NOT NULL;
 
 ALTER TABLE public.topic_lesson_versions
   DROP CONSTRAINT IF EXISTS topic_lesson_versions_language_check;
