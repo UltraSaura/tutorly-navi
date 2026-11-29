@@ -33,6 +33,24 @@ export default function LessonPage() {
   const topic = data?.topic ?? null;
   const videos = data?.videos ?? [];
 
+  const { data: publishedLessonVersion } = useQuery({
+    queryKey: ['published-lesson-version', topic?.id],
+    enabled: Boolean(topic?.id),
+    queryFn: async () => {
+      const { data: version, error } = await supabase
+        .from('topic_lesson_versions')
+        .select('id, lesson_content, published_at')
+        .eq('topic_id', topic!.id)
+        .eq('status', 'published')
+        .order('published_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) return null;
+      return version;
+    },
+    staleTime: 5 * 60 * 1000,
+  });
+
   const { data: subject } = useQuery({
     queryKey: ['lesson-subject', subjectSlug],
     queryFn: async () => {
@@ -249,7 +267,7 @@ export default function LessonPage() {
             <p className="mt-2 text-sm text-amber-800">Le contenu généré est incomplet. Demande une nouvelle génération depuis l'administration.</p>
           </div>
         ) : topic && lessonV21 ? (
-          <LessonV21Path topicId={topic.id} topicName={topic.name} subjectId={(topic as any).curriculum_subject_id ?? subject?.id ?? null} lesson={lessonV21} />
+          <LessonV21Path topicId={topic.id} topicName={topic.name} subjectId={(topic as any).curriculum_subject_id ?? subject?.id ?? null} lesson={lessonV21} lessonVersionId={publishedLessonVersion?.id ?? null} />
         ) : topic && lessonV2 ? (
           <div style={{ height: 'calc(100dvh - 132px)', minHeight: 460 }}>
             <LessonV2Player
@@ -257,6 +275,7 @@ export default function LessonPage() {
               topicName={topic.name}
               subjectId={(topic as any).curriculum_subject_id ?? subject?.id ?? null}
               lesson={lessonV2}
+              lessonVersionId={publishedLessonVersion?.id ?? null}
             />
           </div>
         ) : topic && (

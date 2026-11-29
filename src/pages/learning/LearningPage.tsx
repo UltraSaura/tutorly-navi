@@ -6,22 +6,47 @@ import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
 import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, Play, Sparkles } from 'lucide-react';
 import { useLanguage } from '@/context/SimpleLanguageContext';
 import { SubjectPastelCard } from '@/components/learning/SubjectPastelCard';
 import { CompactStreakChip } from '@/components/game';
 import { useStudentStats } from '@/hooks/useStudentStats';
 import { OnboardingWizard } from '@/components/onboarding/OnboardingWizard';
 import { PageMeta } from '@/components/seo/PageMeta';
+import { useLearner } from '@/context/FamilyProfileContext';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
+import { useRecommendations } from '@/hooks/useRecommendations';
 
 const LearningPage = () => {
   const ui = useInterfaceTranslation();
   const navigate = useNavigate();
   const { t, language } = useLanguage();
   const { profile } = useUserCurriculumProfile();
+  const { user } = useLearner();
   const activeSchoolLevel = useActiveSchoolLevel();
   const { data: subjects, isLoading, isError } = useLearningSubjects();
   const { data: stats } = useStudentStats();
+  const { data: resume } = useQuery({
+    queryKey: ['student-lesson-resume-card', user?.id],
+    enabled: Boolean(user?.id),
+    queryFn: async () => {
+      const { data: progress } = await supabase.from('user_learning_progress')
+        .select('topic_id, progress_percentage, last_watched_position_seconds, updated_at')
+        .eq('user_id', user!.id)
+        .eq('progress_type', 'lesson_in_progress')
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!progress?.topic_id) return null;
+      const { data: topic } = await supabase.from('topics').select('id, name, slug, curriculum_subject_id').eq('id', progress.topic_id).maybeSingle();
+      if (!topic) return null;
+      const { data: subject } = await supabase.from('subjects').select('slug').eq('id', topic.curriculum_subject_id).maybeSingle();
+      return { ...progress, topic, subjectSlug: subject?.slug ?? '' };
+    },
+    staleTime: 60_000,
+  });
+  const { data: recommendations = [] } = useRecommendations({ limit: 3 });
 
   if (isLoading) {
     return <div className="min-h-screen bg-gray-50 dark:bg-background pb-20">
@@ -75,6 +100,17 @@ const LearningPage = () => {
         </div>
         
       </header>
+
+      {(resume || recommendations.length > 0) && <section className="space-y-3 px-4 pt-4" aria-label={language.startsWith('fr') ? 'Continuer à apprendre' : 'Continue learning'}>
+        {resume && <Card className="border-teal-200 bg-[#F2FBF8]">
+          <CardContent className="flex items-center gap-3 p-4">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#12C6A0] text-slate-950"><Play className="h-5 w-5" fill="currentColor" /></div>
+            <div className="min-w-0 flex-1"><p className="text-xs font-bold uppercase tracking-wide text-teal-800">{language.startsWith('fr') ? 'Continuer' : 'Continue learning'}</p><p className="truncate font-extrabold text-slate-900">{resume.topic.name}</p><p className="text-xs text-slate-600">{Math.round(resume.progress_percentage ?? 0)}% · {language.startsWith('fr') ? 'reprendre au prochain exercice' : 'resume at the next exercise'}</p></div>
+            {resume.subjectSlug && <button type="button" className="rounded-full bg-[#12C6A0] px-3 py-2 text-xs font-bold" onClick={() => navigate(`/learning/${resume.subjectSlug}/${resume.topic.slug}`)}>{language.startsWith('fr') ? 'Reprendre' : 'Resume'}</button>}
+          </CardContent>
+        </Card>}
+        {recommendations.length > 0 && <Card><CardContent className="space-y-3 p-4"><p className="flex items-center gap-2 text-sm font-extrabold"><Sparkles className="h-4 w-4 text-amber-500" />{language.startsWith('fr') ? 'À faire ensuite' : 'Recommended next'}</p><div className="grid gap-2 sm:grid-cols-3">{recommendations.map((recommendation) => <button type="button" key={recommendation.topic_id} className="rounded-xl border bg-white p-3 text-left hover:border-teal-300" onClick={() => navigate(`/learning/${recommendation.subject_slug ?? recommendation.subject_id}/${recommendation.topic_slug}`)}><p className="line-clamp-2 text-sm font-bold">{recommendation.topic_name}</p><p className="mt-1 text-xs text-muted-foreground">{recommendation.in_progress_objectives > 0 ? (language.startsWith('fr') ? 'À renforcer' : 'Needs reinforcement') : (language.startsWith('fr') ? 'Nouvelle compétence' : 'New skill')}</p></button>)}</div></CardContent></Card>}
+      </section>}
 
       {/* Subject List */}
       <main className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-3 sm:gap-4">

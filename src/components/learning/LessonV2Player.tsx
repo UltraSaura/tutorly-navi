@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useLearner } from '@/context/FamilyProfileContext';
 import { trackLearningInteraction } from '@/services/learningAnalytics';
 import { createLearningSessionId, recordLearningEvidence } from '@/services/learningEvidence';
+import { useLessonResume, type LessonResumeCheckpoint } from '@/hooks/useLessonResume';
 import type { LessonBlock, LessonV2 } from '@/types/lesson-generator';
 import { PedagogicalVisual } from './PedagogicalVisual';
 import { LessonVisualBlock } from './LessonVisualBlock';
@@ -13,7 +14,7 @@ import { InteractiveActivityHost } from '@/features/explanation-v2/InteractiveAc
 import type { ActivityProgress } from '@/features/explanation-v2/activityContract';
 import { MathText, MathTextTree } from '@/components/math/MathText';
 
-type Props = { topicId: string; subjectId?: string | null; topicName: string; lesson: LessonV2; lessonVersionId?: string | null; levelId?: string | null; objectiveIds?: string[]; sessionId?: string; onMasteryResult?: (score: number, threshold: number) => void; onSequencePosition?: (position: number) => void; readOnly?: boolean };
+type Props = { topicId: string; subjectId?: string | null; topicName: string; lesson: LessonV2; lessonVersionId?: string | null; levelId?: string | null; objectiveIds?: string[]; sessionId?: string; resumeDbEnabled?: boolean; onMasteryResult?: (score: number, threshold: number) => void; onSequencePosition?: (position: number) => void; readOnly?: boolean };
 
 export function lessonPlayerSessionKey(topicId: string, lesson: LessonV2): string {
   return JSON.stringify({
@@ -172,7 +173,7 @@ function ConceptPresentation({ block }: { block: any }) {
   );
 }
 
-function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVersionId, levelId, objectiveIds, sessionId: suppliedSessionId, onMasteryResult, onSequencePosition, readOnly = false }: Props) {
+function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVersionId, levelId, objectiveIds, sessionId: suppliedSessionId, resumeDbEnabled, onMasteryResult, onSequencePosition, readOnly = false }: Props) {
   const { user } = useLearner();
   const [index, setIndex] = useState(0);
   const [answer, setAnswer] = useState('');
@@ -189,7 +190,6 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
   const [activityProgressById, setActivityProgressById] = useState<Record<string, ActivityProgress>>({});
   const completedActivityBlocks = useRef(new Set<string>());
   const emittedEvidence = useRef(new Set<string>());
-  const sessionId = useRef(suppliedSessionId ?? createLearningSessionId());
   const block = lesson.sequence[index];
   useEffect(() => { onSequencePosition?.(index); }, [index, onSequencePosition]);
   const required = block?.type === 'student_try' || block?.type === 'feedback_checkpoint' || block?.type === 'mastery_check' || block?.type === 'prediction' || block?.type === 'interactive_activity';
@@ -200,19 +200,71 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
   const masteryQuestions = block?.type === 'mastery_check' ? block.questions : [];
   const [masteryAnswers, setMasteryAnswers] = useState<Record<string, string>>({});
   const [masteryResults, setMasteryResults] = useState<Record<string, boolean>>({});
+  const resumeVersionKey = useMemo(() => lessonPlayerSessionKey(topicId, lesson), [topicId, lesson]);
+  const resume = useLessonResume(topicId, user?.id, Math.max(0, lesson.sequence.length - 1), {
+    keySuffix: `:${lessonVersionId ?? 'legacy'}:${levelId ?? 'lesson'}`,
+    versionKey: resumeVersionKey,
+    dbEnabled: !readOnly && (resumeDbEnabled ?? !levelId),
+  });
+  const restoredRef = useRef(false);
+  const sessionState = useRef(suppliedSessionId ?? createLearningSessionId());
+  const sessionId = sessionState;
+  const activityObjectiveIds = block?.type === 'interactive_activity' && 'objective_ids' in block.activity
+    ? block.activity.objective_ids
+    : undefined;
+  const checkpoint = useMemo<LessonResumeCheckpoint>(() => ({
+    versionKey: resumeVersionKey,
+    index,
+    state: { answer, submitted, correct, hint, attempts, prerequisiteIndex, prerequisiteAnswer, timeParts, prerequisiteResult, prerequisitesPassed, activityProgressById, masteryAnswers, masteryResults, completed, sessionId: sessionId.current },
+  }), [resumeVersionKey, index, answer, submitted, correct, hint, attempts, prerequisiteIndex, prerequisiteAnswer, timeParts, prerequisiteResult, prerequisitesPassed, activityProgressById, masteryAnswers, masteryResults, completed, sessionId]);
+  useEffect(() => {
+    if (!resume.ready || restoredRef.current) return;
+    restoredRef.current = true;
+    const restored = resume.restoredCheckpoint?.state as Partial<NonNullable<typeof checkpoint.state>> | undefined;
+    if (!restored) return;
+    if (typeof restored.sessionId === 'string') sessionId.current = restored.sessionId;
+    setIndex(Math.max(0, Math.min(lesson.sequence.length - 1, resume.restoredIndex ?? restored.index ?? 0)));
+    if (typeof restored.answer === 'string') setAnswer(restored.answer);
+    if (typeof restored.submitted === 'boolean') setSubmitted(restored.submitted);
+    if (typeof restored.correct === 'boolean' || restored.correct === null) setCorrect(restored.correct ?? null);
+    if (typeof restored.hint === 'number') setHint(restored.hint);
+    if (typeof restored.attempts === 'number') setAttempts(restored.attempts);
+    if (typeof restored.prerequisiteIndex === 'number') setPrerequisiteIndex(restored.prerequisiteIndex);
+    if (typeof restored.prerequisiteAnswer === 'string') setPrerequisiteAnswer(restored.prerequisiteAnswer);
+    if (restored.timeParts) setTimeParts(restored.timeParts);
+    if (typeof restored.prerequisiteResult === 'boolean' || restored.prerequisiteResult === null) setPrerequisiteResult(restored.prerequisiteResult ?? null);
+    if (typeof restored.prerequisitesPassed === 'boolean') setPrerequisitesPassed(restored.prerequisitesPassed);
+    if (restored.activityProgressById) setActivityProgressById(restored.activityProgressById);
+    if (restored.masteryAnswers) setMasteryAnswers(restored.masteryAnswers);
+    if (restored.masteryResults) setMasteryResults(restored.masteryResults);
+    if (typeof restored.completed === 'boolean') setCompleted(restored.completed);
+  }, [resume.ready, resume.restoredCheckpoint, resume.restoredIndex, lesson.sequence.length, resume, sessionId, checkpoint]);
+  useEffect(() => {
+    if (!resume.ready || readOnly || completed) return;
+    resume.save(index, Math.round(((index + 1) / Math.max(1, lesson.sequence.length)) * 100));
+    resume.saveCheckpoint(checkpoint);
+  }, [resume.ready, readOnly, completed, index, checkpoint, lesson.sequence.length, resume]);
   const masteryPracticeQuestions = masteryQuestions.map((item) => practiceQuestion(item));
   const allMasteryPractice = masteryQuestions.length > 0 && masteryPracticeQuestions.every(Boolean);
 
   const progress = useMemo(() => Math.round(((index + (completed ? 1 : 0)) / lesson.sequence.length) * 100), [index, completed, lesson.sequence.length]);
   const record = (eventType: Parameters<typeof trackLearningInteraction>[0]['eventType'], data: Record<string, unknown> = {}) => { if (!readOnly) void trackLearningInteraction({ studentId: user?.id, eventType, topicId, metadata: { lessonVersion: '2.0', blockId: block?.id, ...data } }); };
-  const evidence = (eventKind: Parameters<typeof recordLearningEvidence>[0]['eventKind'], evidenceClass: Parameters<typeof recordLearningEvidence>[0]['evidenceClass'], data: Record<string, unknown> = {}) => { if (!readOnly && user?.id) void recordLearningEvidence({ studentId: user.id, topicId, lessonVersionId, sessionId: sessionId.current, levelId, blockId: block?.id, activityId: block?.type === 'interactive_activity' ? block.activity.id : undefined, objectiveIds, eventKind, evidenceClass, metadata: data }); };
-  const emitOnce = (key: string, eventKind: Parameters<typeof recordLearningEvidence>[0]['eventKind'], evidenceClass: Parameters<typeof recordLearningEvidence>[0]['evidenceClass'], data: Record<string, unknown> = {}) => { if (!emittedEvidence.current.has(key)) { emittedEvidence.current.add(key); evidence(eventKind, evidenceClass, data); } };
+  const evidence = (eventKind: Parameters<typeof recordLearningEvidence>[0]['eventKind'], evidenceClass: Parameters<typeof recordLearningEvidence>[0]['evidenceClass'], data: Record<string, unknown> = {}, dedupeKey?: string) => { if (!readOnly && user?.id) void recordLearningEvidence({ studentId: user.id, topicId, lessonVersionId, sessionId: sessionId.current, levelId, blockId: block?.id, activityId: block?.type === 'interactive_activity' ? block.activity.id : undefined, objectiveIds: activityObjectiveIds ?? objectiveIds, eventKind, evidenceClass, dedupeKey, metadata: data }); };
+  const emitOnce = (key: string, eventKind: Parameters<typeof recordLearningEvidence>[0]['eventKind'], evidenceClass: Parameters<typeof recordLearningEvidence>[0]['evidenceClass'], data: Record<string, unknown> = {}) => { if (!emittedEvidence.current.has(key)) { emittedEvidence.current.add(key); evidence(eventKind, evidenceClass, data, `${sessionId.current}:${key}`); } };
+  // The evidence callback intentionally captures the current block and session.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { if (!readOnly && user?.id && block?.id) emitOnce(`block:${block.id}`, 'concept_exposure', 'exposure', { blockType: block.type }); }, [block?.id, block?.type, readOnly, user?.id]);
 
   const next = async () => {
     if (index >= lesson.sequence.length - 1) {
       setCompleted(true);
-      if (user?.id && !readOnly) await supabase.from('user_learning_progress').upsert({ user_id: user.id, topic_id: topicId, subject_id: subjectId ?? null, progress_type: 'lesson_completed', progress_percentage: 100, time_spent_seconds: 0 }, { onConflict: 'user_id,topic_id,progress_type' });
+      resume.clear();
+      if (user?.id && !readOnly) {
+        try {
+          const { data: existing } = await supabase.from('user_learning_progress').select('id').eq('user_id', user.id).eq('topic_id', topicId).eq('progress_type', 'lesson_completed').limit(1).maybeSingle();
+          if (!existing) await supabase.from('user_learning_progress').insert({ user_id: user.id, topic_id: topicId, subject_id: subjectId ?? null, progress_type: 'lesson_completed', progress_percentage: 100, time_spent_seconds: 0 });
+        } catch { /* the prepared unique index makes a concurrent completion harmless */ }
+      }
       record('lesson_completed');
       evidence('completion_check', 'completion');
       return;
@@ -226,7 +278,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
     setAttempts((value) => value + 1); setSubmitted(true); setCorrect(result);
     record('quiz_answer_submitted', { wasCorrect: result, attemptNumber: attempts + 1 });
     record(result ? 'quiz_completed' : 'quiz_wrong_answer');
-    evidence(result ? 'correct_attempt' : 'incorrect_attempt', result ? 'correct' : 'incorrect', { attemptNumber: attempts + 1 });
+    evidence(result ? 'correct_attempt' : 'incorrect_attempt', result ? 'correct' : 'incorrect', { attemptNumber: attempts + 1 }, `${sessionId.current}:${block?.id}:attempt:${attempts + 1}`);
   };
 
   const submitMastery = () => {
@@ -270,6 +322,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
     else if (passed) { setPrerequisiteIndex((value) => value + 1); setPrerequisiteAnswer(''); setTimeParts({ hours: '', minutes: '', seconds: '' }); setPrerequisiteResult(null); }
   };
 
+  if (!resume.ready) return <div className="flex h-full items-center justify-center p-6 text-sm text-muted-foreground">Reprise de ta leçon…</div>;
   if (completed) return <div className="flex h-full flex-col items-center justify-center gap-4 p-6 text-center"><CheckCircle2 className="h-16 w-16 text-teal-500" /><h2 className="text-2xl font-bold">Leçon terminée</h2><p className="text-muted-foreground">{topicName}</p></div>;
 
   if (!prerequisitesPassed && lesson.prerequisites.length > 0) {

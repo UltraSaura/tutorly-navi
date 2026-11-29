@@ -12,6 +12,8 @@ const common = {
   title: z.string().min(1).max(120),
   prompt: z.string().min(1).max(400),
   schoolLevel: z.enum(['CE1', 'CE2', 'CM1', 'CM2', '6e', '5e', '4e', '3e', '2nde', '1re', 'terminale']).optional(),
+  /** Curriculum objectives actually assessed by this activity, when supplied by the lesson author. */
+  objective_ids: z.array(z.string().uuid()).max(8).optional(),
 };
 const fraction = z.object({
   ...common,

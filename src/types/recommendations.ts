@@ -4,6 +4,7 @@ export interface RecommendedTopic {
   topic_slug: string;
   topic_description: string | null;
   subject_id: string;
+  subject_slug?: string;
   subject_name: string;
   subject_color: string;
   domain_id: string | null;

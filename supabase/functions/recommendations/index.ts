@@ -103,6 +103,7 @@ serve(async (req) => {
           subjects (
             id,
             name,
+          slug,
             color_scheme
           )
         ),
@@ -197,6 +198,7 @@ serve(async (req) => {
         topic_slug: topic.slug,
         topic_description: topic.description,
         subject_id: subject?.id || '',
+        subject_slug: subject?.slug || '',
         subject_name: subject?.name || '',
         subject_color: subject?.color_scheme || '#6366f1',
         domain_id: topic.curriculum_domain_id,

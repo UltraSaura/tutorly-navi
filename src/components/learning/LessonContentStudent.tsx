@@ -48,6 +48,15 @@ export function LessonContentStudent({ topicId }: LessonContentStudentProps) {
       return data;
     },
   });
+  const { data: publishedLessonVersion } = useQuery({
+    queryKey: ['published-lesson-version', topicId],
+    queryFn: async () => {
+      const { data } = await supabase.from('topic_lesson_versions').select('id').eq('topic_id', topicId).eq('status', 'published').order('published_at', { ascending: false }).limit(1).maybeSingle();
+      return data;
+    },
+    enabled: Boolean(topicId),
+    staleTime: 5 * 60 * 1000,
+  });
 
   if (isLoading) {
     return <div className="p-4 text-center text-muted-foreground">{t('topic.loadingLesson')}</div>;
@@ -98,7 +107,7 @@ export function LessonContentStudent({ topicId }: LessonContentStudentProps) {
   const v21Content = parseLessonV21(topic.lesson_content);
 
   if (v21Content) {
-    return <div id="lesson-section" className="min-h-[460px]"><LessonV21Path topicId={topicId} topicName={(topic as { name?: string }).name ?? 'Leçon'} subjectId={(topic as { curriculum_subject_id?: string | null }).curriculum_subject_id ?? null} lesson={v21Content} /></div>;
+    return <div id="lesson-section" className="min-h-[460px]"><LessonV21Path topicId={topicId} topicName={(topic as { name?: string }).name ?? 'Leçon'} subjectId={(topic as { curriculum_subject_id?: string | null }).curriculum_subject_id ?? null} lesson={v21Content} lessonVersionId={publishedLessonVersion?.id ?? null} /></div>;
   }
 
   if (v2Content) {
@@ -109,6 +118,7 @@ export function LessonContentStudent({ topicId }: LessonContentStudentProps) {
           topicName={(topic as { name?: string }).name ?? 'Leçon'}
           subjectId={(topic as { curriculum_subject_id?: string | null }).curriculum_subject_id ?? null}
           lesson={v2Content}
+          lessonVersionId={publishedLessonVersion?.id ?? null}
         />
       </div>
     );

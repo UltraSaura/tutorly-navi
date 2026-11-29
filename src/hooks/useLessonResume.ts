@@ -2,6 +2,12 @@ import { learnerStorageKey } from '@/features/family/profileRuntime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 
+export type LessonResumeCheckpoint<T = unknown> = {
+  versionKey: string;
+  index: number;
+  state?: T;
+};
+
 /**
  * Persists the student's position within a lesson so they resume where they left off.
  *
@@ -14,6 +20,7 @@ import { supabase } from '@/integrations/supabase/client';
  * upsert/onConflict (unreliable in supabase-js for non-PK columns) and keep the row id in a ref.
  */
 const storageKey = (topicId: string, learnerId: string | undefined, suffix = '') => learnerStorageKey(`stuwy:lesson-pos:${topicId}${suffix}`, learnerId);
+const checkpointStorageKey = (topicId: string, learnerId: string | undefined, suffix = '') => learnerStorageKey(`stuwy:lesson-checkpoint:${topicId}${suffix}`, learnerId);
 
 /**
  * @param opts.keySuffix  namespaces the localStorage key (e.g. per level `:lvl2`).
@@ -25,12 +32,15 @@ export function useLessonResume(
   topicId: string,
   userId: string | undefined,
   maxIndex: number,
-  opts?: { keySuffix?: string; dbEnabled?: boolean },
+  opts?: { keySuffix?: string; dbEnabled?: boolean; versionKey?: string },
 ) {
   const keySuffix = opts?.keySuffix ?? '';
   const dbEnabled = opts?.dbEnabled !== false;
   const [restoredIndex, setRestoredIndex] = useState<number | null>(null);
-  const [ready, setReady] = useState(false);
+  // Anonymous/read-only renders must remain synchronous: teacher previews and
+  // static player tests do not need a database round trip before displaying.
+  const [ready, setReady] = useState(!userId || opts?.dbEnabled === false);
+  const [restoredCheckpoint, setRestoredCheckpoint] = useState<LessonResumeCheckpoint | null>(null);
   const rowIdRef = useRef<string | null>(null);
 
   // Restore once, when the topic/user are known.
@@ -44,6 +54,14 @@ export function useLessonResume(
         if (ls != null) {
           const n = parseInt(ls, 10);
           if (!Number.isNaN(n)) idx = n;
+        }
+        const checkpoint = localStorage.getItem(checkpointStorageKey(topicId, userId, keySuffix));
+        if (checkpoint) {
+          const parsed = JSON.parse(checkpoint) as LessonResumeCheckpoint;
+          if (parsed?.versionKey === opts?.versionKey && Number.isInteger(parsed.index) && parsed.index >= 0 && parsed.index <= maxIndex) {
+            setRestoredCheckpoint(parsed);
+            if (idx == null) idx = parsed.index;
+          }
         }
       } catch { /* ignore */ }
 
@@ -84,7 +102,7 @@ export function useLessonResume(
             .update({ last_watched_position_seconds: index, progress_percentage: percentage })
             .eq('id', rowIdRef.current);
         } else {
-          const { data } = await supabase
+          const { data, error } = await supabase
             .from('user_learning_progress')
             .insert({
               user_id: userId,
@@ -96,6 +114,17 @@ export function useLessonResume(
             .select('id')
             .maybeSingle();
           if (data) rowIdRef.current = data.id;
+          else if (error) {
+            const { data: existing } = await supabase.from('user_learning_progress')
+              .select('id')
+              .eq('user_id', userId)
+              .eq('topic_id', topicId)
+              .eq('progress_type', 'lesson_in_progress')
+              .order('updated_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            if (existing) rowIdRef.current = existing.id;
+          }
         }
       } catch { /* ignore */ }
     })();
@@ -103,6 +132,7 @@ export function useLessonResume(
 
   const clear = useCallback(() => {
     try { localStorage.removeItem(storageKey(topicId, userId, keySuffix)); } catch { /* ignore */ }
+    try { localStorage.removeItem(checkpointStorageKey(topicId, userId, keySuffix)); } catch { /* ignore */ }
     if (userId && dbEnabled && rowIdRef.current) {
       const id = rowIdRef.current;
       rowIdRef.current = null;
@@ -110,5 +140,10 @@ export function useLessonResume(
     }
   }, [topicId, userId, keySuffix, dbEnabled]);
 
-  return { restoredIndex, ready, save, clear };
+  const saveCheckpoint = useCallback((checkpoint: LessonResumeCheckpoint) => {
+    if (!opts?.versionKey || !Number.isInteger(checkpoint.index)) return;
+    try { localStorage.setItem(checkpointStorageKey(topicId, userId, keySuffix), JSON.stringify(checkpoint)); } catch { /* ignore */ }
+  }, [topicId, userId, keySuffix, opts?.versionKey]);
+
+  return { restoredIndex, restoredCheckpoint, ready, save, saveCheckpoint, clear };
 }
