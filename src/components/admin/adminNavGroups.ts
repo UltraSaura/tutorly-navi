@@ -49,6 +49,12 @@ export const adminNavGroups = [
         permission: 'content.read' as AdminPermission,
       },
       {
+        title: 'Teacher draft review — share link',
+        path: '/teacher-review/drafts',
+        iconName: 'ClipboardCheck',
+        permission: 'content.read' as AdminPermission,
+      },
+      {
         title: 'Reusable examples',
         path: '/admin/reusable-examples',
         iconName: 'ClipboardCheck',

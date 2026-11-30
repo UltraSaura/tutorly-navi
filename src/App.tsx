@@ -46,6 +46,7 @@ const PracticePage = lazy(() => import("./pages/practice/PracticePage"));
 const FlashcardPracticePage = lazy(() => import("./pages/practice/FlashcardPracticePage"));
 const MentalCalculationRacePage = lazy(() => import("./pages/practice/MentalCalculationRacePage"));
 const StuwyExplainPracticePage = lazy(() => import("./pages/practice/StuwyExplainPracticePage"));
+const TeacherDraftReviewPage = lazy(() => import("./pages/TeacherDraftReviewPage"));
 const GraduatedNumberLinePage = lazy(() => import("./pages/practice/GraduatedNumberLinePage"));
 const ExamSessionPage = lazy(() => import("./pages/practice/ExamSessionPage"));
 const TrainingSessionPage = lazy(() => import("./pages/practice/TrainingSessionPage"));
@@ -271,6 +272,8 @@ const App = () => {
                 <Route path="/curriculum" element={<MainLayout />}>
                   <Route index element={<CurriculumBrowser />} />
                 </Route>
+
+                <Route path="/teacher-review/drafts" element={<TeacherDraftReviewPage />} />
                         
                         {/* Management Dashboard (dev-only until a proper admin guard is added) */}
                         {isDev && (
