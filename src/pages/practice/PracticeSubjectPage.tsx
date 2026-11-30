@@ -30,6 +30,7 @@ import { useExamPapers, useTrainingItems } from '@/hooks/useExamImport';
 import { useLearningSubjects } from '@/hooks/useLearningSubjects';
 import { usePracticeTopics } from '@/hooks/usePracticeTopics';
 import type { PracticeDomainGroup, PracticeTopic } from '@/hooks/usePracticeTopics';
+import { usePracticeBankCatalogue } from '@/hooks/usePracticeBankCatalogue';
 import { resolveExamDisciplinesForSubjectSlug } from '@/utils/examSubjectMapping';
 import { QuizOverlayController } from '@/components/learning/QuizOverlayController';
 
@@ -49,6 +50,18 @@ type DomainTopicGroup = {
   domainLabel: string;
   topics: PracticeTopic[];
   masteredTopics: number;
+};
+
+type SubjectQuizBankRow = { id: string; title: string; school_levels: string[] | null };
+
+type SubjectQuizBankTable = {
+  select: (columns: string) => {
+    eq: (column: string, value: string) => {
+      order: (column: string, options: { ascending: boolean }) => {
+        limit: (count: number) => Promise<{ data: SubjectQuizBankRow[] | null; error: Error | null }>;
+      };
+    };
+  };
 };
 
 const NO_ACTIVE_LEVEL = '__no_active_level__';
@@ -162,15 +175,14 @@ export default function PracticeSubjectPage() {
     queryFn: async (): Promise<{ id: string; title: string; school_levels: string[] | null }[]> => {
       if (!subjectQuery.data?.id) return [];
 
-      const { data, error: banksError } = await (supabase as any)
-        .from('quiz_banks')
+      const { data, error: banksError } = await (supabase.from('quiz_banks') as unknown as SubjectQuizBankTable)
         .select('id, title, school_levels')
         .eq('subject_id', subjectQuery.data.id)
         .order('updated_at', { ascending: false })
         .limit(50);
 
       if (banksError) throw banksError;
-      return ((data ?? []) as any[]).filter((bank) => bankMatchesLevel(bank.school_levels, activeLevel));
+      return (data ?? []).filter((bank) => bankMatchesLevel(bank.school_levels, activeLevel));
     },
     enabled: Boolean(subjectQuery.data?.id && activeLevel),
   });
@@ -189,6 +201,19 @@ export default function PracticeSubjectPage() {
   const topicIds = useMemo(
     () => domainGroups.flatMap((domain) => domain.topics.map((topic) => topic.id)),
     [domainGroups],
+  );
+  const catalogueTopics = useMemo(
+    () => domainGroups.flatMap((domain) => domain.topics.map((topic) => ({
+      id: topic.id,
+      curriculum_country_code: topic.curriculumCountryCode,
+      curriculum_level_code: topic.curriculumLevelCode,
+    }))),
+    [domainGroups],
+  );
+  const practiceCatalogue = usePracticeBankCatalogue(
+    catalogueTopics,
+    'fr',
+    activeLevel === NO_ACTIVE_LEVEL ? null : activeLevel,
   );
 
   const masteryQuery = useQuery({
@@ -252,30 +277,7 @@ export default function PracticeSubjectPage() {
     enabled: !!user?.id && topicIds.length > 0,
   });
 
-  const bankAssignmentsQuery = useQuery({
-    queryKey: ['practice-bank-assignments', topicIds.join(',')],
-    queryFn: async (): Promise<{ topic_id: string; bank_id: string }[]> => {
-      const { data, error } = await supabase
-        .from('quiz_bank_assignments')
-        .select('topic_id, bank_id')
-        .eq('is_active', true)
-        .in('topic_id', topicIds);
-
-      if (error) throw error;
-      return data || [];
-    },
-    enabled: topicIds.length > 0,
-  });
-
-  const topicBankMap = useMemo(() => {
-    const map = new Map<string, string>();
-    (bankAssignmentsQuery.data || []).forEach((row) => {
-      if (!map.has(row.topic_id)) {
-        map.set(row.topic_id, row.bank_id);
-      }
-    });
-    return map;
-  }, [bankAssignmentsQuery.data]);
+  const topicBankMap = practiceCatalogue.bankByTopic;
 
   const papersQuery = useExamPapers({
     exam: 'dnb',
@@ -289,7 +291,7 @@ export default function PracticeSubjectPage() {
     limit: 1,
   });
 
-  const topicMastery = masteryQuery.data || {};
+  const topicMastery = useMemo(() => masteryQuery.data ?? {}, [masteryQuery.data]);
 
   const enrichedDomains = useMemo(() => {
     return domainGroups.map((domain) => {
@@ -322,7 +324,7 @@ export default function PracticeSubjectPage() {
       null
     );
   }, [flatTopics, topicMastery, topicBankMap]);
-  const showTopicActionSkeletons = masteryQuery.isLoading || bankAssignmentsQuery.isLoading;
+  const showTopicActionSkeletons = masteryQuery.isLoading || practiceCatalogue.isLoading;
 
   const matchedSubject = learningSubjects.find((entry) => entry.subject.slug === subjectSlug);
   const subjectLabel = getSubjectNameForSlug(subjectSlug, i18n.language, matchedSubject?.subject.name || subjectQuery.data?.name || formatSubjectLabel(subjectSlug));
