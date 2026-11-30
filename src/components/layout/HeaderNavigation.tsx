@@ -1,6 +1,6 @@
 import { FamilyProfileMenu } from '@/features/family/FamilyProfileMenu';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
-import { MessageSquare, GraduationCap, History, Target } from "lucide-react";
+import { CalendarDays, MessageSquare, GraduationCap, History, Target } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AdminPreviewSelector } from "@/components/admin/AdminPreviewControls";
@@ -21,6 +21,11 @@ const desktopNavigation = [
     title: "nav.practice",
     url: "/practice",
     icon: Target
+  },
+  {
+    title: "nav.calendar",
+    url: "/calendar",
+    icon: CalendarDays
   },
   { 
     title: "nav.history", 

@@ -6,7 +6,7 @@ import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
 import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent } from '@/components/ui/card';
-import { BookOpen, Play, Sparkles } from 'lucide-react';
+import { BookOpen, CalendarDays, Play, Sparkles } from 'lucide-react';
 import { useLanguage } from '@/context/SimpleLanguageContext';
 import { SubjectPastelCard } from '@/components/learning/SubjectPastelCard';
 import { CompactStreakChip } from '@/components/game';
@@ -102,6 +102,10 @@ const LearningPage = () => {
       </header>
 
       {(resume || recommendations.length > 0) && <section className="space-y-3 px-4 pt-4" aria-label={language.startsWith('fr') ? 'Continuer à apprendre' : 'Continue learning'}>
+        <button type="button" className="flex w-full items-center gap-3 rounded-xl border border-teal-200 bg-white p-4 text-left shadow-sm transition hover:border-teal-400 dark:bg-card" onClick={() => navigate('/calendar')}>
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-teal-50 text-teal-700"><CalendarDays className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1"><span className="block text-sm font-extrabold text-slate-900 dark:text-white">{language.startsWith('fr') ? 'Planifier mes révisions' : 'Plan my study time'}</span><span className="block text-xs text-slate-500">{language.startsWith('fr') ? 'Évaluation, disponibilité et sessions recommandées' : 'Assessment, availability and recommended sessions'}</span></span>
+        </button>
         {resume && <Card className="border-teal-200 bg-[#F2FBF8]">
           <CardContent className="flex items-center gap-3 p-4">
             <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#12C6A0] text-slate-950"><Play className="h-5 w-5" fill="currentColor" /></div>

@@ -41,6 +41,7 @@ const CoursePlaylistPage = lazy(() => import("./pages/learning/CoursePlaylistPag
 const LessonPage = lazy(() => import("./pages/learning/LessonPage"));
 const VideoPlayerPage = lazy(() => import("./pages/learning/VideoPlayerPage"));
 const MyProgramPage = lazy(() => import("./pages/learning/MyProgramPage"));
+const AdaptiveCalendarPage = lazy(() => import("./pages/AdaptiveCalendarPage"));
 const PracticePage = lazy(() => import("./pages/practice/PracticePage"));
 const GraduatedNumberLinePage = lazy(() => import("./pages/practice/GraduatedNumberLinePage"));
 const ExamSessionPage = lazy(() => import("./pages/practice/ExamSessionPage"));
@@ -256,6 +257,9 @@ const App = () => {
                         </Route>
                 <Route path="/my-program" element={<MainLayout />}>
                   <Route index element={<MyProgramPage />} />
+                </Route>
+                <Route path="/calendar" element={<MainLayout />}>
+                  <Route index element={<AdaptiveCalendarPage />} />
                 </Route>
                 <Route path="/curriculum" element={<MainLayout />}>
                   <Route index element={<CurriculumBrowser />} />
