@@ -26,6 +26,24 @@ Audit date: 2026-11-30. No deployment, deletion or project change was performed 
 3. Keep one Vercel project as the eventual canonical integration preview project; do not delete either project until domains, environment configuration and rollback coverage are explicitly compared.
 4. After approval, remove only the redundant project’s previews first, verify the accepted integration and production URLs, then consider project consolidation. No GitHub branch or Supabase object is part of this cleanup.
 
+## Remaining `stuwy` candidates
+
+Preserve:
+
+- Production: `dpl_Dh7gRSrnprnpyCEQ3jBHu5pvHmq1` (`main`, `5b5ea1de`), marked as a rollback candidate.
+- Accepted integration: `dpl_FsNYdzhvh7oVBhxa9UboWWmC78Ch` (`integration/stuwy-interactive-lessons`, `f38e2668`).
+
+Approval-gated cleanup candidates:
+
+- Documentation-only previews: `dpl_7ZAm1gmRKS9DrRLWFMRrjyDYCToC`, `dpl_GcFAvZd2J2V7E9TLBdEB8jyoMUmJ`, `dpl_FxJHLBPFkYzx6cFBaqMvyvxGSZTm`, and `dpl_5RSQnrgzT1HAriyKLWizjY7hY9kz`.
+- Obsolete feature previews: `dpl_5oNWXiUwu1dU1giEgB9jdD3owh6N` (explanation-v2), `dpl_8ugyZJ4cZ1VLHi9KheWAF4DD28r9` (guided practice), `dpl_GxA63NoQ2zAVHRGp8St2Ms88cawj` (mental calculation), and `dpl_6yaabrBrvwos7pd1EAhAW8jxPF51` (Stuwy Explain v2). These are not the current integration or production deployment, but retain only if H review needs their URLs.
+
+The connected API exposes no deployment-delete operation, so this is a prepared bulk list, not an executed deletion.
+
+## Retention recommendation
+
+Configure the `stuwy` project’s Deployment Retention Policy in Vercel Security settings: canceled and errored deployments 7 days, previews 30 days, production 30 days on Hobby. Keep the production deployment and accepted integration preview protected. Vercel documents retention policy configuration in project Security settings and notes that Hobby teams receive 10 GB of Deployment Storage; the exact account usage remains dashboard-only.
+
 ## Deployment prevention prepared
 
 `vercel.json` now points both connected projects at `scripts/vercel-ignore-build.sh`, and the same inline ignore-build command was configured directly on both Vercel projects. It skips `docs/stuwy-project-ledger` and commits whose changes are documentation-only; application, migration, asset and configuration changes still build. Obsolete branch suppression remains a project-level approval item so candidate work is not silently hidden before H consolidation.
