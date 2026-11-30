@@ -19,6 +19,7 @@ import {
 } from '@/services/lessonVersionWorkflow';
 import { buildCompleteLessonGenerationBrief, parseExternalLessonJson, validateExternalLessonImport, type ExternalLessonImport, type ExternalLessonTopicContext } from '@/services/externalLessonImport';
 import { formatAdminGenerationError } from './generationErrorMapping';
+import { useAdminAuth } from '@/hooks/useAdminAuth';
 
 type TopicOption = { id: string; name: string; curriculum_level_code: string | null; curriculum_country_code?: string | null; curriculum_subject_id?: string | null };
 
@@ -29,6 +30,7 @@ export function formatStagingTopicLabel(topic: TopicOption): string {
 export function StagingLessonVersionPanel({ topics }: { topics: TopicOption[] }) {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { hasPermission } = useAdminAuth();
   const [topicId, setTopicId] = useState('');
   const [versions, setVersions] = useState<LessonVersion[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -169,7 +171,7 @@ export function StagingLessonVersionPanel({ topics }: { topics: TopicOption[] })
         <div><p className="font-semibold">External ChatGPT JSON import</p><p className="text-xs text-muted-foreground">Paste the JSON returned by ChatGPT or choose a .json file. Validation happens before any database insert.</p></div>
         <div className="flex flex-wrap items-center gap-2"><label className="text-sm" htmlFor="lesson-language">Language</label><select id="lesson-language" className="rounded-md border bg-background px-2 py-1 text-sm" value={language} onChange={(event) => setLanguage(event.target.value as 'fr' | 'en')}><option value="fr">Français</option><option value="en">English</option></select><input aria-label="Lesson JSON file" type="file" accept="application/json,.json" onChange={(event) => { const file = event.target.files?.[0]; if (file) void file.text().then((text) => { setImportText(text); setValidatedImport(null); setValidationMessages([]); }); }} /></div>
         <textarea className="min-h-40 w-full rounded-md border bg-background p-3 font-mono text-xs" value={importText} onChange={(event) => { setImportText(event.target.value); setValidatedImport(null); setValidationMessages([]); }} placeholder={'{"schema":"stuwy.external-lesson.v1", ...}'} />
-        <div className="flex flex-wrap gap-2"><Button onClick={validateExternal} disabled={busy !== null || !topicId || !importText.trim() || !objectiveIds.length || curriculumLoading} data-testid="validate-external-lesson">{busy === 'validate-import' ? 'Validating…' : 'Validate JSON'}</Button><Button onClick={saveValidatedImport} disabled={busy !== null || !validatedImport} data-testid="save-external-lesson">{busy === 'save-import' ? 'Saving…' : 'Save as new draft'}</Button></div>
+        <div className="flex flex-wrap gap-2">{hasPermission('content.write') && <Button onClick={validateExternal} disabled={busy !== null || !topicId || !importText.trim() || !objectiveIds.length || curriculumLoading} data-testid="validate-external-lesson">{busy === 'validate-import' ? 'Validating…' : 'Validate JSON'}</Button>}{hasPermission('content.write') && <Button onClick={saveValidatedImport} disabled={busy !== null || !validatedImport} data-testid="save-external-lesson">{busy === 'save-import' ? 'Saving…' : 'Save as new draft'}</Button>}</div>
         {curriculumLoading && <p className="text-xs text-muted-foreground">Loading linked curriculum objectives…</p>}
         {!curriculumLoading && !objectiveIds.length && topicId && <p className="text-xs text-destructive">No linked curriculum objectives were found for this topic; import is disabled.</p>}
         {validationMessages.length > 0 && <div role="alert" className="space-y-1 rounded border border-destructive p-3 text-xs text-destructive">{validationMessages.map((message) => <p key={message}>{message}</p>)}</div>}
@@ -186,8 +188,8 @@ export function StagingLessonVersionPanel({ topics }: { topics: TopicOption[] })
           <div className="min-w-0 flex-1"><p className="font-medium">{topicNames.get(version.topic_id)?.name ?? version.topic_id}</p><p className="text-xs text-muted-foreground">{version.id} · {new Date(version.created_at).toLocaleString()}</p></div>
           <Badge variant={version.status === 'published' ? 'default' : 'outline'}>{version.status} · {version.language ?? 'fr'}</Badge>
           <Button size="sm" variant="outline" onClick={() => navigate(`/admin/generated-lessons?version=${encodeURIComponent(version.id)}`)}>Preview draft</Button>
-          {version.status === 'draft' && <Button size="sm" variant="outline" onClick={() => validate(version)} disabled={busy !== null}>Validate draft</Button>}
-          {version.status === 'validated' && <Button size="sm" onClick={() => publish(version)} disabled={busy !== null}>Publish draft</Button>}
+          {version.status === 'draft' && hasPermission('content.write') && <Button size="sm" variant="outline" onClick={() => validate(version)} disabled={busy !== null}>Validate draft</Button>}
+          {version.status === 'validated' && hasPermission('content.publish') && <Button size="sm" onClick={() => publish(version)} disabled={busy !== null}>Publish draft</Button>}
         </div>)}
       </div>
     </CardContent>

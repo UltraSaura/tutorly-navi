@@ -325,6 +325,8 @@ export default function PracticeSubjectPage() {
     );
   }, [flatTopics, topicMastery, topicBankMap]);
   const showTopicActionSkeletons = masteryQuery.isLoading || practiceCatalogue.isLoading;
+  const isMathSubject = ['mathematiques', 'maths', 'mathematics'].includes(normalizeSubjectKey(subjectSlug));
+  const hasGuidedExercises = practiceCatalogue.bankByTopic.size > 0;
 
   const matchedSubject = learningSubjects.find((entry) => entry.subject.slug === subjectSlug);
   const subjectLabel = getSubjectNameForSlug(subjectSlug, i18n.language, matchedSubject?.subject.name || subjectQuery.data?.name || formatSubjectLabel(subjectSlug));
@@ -418,8 +420,20 @@ export default function PracticeSubjectPage() {
       </div>
 
       <div className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5 sm:px-6">
+        {isMathSubject && (
+          <section aria-labelledby="math-practice-types" className="rounded-2xl border bg-white p-4 shadow-sm">
+            <h2 id="math-practice-types" className="text-base font-semibold">{ui('Types d’exercices')}</h2>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <Button variant="outline" className="justify-start" onClick={() => navigate('/practice/mental-calculation-race')}>{ui('Calcul mental')}</Button>
+              <Button variant="outline" className="justify-start" onClick={() => navigate('/practice/flashcards/numbers')}>{ui('Flashcards')}</Button>
+              {hasSubjectQuizBanks && <Button variant="outline" className="justify-start" onClick={() => setSearchParams({ quiz: firstSubjectQuizBank!.id })}>{ui('Quiz')}</Button>}
+              {hasGuidedExercises && <Button variant="outline" className="justify-start" onClick={() => document.getElementById('guided-exercises')?.scrollIntoView({ behavior: 'smooth' })}>{ui('Exercices guidés')}</Button>}
+              {totalTopics > 0 && <Button variant="outline" className="justify-start sm:col-span-2" onClick={() => document.getElementById('curriculum-topics')?.scrollIntoView({ behavior: 'smooth' })}>{ui('Compétences et thèmes du programme')}</Button>}
+            </div>
+          </section>
+        )}
         {totalTopics > 0 && (
-          <div>
+          <div id="curriculum-topics">
             <div className="mb-1.5 flex justify-between text-xs" style={{ color: '#667085' }}>
               <span>{ui("masteredTopicCount", { count: masteredTopics })}</span>
               <span>{ui("remainingCount", { count: Math.max(totalTopics - masteredTopics, 0) })}</span>
@@ -487,7 +501,7 @@ export default function PracticeSubjectPage() {
         )}
 
         {enrichedDomains.length > 0 && (
-          <div>
+          <div id="guided-exercises">
             <h2 className="mb-3 text-sm font-bold" style={{ color: '#0F172A', fontFamily: 'Poppins, sans-serif' }}>
               {ui("Par compétence")}
             </h2>

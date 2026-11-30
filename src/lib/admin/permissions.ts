@@ -16,7 +16,7 @@ export const ADMIN_PERMISSIONS = [
 ] as const;
 
 export type AdminPermission = typeof ADMIN_PERMISSIONS[number];
-export type AdministratorRole = 'admin' | 'content_manager' | 'curriculum_manager' | 'super_admin';
+export type AdministratorRole = 'admin' | 'content_manager' | 'curriculum_manager' | 'super_admin' | 'content_reviewer';
 
 const ROLE_PERMISSIONS: Record<Exclude<AdministratorRole, 'admin'>, readonly AdminPermission[]> = {
   content_manager: [
@@ -25,11 +25,15 @@ const ROLE_PERMISSIONS: Record<Exclude<AdministratorRole, 'admin'>, readonly Adm
     'subjects.read', 'subjects.write',
   ],
   curriculum_manager: ['curriculum.read', 'curriculum.write'],
+  // Internal Stuwy reviewers can review, edit, validate and publish lesson
+  // versions only; they do not inherit user, AI, prompt, curriculum or
+  // system administration rights.
+  content_reviewer: ['content.read', 'content.write', 'content.publish'],
   super_admin: ADMIN_PERMISSIONS,
 };
 
 export function isAdministratorRole(role: string): role is AdministratorRole {
-  return role === 'admin' || role === 'content_manager' || role === 'curriculum_manager' || role === 'super_admin';
+  return role === 'admin' || role === 'content_manager' || role === 'curriculum_manager' || role === 'super_admin' || role === 'content_reviewer';
 }
 
 export function permissionsForRoles(roles: readonly string[]): Set<AdminPermission> {
@@ -62,6 +66,9 @@ export const ADMIN_PERMISSION_BY_PATH: Record<string, AdminPermission> = {
 };
 
 export function firstAuthorizedAdminPath(permissions: ReadonlySet<AdminPermission>): string {
+  if (permissions.has('content.read') && !permissions.has('subjects.read') && !permissions.has('curriculum.read')) {
+    return '/admin/generated-lessons?workflow=staging';
+  }
   for (const [path, permission] of Object.entries(ADMIN_PERMISSION_BY_PATH)) {
     if (permissions.has(permission)) return path;
   }

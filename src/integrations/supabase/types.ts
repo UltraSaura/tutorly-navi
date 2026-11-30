@@ -3635,6 +3635,7 @@ export const Constants = {
     Enums: {
       app_role: [
         "admin",
+        "content_reviewer",
         "moderator",
         "student",
         "parent",

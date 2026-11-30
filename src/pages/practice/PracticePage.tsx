@@ -2,15 +2,7 @@ import { useSubjectLabel } from '@/i18n/useSubjectLabel';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  ArrowRight,
-  BookOpen,
-  Calculator,
-  FlaskConical,
-  Landmark,
-  MapPinned,
-  MoreHorizontal,
-} from 'lucide-react';
+import { ArrowRight, BookOpen, Calculator, FlaskConical, Landmark, MapPinned, MoreHorizontal } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { PageMeta } from '@/components/seo/PageMeta';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -179,6 +171,12 @@ export default function PracticePage() {
         .map((key) => subjectsByKey.get(key))
         .find(Boolean);
 
+      // The practice landing page is curriculum-backed: an empty subject is
+      // not a usable destination. Keep the catalogue discoverable only when
+      // the active learner has a real subject or an explicitly configured
+      // practice subject button.
+      if (!sourceSubject && !adminSubject) return [];
+
       return [{
         ...fallback,
         id: adminSubject?.id ?? fallback.slug,
@@ -219,54 +217,6 @@ export default function PracticePage() {
             }}
             className="pointer-events-none absolute -right-14 top-0 h-48 w-48 object-contain object-left sm:-right-8 sm:h-52 sm:w-52"
           />
-        </section>
-
-        <section className="rounded-[28px] border border-[#BCEFE3] bg-[#E8F8F3] p-5 shadow-[0_12px_30px_rgba(15,23,42,0.05)]">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-[#087F68]">Maths</p>
-              <h2 className="mt-1 text-xl font-extrabold text-[#050B34]">Demi-droite graduée</h2>
-              <p className="mt-1 text-sm font-medium text-[#436B65]">Lis, place et range des fractions et des décimaux.</p>
-            </div>
-            <ArrowRight className="mt-1 h-6 w-6 shrink-0 text-[#087F68]" aria-hidden="true" />
-          </div>
-          <button type="button" onClick={() => navigate('/practice/number-line')} className="mt-4 min-h-11 w-full rounded-xl bg-[#12C6A0] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#0EAD8B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F68] focus-visible:ring-offset-2">Commencer</button>
-        </section>
-
-        <section className="rounded-[28px] border border-[#D8EBE5] bg-white p-5 shadow-[0_12px_30px_rgba(15,23,42,0.05)]">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-[#087F68]">Maths</p>
-              <h2 className="mt-1 text-xl font-extrabold text-[#050B34]">Number flashcards</h2>
-              <p className="mt-1 text-sm font-medium text-[#667085]">Short, untimed addition and subtraction practice.</p>
-            </div>
-            <ArrowRight className="mt-1 h-6 w-6 shrink-0 text-[#087F68]" aria-hidden="true" />
-          </div>
-          <button type="button" onClick={() => navigate('/practice/flashcards/numbers')} className="mt-4 min-h-11 w-full rounded-xl bg-[#087F68] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#066B58] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F68] focus-visible:ring-offset-2">Start flashcards</button>
-        </section>
-
-        <section className="rounded-[28px] border border-[#CBE7DE] bg-white p-5 shadow-[0_12px_30px_rgba(15,23,42,0.05)]">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-[#087F68]">Maths · Calcul mental</p>
-              <h2 className="mt-1 text-xl font-extrabold text-[#050B34]">Calculation race</h2>
-              <p className="mt-1 text-sm font-medium text-[#667085]">Choose operations and digit sizes, then review hints and missed answers.</p>
-            </div>
-            <ArrowRight className="mt-1 h-6 w-6 shrink-0 text-[#087F68]" aria-hidden="true" />
-          </div>
-          <button type="button" onClick={() => navigate('/practice/mental-calculation-race')} className="mt-4 min-h-11 w-full rounded-xl bg-[#087F68] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#066B58] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F68] focus-visible:ring-offset-2">Start calculation race</button>
-        </section>
-
-        <section className="rounded-[28px] border border-[#D9DDF8] bg-white p-5 shadow-[0_12px_30px_rgba(15,23,42,0.05)]">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-bold uppercase tracking-wide text-[#5145B5]">Maths · Stuwy Explain</p>
-              <h2 className="mt-1 text-xl font-extrabold text-[#050B34]">Guided subtraction tutor</h2>
-              <p className="mt-1 text-sm font-medium text-[#667085]">Ask for a hint, see the method, then try a transfer question.</p>
-            </div>
-            <ArrowRight className="mt-1 h-6 w-6 shrink-0 text-[#5145B5]" aria-hidden="true" />
-          </div>
-          <button type="button" onClick={() => navigate('/practice/stuwy-explain')} className="mt-4 min-h-11 w-full rounded-xl bg-[#5145B5] px-4 py-2 text-sm font-bold text-white transition hover:bg-[#40369B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5145B5] focus-visible:ring-offset-2">Start guided explanation</button>
         </section>
 
         <section>

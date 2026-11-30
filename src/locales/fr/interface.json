@@ -1847,5 +1847,12 @@
   "Stuwy management dashboard for overseeing users, learning content and platform activity.": "Tableau de bord de gestion Stuwy pour superviser les utilisateurs, les contenus pédagogiques et l'activité de la plateforme.",
   "Brouillon staging": "Brouillon staging",
   "Leçon publiée": "Leçon publiée",
-  "Aucune version": "Aucune version"
+  "Aucune version": "Aucune version",
+  "Types d’exercices": "Types d’exercices",
+  "Calcul mental": "Calcul mental",
+  "Flashcards": "Flashcards",
+  "Quiz": "Quiz",
+  "Exercices guidés": "Exercices guidés",
+  "Compétences et thèmes du programme": "Compétences et thèmes du programme",
+  "Validation pédagogique": "Validation pédagogique"
 }

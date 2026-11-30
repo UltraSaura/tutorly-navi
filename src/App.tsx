@@ -253,7 +253,7 @@ const App = () => {
                           <Route index element={<PracticePage />} />
                           <Route path="flashcards/numbers" element={<FlashcardPracticePage />} />
                           <Route path="mental-calculation-race" element={<MentalCalculationRacePage />} />
-                          <Route path="stuwy-explain" element={<StuwyExplainPracticePage />} />
+                          {isDev && <Route path="stuwy-explain" element={<StuwyExplainPracticePage />} />}
                           <Route path="number-line" element={<GraduatedNumberLinePage />} />
                           <Route path="session" element={<TrainingSessionPage />} />
                           <Route path="exam/:paperId" element={<ExamSessionPage />} />

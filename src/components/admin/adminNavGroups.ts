@@ -1,5 +1,5 @@
 
-import { Settings, Book, Users, Wifi, GraduationCap, BookOpen, History, SlidersHorizontal, FileText } from "lucide-react";
+import { Settings, Book, Users, Wifi, GraduationCap, BookOpen, History, SlidersHorizontal, FileText, ClipboardCheck } from "lucide-react";
 import type { AdminPermission } from '@/lib/admin/permissions';
 
 export const adminNavGroups = [
@@ -43,6 +43,12 @@ export const adminNavGroups = [
         permission: 'content.read' as AdminPermission,
       },
       {
+        title: 'Validation pédagogique',
+        path: '/admin/generated-lessons?workflow=staging',
+        iconName: 'ClipboardCheck',
+        permission: 'content.read' as AdminPermission,
+      },
+      {
         title: 'Curriculum Manager',
         path: '/admin/curriculum',
         iconName: 'BookOpen',
@@ -80,4 +86,5 @@ export const iconMap = {
   History,
   SlidersHorizontal,
   FileText,
+  ClipboardCheck,
 };
