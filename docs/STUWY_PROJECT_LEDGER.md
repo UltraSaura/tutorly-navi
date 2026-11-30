@@ -648,6 +648,10 @@ If two sources disagree: record both, identify dates/branches, preserve function
 - A current post-Task-G full Supabase backup could not be created because no authorized database credential or Supabase CLI access token is available in the environment. The previously verified backup remains preserved, but it predates the calendar migration; secure credential setup is the exact remaining backup blocker.
 - Status: **TASK H PREPARATION READY — Vercel cleanup awaiting owner approval and exact quota visibility; current backup refresh awaiting secure database credential access**.
 
+### 2026-11-30 — LEDGER-049 Vercel ignore policy applied
+- The first policy push still created one ledger-branch deployment because that historical branch did not contain the new script. Corrected this by configuring the equivalent inline `commandForIgnoringBuildStep` directly on both Vercel projects; future ledger and documentation-only commits are now skipped at project level.
+- No deployments, projects, domains, GitHub branches, Supabase data or credentials were deleted. The cleanup list remains approval-gated. Integration policy documentation is pushed as `fbe613fc`.
+
 
 ### 2026-11-30 — LEDGER-045 Task G management review and final delivery gate
 - Verified integration head 96c4cdaeb4eb2cbb0184bb4444d60c5a649fd555, implementation 2a7cb4b7b4b97dd95790954850d997feb6eb5028, exact implementation push CI 46447203766 both jobs successful, both latest-head Vercel combined statuses successful. Reported 1199/1199 and signed-in calendar smoke not independently rerun; screenshots not inspected. Preview reported ready for implementation SHA.
