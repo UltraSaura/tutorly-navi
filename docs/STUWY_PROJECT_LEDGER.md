@@ -652,6 +652,11 @@ If two sources disagree: record both, identify dates/branches, preserve function
 - The first policy push still created one ledger-branch deployment because that historical branch did not contain the new script. Corrected this by configuring the equivalent inline `commandForIgnoringBuildStep` directly on both Vercel projects; future ledger and documentation-only commits are now skipped at project level.
 - No deployments, projects, domains, GitHub branches, Supabase data or credentials were deleted. The cleanup list remains approval-gated. Integration policy documentation is pushed as `fbe613fc`.
 
+### 2026-11-30 — LEDGER-050 Stuwy deployment storage cleanup preparation
+- After `tutorly-navi` was deleted by the owner, the remaining `stuwy` history was audited. Preserve production `dpl_Dh7gRSrnprnpyCEQ3jBHu5pvHmq1` (`main`, `5b5ea1de`) and accepted integration `dpl_FsNYdzhvh7oVBhxa9UboWWmC78Ch` (`f38e2668`).
+- Prepared approval-gated deletion candidates for ledger/documentation previews and old feature previews in `docs/STUWY_VERCEL_CLEANUP_PLAN.md`. The connector exposes no deployment-delete operation, so no preview was deleted. GitHub branches, Supabase data and the Stuwy project remain untouched.
+- Recommended retention policy is canceled/errored 7 days, previews 30 days, production 30 days on Hobby; project-level ignore-build configuration remains active for documentation-only commits. Exact 10.22 GB usage remains dashboard-only.
+
 
 ### 2026-11-30 — LEDGER-045 Task G management review and final delivery gate
 - Verified integration head 96c4cdaeb4eb2cbb0184bb4444d60c5a649fd555, implementation 2a7cb4b7b4b97dd95790954850d997feb6eb5028, exact implementation push CI 46447203766 both jobs successful, both latest-head Vercel combined statuses successful. Reported 1199/1199 and signed-in calendar smoke not independently rerun; screenshots not inspected. Preview reported ready for implementation SHA.
