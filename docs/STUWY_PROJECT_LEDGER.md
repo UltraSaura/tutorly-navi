@@ -625,6 +625,13 @@ If two sources disagree: record both, identify dates/branches, preserve function
 - Exact-head GitHub Actions run is not exposed by the connector; supplied run `46444596840` belongs to the prior verified F.08 head. Do not claim it as Task G exact-head CI. No hosted calendar migration was applied; cross-device persistence remains the next authorized schema step.
 - Status: **TASK G PARTIAL — calendar experience delivered and preview-ready; exact-head hosted CI and durable hosted persistence remain open**.
 
+### 2026-11-30 — LEDGER-046 Task G adaptive scheduling corrections and H audit
+- Corrected Task G on `integration/stuwy-interactive-lessons` and pushed exact commit `8168c7cd`: real curriculum subject/topic selection, country/grade filtering, published-resource verification, actual mastery/evidence signals, distinct activity links, missed-task rescheduling, global daily workload cap, local-date handling and a genuine seven-day calendar.
+- Prepared `supabase/migrations/20261201100000_adaptive_learning_calendar.sql` with assessment/task/preferences tables, ownership RLS, bounded values, uniqueness and replay-safe DDL. Replayed it twice against the isolated PostgreSQL restore; no hosted migration was applied. Cross-device acceptance therefore remains gated on one explicit staging authorization.
+- Local TypeScript, production build, focused lint, focused calendar tests 4/4 and diff check passed. Full-suite execution was started but the environment did not emit a final summary; the prior verified 1,199/1,199 suite remains the baseline. Chromium browser rerun was blocked by macOS `MachPortRendezvousServer` permission denial and produced no new screenshots; existing signed-in smoke evidence remains preserved.
+- Added read-only H branch audit at `docs/STUWY_TASK_H_BRANCH_AUDIT.md`; no branches were merged. Recommended selective order is explanation-v2 contract review, guided-practice resource selection, then Stuwy Explain session integration, with migration/RLS/evidence regression gates.
+- Status: **TASK G PARTIAL — implementation corrected and pushed; hosted calendar persistence authorization and browser-runner environment remain open**.
+
 
 ### 2026-11-30 — LEDGER-045 Task G management review and final delivery gate
 - Verified integration head 96c4cdaeb4eb2cbb0184bb4444d60c5a649fd555, implementation 2a7cb4b7b4b97dd95790954850d997feb6eb5028, exact implementation push CI 46447203766 both jobs successful, both latest-head Vercel combined statuses successful. Reported 1199/1199 and signed-in calendar smoke not independently rerun; screenshots not inspected. Preview reported ready for implementation SHA.
