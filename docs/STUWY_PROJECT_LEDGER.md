@@ -640,6 +640,14 @@ If two sources disagree: record both, identify dates/branches, preserve function
 - Hosted Actions `46450555966` was independently verified PASS; Task G commit remains `8168c7cd8a5775dee8d73448f5e39fefa0e044ee`. Shared browser host access and native Chrome screen capture were unavailable, so no new visual screenshots were claimed. H branch audit remains read-only at `docs/STUWY_TASK_H_BRANCH_AUDIT.md`.
 - Status: **TASK G COMPLETE — staging persistence and account isolation accepted; browser visual rerun remains environment-limited**.
 
+### 2026-11-30 — LEDGER-048 Vercel storage audit and H preparation
+- Audited Vercel team `stuwy` and projects `stuwy` and `tutorly-navi` read-only. Both are Vite projects connected to `UltraSaura/tutorly-navi`, both contain duplicate integration/documentation previews, and both retain the `main` production deployment as a rollback candidate. The connector does not expose aggregate storage quota or per-deployment byte usage, so the reported 10 GB figure cannot be independently quantified here.
+- Preserved the accepted integration deployment for `f38e2668`, both production candidates, GitHub source, Supabase data and local credentials/backups. No deployment, project, GitHub branch or Supabase object was deleted. No Vercel storage store was discoverable through the available connector; dashboard confirmation is required before any object cleanup.
+- Prepared `docs/STUWY_VERCEL_CLEANUP_PLAN.md` with approval-gated cleanup candidates and `vercel.json` plus `scripts/vercel-ignore-build.sh`, which skips `docs/stuwy-project-ledger` and documentation-only commits while still building application, migration, asset and configuration changes. Pushed as `ea087eda`.
+- Relevant application branches were refreshed against GitHub; the active integration and ledger branches are synchronized. Older local branches with ahead/behind or missing-upstream states remain preserved for selective H review; no blind merge or branch deletion occurred.
+- A current post-Task-G full Supabase backup could not be created because no authorized database credential or Supabase CLI access token is available in the environment. The previously verified backup remains preserved, but it predates the calendar migration; secure credential setup is the exact remaining backup blocker.
+- Status: **TASK H PREPARATION READY — Vercel cleanup awaiting owner approval and exact quota visibility; current backup refresh awaiting secure database credential access**.
+
 
 ### 2026-11-30 — LEDGER-045 Task G management review and final delivery gate
 - Verified integration head 96c4cdaeb4eb2cbb0184bb4444d60c5a649fd555, implementation 2a7cb4b7b4b97dd95790954850d997feb6eb5028, exact implementation push CI 46447203766 both jobs successful, both latest-head Vercel combined statuses successful. Reported 1199/1199 and signed-in calendar smoke not independently rerun; screenshots not inspected. Preview reported ready for implementation SHA.
