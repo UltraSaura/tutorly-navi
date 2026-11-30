@@ -43,7 +43,7 @@ export const adminNavGroups = [
         permission: 'content.read' as AdminPermission,
       },
       {
-        title: 'Validation pédagogique',
+        title: 'Leçons staging — Validation enseignant',
         path: '/admin/generated-lessons?workflow=staging',
         iconName: 'ClipboardCheck',
         permission: 'content.read' as AdminPermission,

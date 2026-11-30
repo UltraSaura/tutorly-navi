@@ -382,6 +382,26 @@ function deriveReusableTeachingMethod(prompt: string, wantsDiagram: boolean) {
   return 'guided example';
 }
 
+function buildDeterministicRetryFallback(sourcePrompt: string, language: string): GroupedRetryPractice {
+  const profile = analyzeExerciseProfile(sourcePrompt);
+  const similarProblem = generateProfileMatchedExample(profile);
+  const isFrench = language === 'fr';
+  return {
+    concept: isFrench ? 'Utilise la même méthode sur un exemple différent.' : 'Use the same method on a different example.',
+    teachingStrategy: isFrench ? 'Exemple guidé' : 'Guided example',
+    similarProblem,
+    animationSteps: [
+      { title: isFrench ? 'Observer' : 'Observe', equation: similarProblem, explanation: isFrench ? 'Repère les nombres et l’opération.' : 'Identify the numbers and the operation.', highlight: [similarProblem.split('=')[0]?.trim() || similarProblem] },
+      { title: isFrench ? 'Vérifier' : 'Check', equation: similarProblem, explanation: isFrench ? 'Vérifie le résultat avec la même opération.' : 'Check the result with the same operation.', highlight: [similarProblem] },
+    ],
+    understandingCheck: isFrench
+      ? { question: 'Combien font 2 × 4 ?', choices: ['6', '8', '10'], correctChoice: '8', explanation: 'Deux groupes de quatre font huit.' }
+      : { question: 'What is 2 × 4?', choices: ['6', '8', '10'], correctChoice: '8', explanation: 'Two groups of four make eight.' },
+    method: isFrench ? 'Exemple différent puis retour à ton exercice.' : 'Different example, then return to your exercise.',
+    retryPrompt: isFrench ? 'Retourne maintenant à ton exercice original et essaie-le seul.' : 'Now return to your original exercise and try it independently.',
+  };
+}
+
 function buildGroupedRetryPracticeReuseMeta(
   prompt: string,
   responseLanguage: 'French' | 'English',
@@ -1814,7 +1834,13 @@ export async function generateGroupedRetryPractice(input: {
   );
 
   if (error || !data || data.reusableExampleUnavailable) {
-    throw new Error('Failed to generate similar practice. The reusable example library is temporarily unavailable; no paid generation was attempted.');
+    // The shared library is an additive rollout dependency. Preserve the
+    // existing Tutor experience with a deterministic, validated example and
+    // never fall through to a paid provider when the library is unavailable.
+    const fallback = buildDeterministicRetryFallback(arithmeticSourcePrompt, input.language);
+    const fallbackValidation = validateReusableArtifact(fallback, reusableExample);
+    if (!fallbackValidation.valid || !fallbackValidation.sanitized) throw new Error(input.language === 'fr' ? 'Impossible de préparer un exemple pédagogique sûr.' : 'Unable to prepare a safe teaching example.');
+    return fallbackValidation.sanitized;
   }
 
   const parsed = parseGroupedRetryPractice(
@@ -1826,7 +1852,10 @@ export async function generateGroupedRetryPractice(input: {
 
   const validation = validateReusableArtifact(parsed, reusableExample);
   if (!validation.valid) {
-    throw new Error(`The generated example was rejected: ${validation.reason || 'technical validation failed'}.`);
+    const fallback = buildDeterministicRetryFallback(arithmeticSourcePrompt, input.language);
+    const fallbackValidation = validateReusableArtifact(fallback, reusableExample);
+    if (!fallbackValidation.valid || !fallbackValidation.sanitized) throw new Error(input.language === 'fr' ? 'Impossible de préparer un exemple pédagogique sûr.' : 'Unable to prepare a safe teaching example.');
+    return fallbackValidation.sanitized;
   }
 
   const normalizedSimilarProblem = normalizeGroupedRetryPracticeExample(
@@ -1873,6 +1902,7 @@ export const __problemSubmissionServiceTest = {
   buildDerivedGeometryContext,
   buildGroupedGradingContext,
   buildGroupedRetryPracticeContext,
+  buildDeterministicRetryFallback,
   deterministicGeometryEvaluationForRow,
   enforceDeterministicSelectedAssertionTruth,
   expectedGeometryValueForRow,

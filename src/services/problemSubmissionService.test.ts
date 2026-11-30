@@ -1594,4 +1594,11 @@ Affirmation A : La moyenne des prix est 11,40 €.`,
     expect(context.studentAnswerEvidence).toHaveLength(1);
     expect(context.studentAnswerEvidence[0].typedAnswer).toBe('13 cm');
   });
+
+  it('keeps homework explanations working with a deterministic safe example when shared storage is unavailable', () => {
+    const fallback = __problemSubmissionServiceTest.buildDeterministicRetryFallback('88 × 8', 'en');
+    expect(fallback.similarProblem).not.toContain('88 × 8');
+    expect(fallback.animationSteps).toHaveLength(2);
+    expect(fallback.retryPrompt).toContain('original exercise');
+  });
 });

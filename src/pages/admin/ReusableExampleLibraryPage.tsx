@@ -32,13 +32,22 @@ export default function ReusableExampleLibraryPage() {
   const [grade, setGrade] = useState('');
   const [family, setFamily] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [libraryState, setLibraryState] = useState<'loading' | 'ready' | 'not_activated' | 'error'>('loading');
 
   const refresh = async () => {
     setError(null);
+    setLibraryState('loading');
     const query = (supabase as any).from('pedagogical_example_library').select('*').order('updated_at', { ascending: false });
     const { data, error: queryError } = await query;
-    if (queryError) setError(queryError.message);
-    else setRows((data ?? []) as ExampleRow[]);
+    if (queryError) {
+      const message = String(queryError.message ?? '');
+      const missingRelation = queryError.code === '42P01' || queryError.code === 'PGRST205' || /relation .*does not exist|could not find the table/i.test(message);
+      setLibraryState(missingRelation ? 'not_activated' : 'error');
+      setError(message);
+    } else {
+      setRows((data ?? []) as ExampleRow[]);
+      setLibraryState('ready');
+    }
   };
 
   useEffect(() => { void refresh(); }, []);
@@ -66,12 +75,14 @@ export default function ReusableExampleLibraryPage() {
       <Input aria-label="Grade" value={grade} onChange={(event) => setGrade(event.target.value)} placeholder="Grade" />
       <Input aria-label="Exercise family" value={family} onChange={(event) => setFamily(event.target.value)} placeholder="Exercise family" />
     </CardContent></Card>
-    {error && <p role="alert" className="rounded border border-destructive p-3 text-destructive">{error}</p>}
+    {libraryState === 'not_activated' && <Card><CardContent className="space-y-2 p-4"><Badge variant="outline">Library not activated</Badge><p className="text-sm">The reusable-example migration is not active in this environment. No generation is attempted until the reviewed migration is authorized and applied.</p></CardContent></Card>}
+    {libraryState === 'error' && <p role="alert" className="rounded border border-destructive p-3 text-destructive">The reusable-example library could not be read. Check the database connection and content-review permissions. {error}</p>}
+    {libraryState === 'ready' && <p className="text-sm text-muted-foreground">{rows.length} stored example{rows.length === 1 ? '' : 's'}; {filtered.length} match the current filters.</p>}
     <div className="space-y-3">{filtered.map((row) => <Card key={row.id}><CardContent className="space-y-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{row.artifact?.similarProblem || row.example_signature}</p><p className="text-sm text-muted-foreground">{row.artifact?.concept || '—'}</p></div><Badge>{row.validation_status}</Badge></div>
       <div className="flex flex-wrap gap-2 text-xs text-muted-foreground"><span>{row.exercise_family}</span><span>{row.grade_level}</span><span>{row.language}</span><span>{row.curriculum_key}</span><span>Used {row.usage_count}</span></div>
       {hasPermission('content.write') && <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => updateStatus(row.id, 'approved')} disabled={row.validation_status === 'approved'}>Approve</Button><Button size="sm" variant="outline" onClick={() => updateStatus(row.id, 'rejected')}>Reject</Button><Button size="sm" variant="outline" onClick={() => updateStatus(row.id, 'inactive')}>Deactivate</Button></div>}
     </CardContent></Card>)}</div>
-    {!filtered.length && <p className="rounded border border-dashed p-6 text-center text-muted-foreground">No reusable examples match these filters.</p>}
+    {libraryState === 'ready' && !filtered.length && <p className="rounded border border-dashed p-6 text-center text-muted-foreground">{rows.length ? 'No reusable examples match these filters.' : 'The library is active but contains no saved examples yet.'}</p>}
   </div>;
 }
