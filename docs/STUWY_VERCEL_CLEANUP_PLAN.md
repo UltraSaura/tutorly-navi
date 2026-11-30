@@ -28,7 +28,7 @@ Audit date: 2026-11-30. No deployment, deletion or project change was performed 
 
 ## Deployment prevention prepared
 
-`vercel.json` now points both connected projects at `scripts/vercel-ignore-build.sh`. It skips `docs/stuwy-project-ledger` and commits whose changes are documentation-only; application, migration, asset and configuration changes still build. Obsolete branch suppression remains a project-level approval item so candidate work is not silently hidden before H consolidation.
+`vercel.json` now points both connected projects at `scripts/vercel-ignore-build.sh`, and the same inline ignore-build command was configured directly on both Vercel projects. It skips `docs/stuwy-project-ledger` and commits whose changes are documentation-only; application, migration, asset and configuration changes still build. Obsolete branch suppression remains a project-level approval item so candidate work is not silently hidden before H consolidation.
 
 ## Assets and configuration
 
