@@ -31,7 +31,10 @@ GRANT SELECT, UPDATE ON public.pedagogical_example_library TO authenticated;
 DROP POLICY IF EXISTS pedagogical_example_library_read ON public.pedagogical_example_library;
 CREATE POLICY pedagogical_example_library_read
   ON public.pedagogical_example_library FOR SELECT TO authenticated
-  USING (validation_status IN ('technical_validated', 'approved'));
+  USING (
+    validation_status IN ('technical_validated', 'approved')
+    OR public.has_admin_permission(auth.uid(), 'content.read')
+  );
 
 DROP POLICY IF EXISTS pedagogical_example_library_review ON public.pedagogical_example_library;
 CREATE POLICY pedagogical_example_library_review
