@@ -45,6 +45,7 @@ const AdaptiveCalendarPage = lazy(() => import("./pages/AdaptiveCalendarPage"));
 const PracticePage = lazy(() => import("./pages/practice/PracticePage"));
 const FlashcardPracticePage = lazy(() => import("./pages/practice/FlashcardPracticePage"));
 const MentalCalculationRacePage = lazy(() => import("./pages/practice/MentalCalculationRacePage"));
+const StuwyExplainPracticePage = lazy(() => import("./pages/practice/StuwyExplainPracticePage"));
 const GraduatedNumberLinePage = lazy(() => import("./pages/practice/GraduatedNumberLinePage"));
 const ExamSessionPage = lazy(() => import("./pages/practice/ExamSessionPage"));
 const TrainingSessionPage = lazy(() => import("./pages/practice/TrainingSessionPage"));
@@ -252,6 +253,7 @@ const App = () => {
                           <Route index element={<PracticePage />} />
                           <Route path="flashcards/numbers" element={<FlashcardPracticePage />} />
                           <Route path="mental-calculation-race" element={<MentalCalculationRacePage />} />
+                          <Route path="stuwy-explain" element={<StuwyExplainPracticePage />} />
                           <Route path="number-line" element={<GraduatedNumberLinePage />} />
                           <Route path="session" element={<TrainingSessionPage />} />
                           <Route path="exam/:paperId" element={<ExamSessionPage />} />
