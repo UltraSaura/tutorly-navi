@@ -1,6 +1,6 @@
 # STUWY Task G — Adaptive learning calendar and exam preparation
 
-Status: PARTIAL — the provider-free adaptive calendar corrections are implemented and locally verified; hosted durable persistence remains pending one explicit staging migration authorization.
+Status: COMPLETE — adaptive calendar corrections and authorized StudyWiz staging persistence are active and cross-device/RLS verified.
 
 ## Delivered
 
@@ -11,6 +11,7 @@ Status: PARTIAL — the provider-free adaptive calendar corrections are implemen
 - Missed work remains in history and is rescheduled. Date changes preserve completed and missed history. A single total daily workload limit is enforced across all assessments.
 - Local calendar dates are calculated from local calendar components, and the UI renders a genuine seven-day window.
 - Added account-scoped Supabase synchronization code with local fallback and a minimal idempotent migration at `supabase/migrations/20261201100000_adaptive_learning_calendar.sql`. The migration has RLS, owner policies, task uniqueness, assessment uniqueness, bounded workload values and replay-safe DDL.
+- Before hosted application, verified actual UUID types for subjects, topics, auth/public users and family profile links. Added and verified a composite `(student_id, assessment_id)` foreign key so a task cannot reference another student’s assessment.
 
 ## Verification
 
@@ -19,12 +20,14 @@ Status: PARTIAL — the provider-free adaptive calendar corrections are implemen
 - Production build: pass.
 - Focused ESLint for changed calendar files: pass.
 - `git diff --check`: pass.
-- Migration replay: pass twice against the isolated PostgreSQL 15 restore; the assessment, task and preference tables and `student_calendar_tasks.title` were verified. No hosted migration was applied.
+- Migration replay: pass twice against the isolated PostgreSQL 15 restore; the assessment, task and preference tables and `student_calendar_tasks.title` were verified.
+- StudyWiz staging migration applied successfully after the ownership-constraint correction. All three tables have RLS enabled; owner policies require `student_id = auth.uid()`; the composite ownership foreign key is present.
+- Cross-device staging test passed with existing F.08 accounts: Student A’s second authenticated client read one assessment and one task; Student B read zero rows for both. Temporary acceptance rows were removed and verified absent.
 - Existing F.08 accounts, backup, staging infrastructure and published lessons were reused; no account recreation or F.08 activation was repeated.
 - The supplied hosted Actions run `46447203766` was independently verified by the owner as PASS for the preceding verified Task G head. Final exact-head CI must be checked after this correction commit is pushed.
 
-## Remaining gate
+## Browser limitation
 
-Cross-device synchronization and durable calendar history cannot be acceptance-tested until the prepared migration is applied to StudyWiz staging. This is the only hosted schema change in this task and is intentionally not applied yet.
+The local Chromium runner was blocked by macOS `MachPortRendezvousServer` permission denial. The supported shared browser host was unavailable, and native Chrome opening failed with a macOS ScreenCaptureKit stream error. No new visual screenshots could be produced in this environment; existing Task G signed-in smoke evidence remains preserved.
 
-The local browser runner could not launch Chromium because the macOS sandbox denied `MachPortRendezvousServer` startup; it produced no new screenshots. Existing Task G signed-in smoke evidence remains available at the earlier recorded widths. No production deployment, protected merge, paid AI call, lesson deletion, account mutation or orchestrator work was performed.
+No production deployment, protected merge, paid AI call, lesson deletion, account mutation or F.08 infrastructure repeat was performed.

@@ -11,7 +11,8 @@ CREATE TABLE IF NOT EXISTS public.student_learning_assessments (
   available_minutes_per_day integer NOT NULL DEFAULT 60 CHECK (available_minutes_per_day BETWEEN 15 AND 60),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (student_id, title, assessment_date)
+  UNIQUE (student_id, title, assessment_date),
+  UNIQUE (student_id, id)
 );
 
 CREATE TABLE IF NOT EXISTS public.student_calendar_tasks (
@@ -29,7 +30,11 @@ CREATE TABLE IF NOT EXISTS public.student_calendar_tasks (
   completed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (student_id, task_key)
+  UNIQUE (student_id, task_key),
+  CONSTRAINT student_calendar_tasks_assessment_owner_fkey
+    FOREIGN KEY (student_id, assessment_id)
+    REFERENCES public.student_learning_assessments (student_id, id)
+    ON DELETE CASCADE
 );
 
 ALTER TABLE public.student_calendar_tasks ADD COLUMN IF NOT EXISTS title text;
