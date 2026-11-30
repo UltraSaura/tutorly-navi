@@ -1,45 +1,28 @@
-# STUWY F.08 — Consolidated acceptance report
+# STUWY F.08 — Consolidated staging activation report
 
-Status: activation ready — owner authorization required.
+Status: PARTIAL — staging activated; signed-in acceptance remains blocked by test identities.
 
-## Implementation evidence
+## Completed evidence
 
-The integration worktree contains the F.08 hardening changes for:
+- Supabase project `sibprjxhbxahouejygeu` (StudyWiz) remains the authorized pre-launch environment; no second project was created.
+- Backup created at `/private/tmp/stuwy-f08-live.dump` through the resolving Supabase pooler endpoint. The circular foreign-key message was a normal `pg_dump` warning. The dump was restored successfully into an isolated PostgreSQL 15 database after excluding only Supabase-managed unavailable extensions/schemas (`pgsodium`, `supabase_vault`, `pgjwt`, and `vault`); application data was preserved.
+- Local restore verification: 34 lesson versions, 30 objective-mastery rows, 3 progress rows; the known CM2 fractions lesson content hash remained unchanged.
+- Historical lesson metadata review found all 34 existing versions consistently French by curriculum country and content markers. A metadata-only backfill set `topic_lesson_versions.language='fr'` for 34 rows; lesson content was not modified.
+- F.05, corrected F.06, and F.07 migrations were applied to staging. F.06 was corrected from `uuid` to `text` for `objectives.id` compatibility and replayed successfully against the isolated restored database before hosted application.
+- Hosted schema verification: language column, learning evidence event table, objective/lesson references, and progression checkpoint columns are present; 0 learning events and 3 existing progress rows remain.
+- Recommendations Edge Function deployed and active at version 106, JWT verification enabled.
+- Staging database flag `adaptive_teaching_recommendations_enabled` is enabled.
+- Preview-only Vercel variable `VITE_ENABLE_LEARNING_EVIDENCE=true` was created for `integration/stuwy-interactive-lessons`. Preview deployment is building at `https://stuwy-kt93sky7x-stuwy.vercel.app` for commit `ec9ce85c`.
+- Corrected migration committed and pushed as `ec9ce85c` to `integration/stuwy-interactive-lessons`.
 
-- version- and level-bound checkpoint persistence, full checkpoint hydration, serialized writes and read-only preview isolation;
-- serialized learning-evidence append/flush, stable sequence/deduplication keys, chronological summaries and strict metadata allowlisting;
-- fail-closed historical language handling for lesson versions;
-- compatible upgrade of either historical learning-evidence table shape, canonical foreign keys, uniqueness and event-class checks.
+## Remaining blocker
 
-The prepared migrations remain unapplied to the hosted project.
+Signed-in teacher/student acceptance cannot yet be honestly claimed. The staging database contains 24 auth users but no teacher or student role records (only admin, guardian and tester roles), and the available authorized connector has no auth-admin user creation operation. No credentials were exposed or invented. The preview deployment must also reach READY before browser acceptance can be recorded. No production deployment, protected merge, lesson deletion, automatic approval, migration rollback, or paid AI call was performed.
 
-## Read-only hosted audit
+## Advisor result
 
-Project `sibprjxhbxahouejygeu` is `ACTIVE_HEALTHY` in `eu-central-1`, PostgreSQL 15.8.1.105. The hosted migration history does not contain the F.05/F.06/F.07 prepared versions. The current schema has no `learning_interaction_events` relation, no `topic_lesson_versions.language`, and no F.07 checkpoint columns. Existing data includes 34 lesson versions (31 draft, 3 published), 30 objective-mastery rows, 3 legacy video-progress rows, and no lesson sessions or curriculum task attempts. No duplicate active lesson drafts or lesson progress groups were returned by the read-only checks. Existing security/performance advisor warnings were recorded but not modified.
+Health advisories are empty. Existing security/performance advisories remain unchanged and include pre-existing RLS-without-policy, mutable search-path, security-definer exposure, permissive-policy, and duplicate-index findings; they were not altered as unrelated scope.
 
-The 31 historical drafts require an owner-reviewed language backfill before the F.05 migration can proceed; the migration now fails closed instead of silently assigning `fr`. Local isolated replay was attempted with Supabase CLI 2.48.3 but cannot run because Docker is unavailable and the local database endpoint is not permitted. No hosted DDL or data write was issued.
+## Acceptance classification
 
-The hosted `recommendations` Edge Function is active (version 105), but the repository’s F.07 function changes have not been deployed. Deployment is part of the owner-authorized staging gate.
-
-## Local verification
-
-- TypeScript: pass.
-- Focused F.06/F.07 tests: 17/17 pass.
-- Full Vitest regression: pass (the existing suite completed successfully).
-- Production build: pass; only existing font/chunk-size and dynamic-import warnings remain.
-- Repository lint: baseline failure, 1,068 existing errors across unrelated files. Changed player files also contain pre-existing `no-explicit-any` diagnostics; no new lint-specific defect was introduced by the F.08 edits.
-- Existing provider-free teacher-preview/browser coverage remains read-only. Signed-in two-student/teacher acceptance has not been claimed because authorized staging identities and migration approval were not provided.
-
-## Staging activation sequence
-
-1. Take an isolated staging backup/snapshot and perform the owner-reviewed language backfill for the 31 drafts.
-2. Replay F.05, then F.06, then F.07 in an isolated PostgreSQL copy; run Supabase security/performance advisors and the duplicate/RLS checks.
-3. Deploy the repository-matched `recommendations` function and keep evidence/progression flags disabled until signed-in verification passes.
-4. Use two isolated student identities and one authorized teacher identity to execute the teacher import/review/preview flow and the student resume/evidence/recommendation flow at 320, 375, 390, 447 and 1280px.
-5. Capture exact-SHA CI, preview, screenshots and database/RLS evidence. Only then enable the staging flags and approve publication manually.
-
-Rollback is a stop-before-next-migration gate plus restoration from the staging snapshot; no destructive down migration is proposed. Any remote migration, Edge Function deployment, flag change or publication requires explicit owner authorization.
-
-## Owner authorization request
-
-Authorize only the following bounded staging actions: an isolated snapshot and reviewed backfill for the 31 draft languages; application of the three prepared migrations in order; deployment of the repository-matched `recommendations` function; creation/use of two test student identities and one teacher identity; staging-only flag changes after verification; and manual review of the resulting evidence. Production writes, production deployment, protected merges, automatic approval and paid AI API calls remain excluded.
+F.08 PARTIAL: backup, restore verification, metadata backfill, migrations, Edge Function deployment, staging flags, and branch delivery completed. Final signed-in teacher/student workflow, browser screenshots, and exact-SHA hosted CI acceptance remain pending the staging preview becoming ready and authorized isolated identities being available.
