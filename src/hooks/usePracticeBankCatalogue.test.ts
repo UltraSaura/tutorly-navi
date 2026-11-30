@@ -13,6 +13,7 @@ function build(overrides: Partial<Parameters<typeof buildPracticeBankCatalogue>[
     questions: [question],
     country: 'fr',
     level: '5eme',
+    topicObjectiveLinks: [{ topic_id: topic.id, objective_id: 'objective-1' }],
     ...overrides,
   });
 }
@@ -24,9 +25,9 @@ describe('Practice bank catalogue', () => {
     expect(result.eligibleBankIds).toEqual(new Set([bank.id]));
   });
 
-  it('allows legacy empty bank level metadata to inherit the matched topic level', () => {
-    expect(build({ banks: [{ id: bank.id, school_levels: null }] }).eligibleBankIds.has(bank.id)).toBe(true);
-    expect(build({ banks: [{ id: bank.id, school_levels: [] }] }).eligibleBankIds.has(bank.id)).toBe(true);
+  it('rejects banks with missing level metadata instead of treating them as universal', () => {
+    expect(build({ banks: [{ id: bank.id, school_levels: null }] }).eligibleBankIds.has(bank.id)).toBe(false);
+    expect(build({ banks: [{ id: bank.id, school_levels: [] }] }).eligibleBankIds.has(bank.id)).toBe(false);
   });
 
   it('requires explicit bank levels to include the learner level alias', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ARITHMETIC_FLASHCARDS, isCorrectFlashcardAnswer } from './flashcardPractice';
+import { ARITHMETIC_FLASHCARDS, getArithmeticFlashcardsForLevel, isCorrectFlashcardAnswer } from './flashcardPractice';
 
 describe('arithmetic flashcard practice', () => {
   it('uses a deterministic deck with unique cards', () => {
@@ -14,5 +14,14 @@ describe('arithmetic flashcard practice', () => {
     expect(isCorrectFlashcardAnswer(card, '7')).toBe(false);
     expect(isCorrectFlashcardAnswer(card, '')).toBe(false);
     expect(isCorrectFlashcardAnswer(card, '8.0')).toBe(false);
+  });
+
+  it('selects a level-specific deck instead of reusing one universal deck', () => {
+    const cp = getArithmeticFlashcardsForLevel('CP');
+    const cm2 = getArithmeticFlashcardsForLevel('CM2');
+    expect(cp.length).toBeGreaterThan(0);
+    expect(cm2.length).toBeGreaterThan(cp.length);
+    expect(new Set(cp.map((card) => card.id)).size).toBe(cp.length);
+    expect(cm2.some((card) => card.id.includes('cm2'))).toBe(true);
   });
 });

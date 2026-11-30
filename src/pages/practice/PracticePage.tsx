@@ -175,7 +175,7 @@ export default function PracticePage() {
       // not a usable destination. Keep the catalogue discoverable only when
       // the active learner has a real subject or an explicitly configured
       // practice subject button.
-      if (!sourceSubject && !adminSubject) return [];
+      if (!sourceSubject) return [];
 
       return [{
         ...fallback,

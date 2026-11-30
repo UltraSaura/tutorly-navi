@@ -23,9 +23,9 @@ function topicMatchesLearner(topic: PracticeCatalogueTopic, country: string | nu
 }
 
 function bankLevelsMatch(schoolLevels: string[] | null, level: string) {
-  // Older banks inherit their level from the exactly matched topic. Explicit
-  // metadata must always include an alias of the active level.
-  return !schoolLevels?.length || schoolLevels.some((bankLevel) => normalizeSchoolLevel(bankLevel) === normalizeSchoolLevel(level));
+  // Missing metadata is unknown eligibility, not universal eligibility.
+  return Boolean(schoolLevels?.length)
+    && schoolLevels!.some((bankLevel) => normalizeSchoolLevel(bankLevel) === normalizeSchoolLevel(level));
 }
 
 export function buildPracticeBankCatalogue({
@@ -35,6 +35,7 @@ export function buildPracticeBankCatalogue({
   questions,
   country,
   level,
+  topicObjectiveLinks = [],
 }: {
   topics: PracticeCatalogueTopic[];
   assignments: Array<{ topic_id: string | null; bank_id: string | null; display_context?: string | null; is_active?: boolean | null }>;
@@ -42,8 +43,16 @@ export function buildPracticeBankCatalogue({
   questions: Array<{ bank_id: string; payload: unknown }>;
   country: string | null;
   level: string | null;
+  topicObjectiveLinks?: Array<{ topic_id: string | null; objective_id: string | null }>;
 }) {
-  const allowedTopics = new Set(topics.filter((topic) => topicMatchesLearner(topic, country, level)).map((topic) => topic.id));
+  const topicObjectives = new Map<string, Set<string>>();
+  for (const link of topicObjectiveLinks) {
+    if (!link.topic_id || !link.objective_id) continue;
+    const objectives = topicObjectives.get(link.topic_id) ?? new Set<string>();
+    objectives.add(link.objective_id);
+    topicObjectives.set(link.topic_id, objectives);
+  }
+  const allowedTopics = new Set(topics.filter((topic) => topicMatchesLearner(topic, country, level) && (topicObjectives.get(topic.id)?.size ?? 0) > 0).map((topic) => topic.id));
   const allowedAssignments = assignments.filter((assignment) =>
     assignment.is_active === true
     && (assignment.display_context == null || assignment.display_context === 'practice' || assignment.display_context === 'both')
@@ -74,12 +83,12 @@ export function buildPracticeBankCatalogue({
     if (!bank || !level || !bankQuestions.length || !bankLevelsMatch(bank.school_levels, level)) continue;
     const hasEligibleTopic = topicIds.some((topicId) => {
       const topic = topicById.get(topicId);
-      return topic && topicMatchesLearner(topic, country, level);
+      return topic && allowedTopics.has(topicId) && (topicObjectives.get(topicId)?.size ?? 0) > 0;
     });
     if (!hasEligibleTopic || !bankQuestions.every((question) => canUseExerciseForLearner(question, country, level))) continue;
     eligibleBankIds.add(bankId);
     for (const topicId of topicIds) {
-      if (!bankByTopic.has(topicId)) bankByTopic.set(topicId, bankId);
+      if (allowedTopics.has(topicId) && (topicObjectives.get(topicId)?.size ?? 0) > 0 && !bankByTopic.has(topicId)) bankByTopic.set(topicId, bankId);
     }
   }
   return { bankByTopic, eligibleBankIds };
@@ -107,15 +116,17 @@ export function usePracticeBankCatalogue(
       const practiceAssignments = (assignments ?? []).filter((assignment) =>
         assignment.display_context == null || assignment.display_context === 'practice' || assignment.display_context === 'both');
       const bankIds = Array.from(new Set(practiceAssignments.map((assignment) => assignment.bank_id).filter((id): id is string => Boolean(id))));
-      if (bankIds.length === 0) return buildPracticeBankCatalogue({ topics, assignments: [], banks: [], questions: [], country, level });
+      if (bankIds.length === 0) return buildPracticeBankCatalogue({ topics, assignments: [], banks: [], questions: [], country, level, topicObjectiveLinks: [] });
 
-      const [{ data: banks, error: bankError }, { data: questions, error: questionError }] = await Promise.all([
+      const [{ data: banks, error: bankError }, { data: questions, error: questionError }, { data: topicObjectiveLinks, error: linkError }] = await Promise.all([
         supabase.from('quiz_banks').select('id, school_levels').in('id', bankIds),
         supabase.from('quiz_bank_questions').select('bank_id, payload').in('bank_id', bankIds),
+        supabase.from('topic_objective_links').select('topic_id, objective_id').in('topic_id', topicIds),
       ]);
       if (bankError) throw bankError;
       if (questionError) throw questionError;
-      return buildPracticeBankCatalogue({ topics, assignments: practiceAssignments, banks: banks ?? [], questions: questions ?? [], country, level });
+      if (linkError) throw linkError;
+      return buildPracticeBankCatalogue({ topics, assignments: practiceAssignments, banks: banks ?? [], questions: questions ?? [], country, level, topicObjectiveLinks: topicObjectiveLinks ?? [] });
     },
   });
 

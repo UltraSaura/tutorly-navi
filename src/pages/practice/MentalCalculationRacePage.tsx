@@ -7,6 +7,9 @@ import { PracticeFeedback } from '@/components/practice/PracticeFeedback';
 import { useLearner } from '@/context/FamilyProfileContext';
 import { learnerStorageKey } from '@/features/family/profileRuntime';
 import { useStudentCurriculum } from '@/hooks/useStudentCurriculum';
+import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
+import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
+import { arithmeticDifficulty } from '@/features/practice/exerciseCurriculum';
 import { supabase } from '@/integrations/supabase/client';
 import {
   createMentalCalculationRace,
@@ -62,9 +65,11 @@ function formatTime(seconds: number) {
 
 export default function MentalCalculationRacePage() {
   const navigate = useNavigate();
+  const ui = useInterfaceTranslation();
   const { learnerId } = useLearner();
   const storageKey = learnerStorageKey(STORAGE_KEY, learnerId);
   const curriculum = useStudentCurriculum();
+  const activeSchoolLevel = useActiveSchoolLevel();
   const [stage, setStage] = useState<RaceStage>('setup');
   const [operations, setOperations] = useState<MentalOperation[]>([...MENTAL_OPERATIONS]);
   const [leftDigits, setLeftDigits] = useState(1);
@@ -88,6 +93,8 @@ export default function MentalCalculationRacePage() {
       hasCurriculumContent: topic.videoCount > 0,
     })))
   )), [curriculum.subjects]);
+  const mathCurriculumAvailable = topicEntries.some((topic) => /math|mathématiques/i.test(topic.subjectSlug) && topic.hasCurriculumContent);
+  const difficulty = useMemo(() => arithmeticDifficulty(activeSchoolLevel.normalizedLevel), [activeSchoolLevel.normalizedLevel]);
   const topicIds = useMemo(() => topicEntries.map((topic) => topic.id), [topicEntries]);
   const lessonRowsQuery = useQuery({
     queryKey: ['mental-race-lesson-topics', topicIds],
@@ -115,6 +122,15 @@ export default function MentalCalculationRacePage() {
   const missedCalculations = calculations.filter((_, index) => results[index] === false);
 
   useEffect(() => { window.scrollTo(0, 0); }, []);
+
+  useEffect(() => {
+    if (!difficulty.operations.length) return;
+    setOperations((current) => current.filter((operation) => difficulty.operations.includes(operation)).length
+      ? current.filter((operation) => difficulty.operations.includes(operation))
+      : [...difficulty.operations] as MentalOperation[]);
+    setLeftDigits((current) => Math.min(current, difficulty.maxDigits));
+    setRightDigits((current) => Math.min(current, difficulty.maxDigits));
+  }, [difficulty]);
 
   useEffect(() => {
     setLoadedKey(null);
@@ -164,7 +180,8 @@ export default function MentalCalculationRacePage() {
 
   const startRace = () => {
     if (!operations.length) return;
-    const nextRace = createMentalCalculationRace(operations, leftDigits, rightDigits, Math.random, RACE_LENGTH);
+    const eligibleOperations = operations.filter((operation) => difficulty.operations.includes(operation));
+    const nextRace = createMentalCalculationRace(eligibleOperations, Math.min(leftDigits, difficulty.maxDigits), Math.min(rightDigits, difficulty.maxDigits), Math.random, RACE_LENGTH);
     setCalculations(nextRace);
     setCurrentIndex(0);
     setResults(Array.from({ length: RACE_LENGTH }, () => null));
@@ -211,8 +228,11 @@ export default function MentalCalculationRacePage() {
 
   const toggleHint = (id: string) => setOpenHints((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
 
-  if (loadedKey !== storageKey || curriculum.isLoading) {
+  if (loadedKey !== storageKey || curriculum.isLoading || activeSchoolLevel.isLoading) {
     return <main className="min-h-screen bg-[#F7F8FC] px-4 pt-8 text-[#475467]"><PageMeta title="Mental calculation race | Practice" description="Practise addition, subtraction, multiplication, and division." /><p role="status" className="mx-auto max-w-xl">Loading your practice…</p></main>;
+  }
+  if (!mathCurriculumAvailable || !difficulty.operations.length) {
+    return <main className="min-h-screen bg-[#F7F8FC] px-4 pt-8 text-[#475467]"><PageMeta title={ui('Mental calculation | Practice')} description={ui('Practice curriculum-eligible mental calculation.')} /><div className="mx-auto max-w-xl rounded-3xl border bg-white p-6"><h1 className="text-2xl font-extrabold">{ui('Mental calculation unavailable')}</h1><p className="mt-2">{ui('No eligible mathematics curriculum content is available for this learner level yet.')}</p><button type="button" onClick={() => navigate('/practice')} className="mt-5 min-h-11 rounded-xl bg-[#087F68] px-4 font-bold text-white">{ui('Back to Practice')}</button></div></main>;
   }
 
   return (
@@ -230,7 +250,7 @@ export default function MentalCalculationRacePage() {
           <section className="rounded-3xl border border-[#D8EBE5] bg-white p-5 shadow-sm sm:p-7">
             <h2 className="text-lg font-extrabold">Choose what to practise</h2>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              {MENTAL_OPERATIONS.map((operation) => {
+              {MENTAL_OPERATIONS.filter((operation) => difficulty.operations.includes(operation)).map((operation) => {
                 const selected = operations.includes(operation);
                 return <button key={operation} type="button" aria-pressed={selected} onClick={() => toggleOperation(operation)} className={`min-h-12 rounded-xl border-2 px-3 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F68] ${selected ? 'border-[#087F68] bg-[#E8F8F3] text-[#075B4B]' : 'border-[#D0D5DD] bg-white text-[#475467]'}`}>{MENTAL_OPERATION_LABELS[operation]}</button>;
               })}
@@ -242,12 +262,12 @@ export default function MentalCalculationRacePage() {
                   setLeftDigits(nextDigits);
                   if (operations.includes('division') && rightDigits > nextDigits) setRightDigits(nextDigits);
                 }} className="mt-1 min-h-12 w-full rounded-xl border border-[#D0D5DD] bg-white px-3 focus:border-[#087F68] focus:outline-none focus:ring-2 focus:ring-[#087F68]/25">
-                  {[1, 2, 3, 4, 5, 6, 7].map((digits) => <option key={digits} value={digits}>{digits} {digits === 1 ? 'digit' : 'digits'}</option>)}
+                  {Array.from({ length: difficulty.maxDigits }, (_, index) => index + 1).map((digits) => <option key={digits} value={digits}>{digits} {digits === 1 ? ui('digit') : ui('digits')}</option>)}
                 </select>
               </label>
               <label className="block text-sm font-semibold" htmlFor="second-number-digits">Digits in second number
                 <select id="second-number-digits" value={rightDigits} onChange={(event) => setRightDigits(Number(event.target.value))} className="mt-1 min-h-12 w-full rounded-xl border border-[#D0D5DD] bg-white px-3 focus:border-[#087F68] focus:outline-none focus:ring-2 focus:ring-[#087F68]/25">
-                  {[1, 2, 3, 4, 5, 6, 7].map((digits) => <option key={digits} value={digits} disabled={operations.includes('division') && digits > leftDigits}>{digits} {digits === 1 ? 'digit' : 'digits'}</option>)}
+                  {Array.from({ length: difficulty.maxDigits }, (_, index) => index + 1).map((digits) => <option key={digits} value={digits} disabled={operations.includes('division') && digits > leftDigits}>{digits} {digits === 1 ? ui('digit') : ui('digits')}</option>)}
                 </select>
               </label>
             </div>

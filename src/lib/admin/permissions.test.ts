@@ -28,6 +28,15 @@ describe('administrator permission registry', () => {
     expect(firstAuthorizedAdminPath(permissions)).toBe('/admin/curriculum');
   });
 
+  it('limits internal content reviewers to the lesson review workflow', () => {
+    const permissions = permissionsForRoles(['content_reviewer']);
+    expect([...permissions].sort()).toEqual(['content.publish', 'content.read', 'content.write']);
+    expect(permissions.has('users.manage')).toBe(false);
+    expect(permissions.has('subjects.write')).toBe(false);
+    expect(permissions.has('ai.manage')).toBe(false);
+    expect(firstAuthorizedAdminPath(permissions)).toBe('/admin/generated-lessons?workflow=staging');
+  });
+
   it('keeps testers and family roles outside administrator permissions', () => {
     expect(permissionsForRoles(['tester']).size).toBe(0);
     expect(permissionsForRoles(['parent', 'student']).size).toBe(0);
