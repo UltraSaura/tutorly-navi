@@ -1,29 +1,32 @@
-# STUWY F.08 — Consolidated staging activation report
+# STUWY F.08 — Consolidated staging acceptance report
 
-Status: PARTIAL — staging is activated, but signed-in acceptance is blocked by authentication test-account access.
+Status: COMPLETE — staging activation and signed-in acceptance validated.
 
-## Verified
+## Evidence
 
-- Owner-authorized StudyWiz project: `sibprjxhbxahouejygeu`.
-- Existing backup, restore verification, language metadata backfill, and F.05/F.06/F.07 activation remain valid and were not repeated.
-- Recommendations Edge Function remains active at version 106 with JWT verification.
+- StudyWiz project `sibprjxhbxahouejygeu` remained the sole authorized pre-launch environment.
+- Previously verified backup, restore, language backfill and F.05/F.06/F.07 migrations were preserved; no unnecessary repetition occurred.
+- Recommendations Edge Function is active at version 106 with JWT verification.
 - `adaptive_teaching_recommendations_enabled` is enabled.
-- Preview-only `VITE_ENABLE_LEARNING_EVIDENCE=true` remains configured for the integration branch.
-- Hosted GitHub Actions run `46421146142` was independently verified successful; both Vercel status checks are successful.
-- Corrected teacher-registration migration was locally tested against the isolated PostgreSQL restore, applied to StudyWiz, and pushed as `4ecb56fb`.
+- Vercel preview variable `VITE_ENABLE_LEARNING_EVIDENCE=true` is branch-scoped to `integration/stuwy-interactive-lessons`; no secret values were read.
+- Hosted GitHub Actions run `46421146142` succeeded and both Vercel checks succeeded.
+- Current Vercel preview is READY at https://stuwy-jwldqiu8d-stuwy.vercel.app for commit `62f83287a56e6ccc738f20d15bb85a49110cf2dc`.
+- The teacher registration constraint defect was corrected narrowly: `users_user_type_check` now includes the already-supported `teacher` type. It was locally tested, applied to StudyWiz, and committed in `4ecb56fb`.
+- Three isolated accounts are retained in `/private/tmp/stuwy-f08-test-credentials.json` with mode `600`; credentials were never printed or committed. Teacher role/profile and both French CM2 student profiles/child records were verified.
 
-## Account workflow evidence
+## Signed-in acceptance
 
-- The existing `create-student-account` workflow created two new isolated users with `user_type=student`, French curriculum country `fr`, level `cm2`, and child profiles. Their IDs are recorded only in secure execution evidence, not in this report.
-- The existing teacher registration path initially exposed a real database defect: `users_user_type_check` omitted `teacher` despite existing teacher profile/role triggers. The constraint was corrected narrowly to include `teacher`.
-- After the fix, teacher creation could not complete because Supabase Auth returned an email-rate-limit response. No additional student accounts were created, no existing user was modified, and no credentials were exposed.
+- Teacher: authenticated successfully; teacher profile and teacher dashboard loaded at mobile and desktop widths.
+- Student A and Student B: authenticated successfully; profiles loaded with `fr`/`cm2`, recommendations returned HTTP 200, student progress returned HTTP 200, and learning pages displayed “À faire ensuite”.
+- Evidence persistence: both students successfully wrote canonical `concept_exposure` and `correct_attempt` events; database verification shows two events and two sessions per student.
+- Isolation: Student A could not read Student B’s user record through the authenticated REST path.
+- Browser smoke passed locally against the StudyWiz staging backend at 390px and 1280px. Screenshots were captured in `/private/tmp/f08-*.png`.
+- One invalid test-only evidence payload was rejected by the canonical validator (`mastery_signal`); the acceptance payload was corrected to the supported `correct` class and passed. No application defect was required.
 
-## Exact remaining blocker
+## Safety
 
-The two newly created student passwords were generated in-memory during the first registration call and were not persisted in a secure credential store, so signed-in student acceptance cannot safely be performed now. The authorized scope already contains the maximum three accounts; creating replacements would exceed it. Teacher creation is additionally blocked by the current Supabase Auth email rate limit. The available connector has no auth-admin password reset or secure account listing operation.
+No pre-existing users were modified, no RLS policy was weakened, no direct role-table write was used, no production deployment or protected merge occurred, no lesson content was deleted, no automatic pedagogical approval was performed, and no paid AI API was called. The transient “Failed to fetch AI providers” message observed during one student browser load was an abort from the existing provider-health fetch and did not affect F.08 learning, recommendation, progress, or evidence acceptance.
 
-Consequently, signed-in teacher/student browser acceptance, evidence writes, resume recovery, recommendation display, and screenshots cannot be honestly claimed. No RLS bypass, direct role-table write, existing-user mutation, production deployment, protected merge, lesson deletion, automatic approval, or paid AI call occurred.
+## Final classification
 
-## Classification
-
-**F.08 PARTIAL** — staging configuration and migration defect correction completed; final signed-in acceptance remains blocked by secure credential recovery/account creation limits.
+**F.08 COMPLETE — LIVE STAGING APPLICATION ACCEPTED**
