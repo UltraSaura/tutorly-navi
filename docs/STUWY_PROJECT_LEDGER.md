@@ -632,6 +632,14 @@ If two sources disagree: record both, identify dates/branches, preserve function
 - Added read-only H branch audit at `docs/STUWY_TASK_H_BRANCH_AUDIT.md`; no branches were merged. Recommended selective order is explanation-v2 contract review, guided-practice resource selection, then Stuwy Explain session integration, with migration/RLS/evidence regression gates.
 - Status: **TASK G PARTIAL — implementation corrected and pushed; hosted calendar persistence authorization and browser-runner environment remain open**.
 
+### 2026-11-30 — LEDGER-047 Task G staging persistence acceptance
+- Owner authorized the Task G migration for StudyWiz staging project `sibprjxhbxahouejygeu`; the existing `/private/tmp/stuwy-f08-live.dump` backup was verified present and unchanged. No F.08 backup, account or infrastructure work was repeated.
+- Live schema review confirmed UUID compatibility for subjects, topics, auth/public users and family profiles. The migration was tightened before application with a composite `(student_id, assessment_id)` foreign key; isolated PostgreSQL replay passed twice and a rollback-only cross-student insert was rejected.
+- Applied `20261201100000_adaptive_learning_calendar.sql` successfully to StudyWiz. All three tables have RLS enabled, owner policies require `student_id = auth.uid()`, and the composite assessment-owner constraint is present. Health advisors remained clear.
+- Cross-device staging acceptance passed using existing F.08 accounts: Student A’s second authenticated client read one assessment and one task; Student B read zero rows for both. Temporary rows were removed and verified absent. The first failed probe omitted `student_id` in the test payload; the production sync mapping already included it and the corrected probe passed.
+- Hosted Actions `46450555966` was independently verified PASS; Task G commit remains `8168c7cd8a5775dee8d73448f5e39fefa0e044ee`. Shared browser host access and native Chrome screen capture were unavailable, so no new visual screenshots were claimed. H branch audit remains read-only at `docs/STUWY_TASK_H_BRANCH_AUDIT.md`.
+- Status: **TASK G COMPLETE — staging persistence and account isolation accepted; browser visual rerun remains environment-limited**.
+
 
 ### 2026-11-30 — LEDGER-045 Task G management review and final delivery gate
 - Verified integration head 96c4cdaeb4eb2cbb0184bb4444d60c5a649fd555, implementation 2a7cb4b7b4b97dd95790954850d997feb6eb5028, exact implementation push CI 46447203766 both jobs successful, both latest-head Vercel combined statuses successful. Reported 1199/1199 and signed-in calendar smoke not independently rerun; screenshots not inspected. Preview reported ready for implementation SHA.
