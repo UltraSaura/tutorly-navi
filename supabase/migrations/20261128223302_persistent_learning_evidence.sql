@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS public.learning_interaction_events (
   level_id text,
   block_id text,
   activity_id text,
-  objective_id uuid REFERENCES public.objectives(id) ON DELETE SET NULL,
+  objective_id text REFERENCES public.objectives(id) ON DELETE SET NULL,
   event_kind text NOT NULL CHECK (event_kind IN (
     'concept_exposure', 'demonstration_viewed', 'guided_completion',
     'incorrect_attempt', 'correct_attempt', 'hint_used',
@@ -51,7 +51,7 @@ BEGIN
       ADD COLUMN level_id text,
       ADD COLUMN block_id text,
       ADD COLUMN activity_id text,
-      ADD COLUMN objective_id uuid,
+      ADD COLUMN objective_id text,
       ADD COLUMN event_kind text DEFAULT 'concept_exposure',
       ADD COLUMN evidence_class text DEFAULT 'exposure',
       ADD COLUMN occurred_at timestamptz DEFAULT now();
