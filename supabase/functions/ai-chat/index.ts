@@ -3,6 +3,16 @@ import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
+function reusableExpressionSignature(value: string): string | null {
+  const match = value.replace(/[×xX]/g, '*').replace(/[÷]/g, '/').match(/\b(\d+(?:[.,]\d+)?)\s*([+\-*/])\s*(\d+(?:[.,]\d+)?)/);
+  if (!match) return null;
+  const left = match[1].replace(',', '.');
+  const right = match[3].replace(',', '.');
+  return (match[2] === '*' || match[2] === '+')
+    ? [left, right].sort().join(match[2])
+    : `${left}${match[2]}${right}`;
+}
+
 // Import provider-specific implementations
 import { callOpenAI } from './providers/openai.ts';
 import { callAnthropic } from './providers/anthropic.ts';
@@ -144,6 +154,7 @@ serve(async (req) => {
       userContext,
       requestMode,
       problemContext,
+      reusableExample,
       maxTokens = 800  // Default to 800 for backward compatibility
     } = parsedBody;
 
@@ -188,6 +199,53 @@ serve(async (req) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
         }
       );
+    }
+
+    // Shared-library lookup happens inside the existing authenticated edge
+    // function, before provider selection and before any paid generation call.
+    // The client never receives student-specific data from this table.
+    let reusableLibraryClient: ReturnType<typeof createClient> | null = null;
+    if (requestMode === 'groupedRetryPractice' && reusableExample?.sourceSignature) {
+      const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+      if (serviceRoleKey) {
+        reusableLibraryClient = createClient(Deno.env.get('SUPABASE_URL')!, serviceRoleKey);
+        const { data: candidates, error: candidateError } = await reusableLibraryClient
+          .from('pedagogical_example_library')
+          .select('id, example_signature, artifact, quality_score, usage_count, validation_status')
+          .eq('exercise_family', reusableExample.exerciseFamily)
+          .eq('country_code', reusableExample.countryCode)
+          .eq('curriculum_key', reusableExample.curriculumKey)
+          .eq('grade_level', reusableExample.gradeLevel)
+          .eq('language', reusableExample.language)
+          .in('validation_status', ['technical_validated', 'approved'])
+          .order('quality_score', { ascending: false })
+          .order('usage_count', { ascending: false })
+          .limit(24);
+        if (candidateError) {
+          console.error('❌ Reusable example lookup failed:', candidateError);
+        } else {
+          const candidate: any = (candidates || []).find((row: any) =>
+            row.example_signature && row.example_signature !== reusableExample.sourceSignature
+          );
+          if (candidate?.artifact) {
+            await reusableLibraryClient
+              .from('pedagogical_example_library')
+              .update({ usage_count: (candidate.usage_count ?? 0) + 1 })
+              .eq('id', candidate.id);
+            return new Response(JSON.stringify({
+              content: JSON.stringify(candidate.artifact),
+              retryPractice: candidate.artifact,
+              reusableExampleReused: true,
+              modelId,
+              modelUsed: 'reusable-example-library',
+              provider: 'stored-example',
+              timestamp: new Date().toISOString(),
+            }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+          }
+        }
+      } else {
+        console.warn('⚠️ Shared example library is unavailable: service role key is not configured.');
+      }
     }
 
     // Detect if this is an exercise request (only if not using unified approach)
@@ -309,6 +367,12 @@ JSON shape:
 }`
       };
       effectiveMessage = `Grade this grouped problem using the original context and student answers:\n\n${JSON.stringify(problemContext || message)}`;
+    } else if (requestMode === 'groupedRetryPractice') {
+      systemMessage = {
+        role: 'system',
+        content: customPrompt || 'Return only the requested reusable pedagogical example JSON.'
+      };
+      effectiveMessage = `Create a reusable example for this homework row. Return only the required JSON.\n\n${JSON.stringify(problemContext || message)}`;
     } else {
       systemMessage = await generateSystemMessage(
         isExercise, 
@@ -456,9 +520,36 @@ JSON shape:
       if (parsed.sections) parsedFields.sections = parsed.sections;
       if (requestMode === 'problemExtraction') parsedFields.problemSubmission = parsed;
       if (requestMode === 'groupedProblemGrading') parsedFields.problemEvaluation = parsed;
+      if (requestMode === 'groupedRetryPractice' && parsed.similarProblem) parsedFields.retryPractice = parsed;
       console.log('✅ Extracted structured fields from AI response:', Object.keys(parsedFields));
     } catch (e) {
       console.log('ℹ️ AI response is not JSON, using raw content');
+    }
+
+    if (requestMode === 'groupedRetryPractice' && reusableLibraryClient && reusableExample && parsedFields.retryPractice) {
+      const artifact = parsedFields.retryPractice;
+      const exampleSignature = reusableExpressionSignature(String(artifact.similarProblem || ''));
+      if (exampleSignature && exampleSignature !== reusableExample.sourceSignature) {
+        const { error: saveError } = await reusableLibraryClient
+          .from('pedagogical_example_library')
+          .upsert({
+            example_signature: exampleSignature,
+            exercise_family: reusableExample.exerciseFamily,
+            teaching_method: artifact.teachingStrategy || reusableExample.teachingMethod,
+            country_code: reusableExample.countryCode,
+            curriculum_key: reusableExample.curriculumKey,
+            grade_level: reusableExample.gradeLevel,
+            language: reusableExample.language,
+            difficulty_band: reusableExample.difficultyBand,
+            artifact,
+            validation_status: 'technical_validated',
+            quality_score: 0,
+            usage_count: 1,
+          }, { onConflict: 'example_signature,language,grade_level,curriculum_key', ignoreDuplicates: true });
+        if (saveError) console.error('❌ Failed to save reusable pedagogical example:', saveError);
+      } else {
+        console.warn('⚠️ Generated example was unsupported or collided with the original; it was not saved.');
+      }
     }
     
     // Return the AI's response

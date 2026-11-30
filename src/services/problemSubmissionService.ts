@@ -16,6 +16,7 @@ import {
   type OperationType,
   validateExampleOperationType,
 } from '@/utils/operationTypeDetector';
+import { buildReusableExampleMetadata } from '@/services/reusableExampleLibrary';
 
 const GROUPED_GRADING_TIMEOUT_MS = 20000;
 const GROUPED_RETRY_PRACTICE_TIMEOUT_MS = 20000;
@@ -1723,6 +1724,15 @@ export async function generateGroupedRetryPractice(input: {
   const arithmeticSourcePrompt = deriveGroupedRetryArithmeticSource(input.problem, selectedPrompt);
   const cacheHash = buildGroupedRetryPracticeHash(arithmeticSourcePrompt, responseLanguage);
   const reuseMeta = buildGroupedRetryPracticeReuseMeta(arithmeticSourcePrompt, responseLanguage, input.schoolLevel);
+  const reusableExample = buildReusableExampleMetadata({
+    sourcePrompt: arithmeticSourcePrompt,
+    language: input.language,
+    schoolLevel: input.schoolLevel,
+    country: input.country,
+    curriculum: input.curriculum,
+    difficultyBand: reuseMeta.digitBand,
+    teachingMethod: 'guided example',
+  });
 
   try {
     const { data: exactCached, error: exactCacheError } = await supabase
@@ -1747,7 +1757,15 @@ export async function generateGroupedRetryPractice(input: {
         cachedPractice.similarProblem,
       );
       const cachedSource = (exactCached.explanation_data as unknown as GroupedRetryPractice).similarProblem;
-      if (cachedPractice.similarProblem === cachedSource) {
+      const cachedExampleSignature = buildReusableExampleMetadata({
+        sourcePrompt: cachedPractice.similarProblem,
+        language: input.language,
+        schoolLevel: input.schoolLevel,
+        country: input.country,
+        curriculum: input.curriculum,
+        difficultyBand: reuseMeta.digitBand,
+      }).sourceSignature;
+      if (cachedPractice.similarProblem === cachedSource && cachedExampleSignature !== reusableExample.sourceSignature) {
         void supabase
           .from('learner_explanations_cache')
           .update({ usage_count: (exactCached.usage_count ?? 0) + 1 })
@@ -1775,6 +1793,8 @@ export async function generateGroupedRetryPractice(input: {
         language: input.language,
         customPrompt,
         problemContext: context,
+        requestMode: 'groupedRetryPractice',
+        reusableExample,
         maxTokens: 1800,
       },
     }),

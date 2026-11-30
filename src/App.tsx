@@ -65,6 +65,7 @@ import ConnectionDiagnostics from "./components/admin/ConnectionDiagnostics";
 import LearningContentManagement from "./components/admin/LearningContentManagement";
 import CurriculumManager from "./components/admin/CurriculumManager";
 import GeneratedLessonsPage from "./components/admin/learning/GeneratedLessonsPage";
+import ReusableExampleLibraryPage from "./pages/admin/ReusableExampleLibraryPage";
 import StagingLessonWorkflowPage, { StagingLessonDraftPreviewPage } from "./pages/admin/StagingLessonWorkflowPage";
 import SolidVisualGalleryPage from "./pages/admin/SolidVisualGalleryPage";
 import AdminSettings from "./components/admin/AdminSettings";
@@ -294,6 +295,7 @@ const App = () => {
                           <Route path="learning" element={<AdminPermissionRoute permission="content.read"><LearningContentManagement /></AdminPermissionRoute>} />
                           <Route path="curriculum" element={<AdminPermissionRoute permission="curriculum.read"><CurriculumManager /></AdminPermissionRoute>} />
                           <Route path="generated-lessons" element={<AdminPermissionRoute permission="content.read"><GeneratedLessonsPage /></AdminPermissionRoute>} />
+                          <Route path="reusable-examples" element={<AdminPermissionRoute permission="content.read"><ReusableExampleLibraryPage /></AdminPermissionRoute>} />
                           <Route path="staging-lessons" element={<AdminPermissionRoute permission="content.write"><StagingLessonWorkflowPage /></AdminPermissionRoute>} />
                           <Route path="staging-lessons/preview/:versionId" element={<AdminPermissionRoute permission="content.read"><StagingLessonDraftPreviewPage /></AdminPermissionRoute>} />
                           <Route path="exams" element={<AdminPermissionRoute permission="annales.read"><ExamAnnales /></AdminPermissionRoute>} />

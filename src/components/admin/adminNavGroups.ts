@@ -49,6 +49,12 @@ export const adminNavGroups = [
         permission: 'content.read' as AdminPermission,
       },
       {
+        title: 'Reusable examples',
+        path: '/admin/reusable-examples',
+        iconName: 'ClipboardCheck',
+        permission: 'content.read' as AdminPermission,
+      },
+      {
         title: 'Curriculum Manager',
         path: '/admin/curriculum',
         iconName: 'BookOpen',
