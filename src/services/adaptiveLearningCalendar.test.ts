@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createAssessment, generatePreparationPlan, preserveTaskStatus, rescheduleMissedTasks, type CalendarResource } from './adaptiveLearningCalendar';
+import { createAssessment, generatePreparationPlan, preserveTaskStatus, rebalanceDailyWorkload, rescheduleMissedTasks, type CalendarResource } from './adaptiveLearningCalendar';
 
 const resources: CalendarResource[] = [
-  { id: 'fractions', title: 'Fractions', href: '/learning/maths/fractions', masteryRatio: 0.4, published: true },
-  { id: 'angles', title: 'Angles', href: '/learning/maths/angles', masteryRatio: 0.9, published: true },
-  { id: 'draft', title: 'Draft', href: '/learning/maths/draft', published: false },
+  { id: 'fractions', title: 'Fractions', lessonHref: '/learning/maths/fractions', practiceHref: '/practice/maths', masteryRatio: 0.4, difficultyCount: 2, published: true },
+  { id: 'angles', title: 'Angles', lessonHref: '/learning/maths/angles', practiceHref: '/practice/maths', masteryRatio: 0.9, published: true },
+  { id: 'draft', title: 'Draft', lessonHref: '/learning/maths/draft', published: false },
 ];
 
 describe('adaptive learning calendar', () => {
@@ -27,6 +27,17 @@ describe('adaptive learning calendar', () => {
 
   it('marks only overdue planned work as missed', () => {
     const tasks = [{ id: 'a', assessmentId: 'x', date: '2026-12-01', kind: 'lesson' as const, title: 'A', reason: 'r', minutes: 15, status: 'planned' as const }, { id: 'b', assessmentId: 'x', date: '2026-12-01', kind: 'lesson' as const, title: 'B', reason: 'r', minutes: 15, status: 'completed' as const }];
-    expect(rescheduleMissedTasks(tasks, new Date('2026-12-02T08:00:00Z')).map(task => task.status)).toEqual(['missed', 'completed']);
+    const result = rescheduleMissedTasks(tasks, new Date('2026-12-02T08:00:00Z'));
+    expect(result.slice(0, 2).map(task => task.status)).toEqual(['missed', 'completed']);
+    expect(result.some(task => task.id.includes('rescheduled') && task.status === 'planned')).toBe(true);
+  });
+
+  it('keeps the combined workload under one daily limit across assessments', () => {
+    const tasks = [
+      { id: 'a', assessmentId: 'a', date: '2026-12-02', kind: 'lesson' as const, title: 'A', reason: 'r', minutes: 40, status: 'planned' as const },
+      { id: 'b', assessmentId: 'b', date: '2026-12-02', kind: 'lesson' as const, title: 'B', reason: 'r', minutes: 30, status: 'planned' as const },
+    ];
+    const result = rebalanceDailyWorkload(tasks, 60);
+    expect(result.filter(task => task.date === '2026-12-02').reduce((sum, task) => sum + task.minutes, 0)).toBeLessThanOrEqual(60);
   });
 });
