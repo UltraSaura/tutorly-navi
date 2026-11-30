@@ -27,4 +27,4 @@ Status: PARTIAL — functional provider-free calendar slice delivered; hosted pe
 
 This first Task G slice stores calendar assessments/tasks in account-scoped browser local storage. It does not yet synchronize plans across devices or persist calendar history in Supabase. A future minimal `student_assessments` / `student_calendar_tasks` migration should be prepared and locally replayed before any hosted authorization. No hosted migration was applied during Task G.
 
-Hosted CI and preview publication for the Task G commit remain pending delivery of this branch.
+Preview is READY for the Task G implementation at https://stuwy-7wwg7w7kz-stuwy.vercel.app and both Vercel checks are successful for commit `2a7cb4b7b4b97dd95790954850d997feb6eb5028`. The supplied hosted Actions run `46444596840` validates the prior verified F.08 head; the GitHub connector exposes no new Actions run for this push SHA, so exact-head hosted CI is not claimed.
