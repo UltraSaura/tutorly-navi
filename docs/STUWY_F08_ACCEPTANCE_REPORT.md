@@ -1,28 +1,29 @@
 # STUWY F.08 — Consolidated staging activation report
 
-Status: PARTIAL — staging activated; signed-in acceptance remains blocked by test identities.
+Status: PARTIAL — staging is activated, but signed-in acceptance is blocked by authentication test-account access.
 
-## Completed evidence
+## Verified
 
-- Supabase project `sibprjxhbxahouejygeu` (StudyWiz) remains the authorized pre-launch environment; no second project was created.
-- Backup created at `/private/tmp/stuwy-f08-live.dump` through the resolving Supabase pooler endpoint. The circular foreign-key message was a normal `pg_dump` warning. The dump was restored successfully into an isolated PostgreSQL 15 database after excluding only Supabase-managed unavailable extensions/schemas (`pgsodium`, `supabase_vault`, `pgjwt`, and `vault`); application data was preserved.
-- Local restore verification: 34 lesson versions, 30 objective-mastery rows, 3 progress rows; the known CM2 fractions lesson content hash remained unchanged.
-- Historical lesson metadata review found all 34 existing versions consistently French by curriculum country and content markers. A metadata-only backfill set `topic_lesson_versions.language='fr'` for 34 rows; lesson content was not modified.
-- F.05, corrected F.06, and F.07 migrations were applied to staging. F.06 was corrected from `uuid` to `text` for `objectives.id` compatibility and replayed successfully against the isolated restored database before hosted application.
-- Hosted schema verification: language column, learning evidence event table, objective/lesson references, and progression checkpoint columns are present; 0 learning events and 3 existing progress rows remain.
-- Recommendations Edge Function deployed and active at version 106, JWT verification enabled.
-- Staging database flag `adaptive_teaching_recommendations_enabled` is enabled.
-- Preview-only Vercel variable `VITE_ENABLE_LEARNING_EVIDENCE=true` was created for `integration/stuwy-interactive-lessons`. Preview deployment is building at `https://stuwy-kt93sky7x-stuwy.vercel.app` for commit `ec9ce85c`.
-- Corrected migration committed and pushed as `ec9ce85c` to `integration/stuwy-interactive-lessons`.
+- Owner-authorized StudyWiz project: `sibprjxhbxahouejygeu`.
+- Existing backup, restore verification, language metadata backfill, and F.05/F.06/F.07 activation remain valid and were not repeated.
+- Recommendations Edge Function remains active at version 106 with JWT verification.
+- `adaptive_teaching_recommendations_enabled` is enabled.
+- Preview-only `VITE_ENABLE_LEARNING_EVIDENCE=true` remains configured for the integration branch.
+- Hosted GitHub Actions run `46421146142` was independently verified successful; both Vercel status checks are successful.
+- Corrected teacher-registration migration was locally tested against the isolated PostgreSQL restore, applied to StudyWiz, and pushed as `4ecb56fb`.
 
-## Remaining blocker
+## Account workflow evidence
 
-Signed-in teacher/student acceptance cannot yet be honestly claimed. The staging database contains 24 auth users but no teacher or student role records (only admin, guardian and tester roles), and the available authorized connector has no auth-admin user creation operation. No credentials were exposed or invented. The preview deployment must also reach READY before browser acceptance can be recorded. No production deployment, protected merge, lesson deletion, automatic approval, migration rollback, or paid AI call was performed.
+- The existing `create-student-account` workflow created two new isolated users with `user_type=student`, French curriculum country `fr`, level `cm2`, and child profiles. Their IDs are recorded only in secure execution evidence, not in this report.
+- The existing teacher registration path initially exposed a real database defect: `users_user_type_check` omitted `teacher` despite existing teacher profile/role triggers. The constraint was corrected narrowly to include `teacher`.
+- After the fix, teacher creation could not complete because Supabase Auth returned an email-rate-limit response. No additional student accounts were created, no existing user was modified, and no credentials were exposed.
 
-## Advisor result
+## Exact remaining blocker
 
-Health advisories are empty. Existing security/performance advisories remain unchanged and include pre-existing RLS-without-policy, mutable search-path, security-definer exposure, permissive-policy, and duplicate-index findings; they were not altered as unrelated scope.
+The two newly created student passwords were generated in-memory during the first registration call and were not persisted in a secure credential store, so signed-in student acceptance cannot safely be performed now. The authorized scope already contains the maximum three accounts; creating replacements would exceed it. Teacher creation is additionally blocked by the current Supabase Auth email rate limit. The available connector has no auth-admin password reset or secure account listing operation.
 
-## Acceptance classification
+Consequently, signed-in teacher/student browser acceptance, evidence writes, resume recovery, recommendation display, and screenshots cannot be honestly claimed. No RLS bypass, direct role-table write, existing-user mutation, production deployment, protected merge, lesson deletion, automatic approval, or paid AI call occurred.
 
-F.08 PARTIAL: backup, restore verification, metadata backfill, migrations, Edge Function deployment, staging flags, and branch delivery completed. Final signed-in teacher/student workflow, browser screenshots, and exact-SHA hosted CI acceptance remain pending the staging preview becoming ready and authorized isolated identities being available.
+## Classification
+
+**F.08 PARTIAL** — staging configuration and migration defect correction completed; final signed-in acceptance remains blocked by secure credential recovery/account creation limits.
