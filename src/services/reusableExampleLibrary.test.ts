@@ -9,6 +9,7 @@ const {
   hasOriginalHomeworkCollision,
   chooseReusableExample,
   buildReusableExampleMetadata,
+  validateReusableArtifact,
 } = __reusableExampleLibraryTest;
 
 function candidate(overrides: Partial<ReusableExampleRecord> = {}): ReusableExampleRecord {
@@ -22,7 +23,7 @@ function candidate(overrides: Partial<ReusableExampleRecord> = {}): ReusableExam
     curriculumKey: 'programme national français',
     language: 'fr',
     difficultyBand: 'two_digit_example_required',
-    teachingMethod: 'array',
+    teachingMethod: 'guided example',
     artifact: { concept: 'c', similarProblem: '33 × 4', method: 'm', retryPrompt: 'r' },
     validationStatus: 'technical_validated',
     usageCount: 1,
@@ -52,5 +53,36 @@ describe('reusable pedagogical example library', () => {
     expect(chooseReusableExample([candidate({ gradeLevel: 'ce2' })], request)).toBeNull();
     expect(chooseReusableExample([candidate({ language: 'en' })], request)).toBeNull();
     expect(chooseReusableExample([candidate({ curriculumKey: 'other' })], request)).toBeNull();
+    expect(chooseReusableExample([candidate({ teachingMethod: 'fraction representation' })], request)).toBeNull();
+    expect(chooseReusableExample([candidate({ difficultyBand: 'three_digit_example_required' })], request)).toBeNull();
+  });
+
+  it('simulates five students with exactly two provider generations and collision-safe reuse', () => {
+    const library: ReusableExampleRecord[] = [];
+    let generations = 0;
+    const requests = ['33 × 9', '42 × 7', '33 × 4', '4 x 33', '81 × 6'];
+    requests.forEach((sourcePrompt, index) => {
+      const request = buildReusableExampleMetadata({ sourcePrompt, language: 'fr', schoolLevel: 'CM2', country: 'France', curriculum: 'Programme national français', difficultyBand: 'two_digit_example_required' });
+      const reused = chooseReusableExample(library, request);
+      if (reused) return;
+      generations += 1;
+      const exampleSignature = index === 0 ? '33*4' : '33*5';
+      library.push(candidate({ id: String(index), exampleSignature, sourceSignature: request.sourceSignature }));
+    });
+    expect(generations).toBe(2);
+    expect(library.map((entry) => entry.exampleSignature)).toEqual(['33*4', '33*5']);
+  });
+
+  it('validates the mathematics and structure before technical reuse', () => {
+    const request = buildReusableExampleMetadata({ sourcePrompt: '33 × 9', language: 'fr', schoolLevel: 'CM2', country: 'France', curriculum: 'Programme national français', difficultyBand: 'two_digit_example_required' });
+    const artifact = candidate().artifact;
+    artifact.animationSteps = [
+      { title: 'Multiply', equation: '33 × 4 = 132', explanation: 'Multiply the groups.', highlight: ['33 × 4'] },
+      { title: 'Check', equation: '132 = 132', explanation: 'The result is consistent.', highlight: ['132 = 132'] },
+    ];
+    artifact.understandingCheck = { question: 'What is 2 × 4?', choices: ['6', '8', '10'], correctChoice: '8', explanation: 'Two groups of four make eight.' };
+    expect(validateReusableArtifact(artifact, request).valid).toBe(true);
+    expect(validateReusableArtifact({ ...artifact, animationSteps: [{ ...artifact.animationSteps[0], equation: '33 × 4 = 133' }, artifact.animationSteps[1]] }, request).valid).toBe(false);
+    expect(validateReusableArtifact({ ...artifact, similarProblem: '33 × 9' }, request).valid).toBe(false);
   });
 });

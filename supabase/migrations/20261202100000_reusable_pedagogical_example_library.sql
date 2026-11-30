@@ -31,16 +31,22 @@ GRANT SELECT, UPDATE ON public.pedagogical_example_library TO authenticated;
 DROP POLICY IF EXISTS pedagogical_example_library_read ON public.pedagogical_example_library;
 CREATE POLICY pedagogical_example_library_read
   ON public.pedagogical_example_library FOR SELECT TO authenticated
-  USING (
-    validation_status IN ('technical_validated', 'approved')
-    OR public.has_admin_permission(auth.uid(), 'content.read')
-  );
+  USING (public.has_admin_permission(auth.uid(), 'content.read'));
 
 DROP POLICY IF EXISTS pedagogical_example_library_review ON public.pedagogical_example_library;
 CREATE POLICY pedagogical_example_library_review
   ON public.pedagogical_example_library FOR UPDATE TO authenticated
   USING (public.has_admin_permission(auth.uid(), 'content.write'))
   WITH CHECK (public.has_admin_permission(auth.uid(), 'content.write'));
+
+-- A claim row prevents two Edge Function instances from paying for the same
+-- missing pedagogical family concurrently. It is service-role-only.
+CREATE TABLE IF NOT EXISTS public.pedagogical_example_generation_claims (
+  claim_key TEXT PRIMARY KEY,
+  claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+REVOKE ALL ON public.pedagogical_example_generation_claims FROM PUBLIC, anon, authenticated;
 
 DROP TRIGGER IF EXISTS update_pedagogical_example_library_updated_at ON public.pedagogical_example_library;
 CREATE TRIGGER update_pedagogical_example_library_updated_at

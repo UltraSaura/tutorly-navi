@@ -97,7 +97,7 @@ function normalizeSchoolLevel(level?: string | null): string | null {
 }
 
 function bankMatchesLevel(schoolLevels: string[] | null, activeLevel: string) {
-  if (!schoolLevels || schoolLevels.length === 0) return true;
+  if (!schoolLevels || schoolLevels.length === 0) return false;
   const normalizedActiveLevel = normalizeSchoolLevel(activeLevel);
   if (!normalizedActiveLevel) return true;
   return schoolLevels.some((level) => normalizeSchoolLevel(level) === normalizedActiveLevel);

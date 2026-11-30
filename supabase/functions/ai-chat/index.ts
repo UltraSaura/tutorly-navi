@@ -4,13 +4,52 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
 function reusableExpressionSignature(value: string): string | null {
-  const match = value.replace(/[×xX]/g, '*').replace(/[÷]/g, '/').match(/\b(\d+(?:[.,]\d+)?)\s*([+\-*/])\s*(\d+(?:[.,]\d+)?)/);
+  const match = value.replace(/[×xX]/g, '*').replace(/[÷]/g, '/').match(/(?:^|\s|\()([+-]?\d+(?:[.,]\d+)?)\s*([+\-*/])\s*([+-]?\d+(?:[.,]\d+)?)(?=\s|=|\)|$)/);
   if (!match) return null;
-  const left = match[1].replace(',', '.');
-  const right = match[3].replace(',', '.');
+  const leftNumber = Number(match[1].replace(',', '.'));
+  const rightNumber = Number(match[3].replace(',', '.'));
+  if (!Number.isFinite(leftNumber) || !Number.isFinite(rightNumber)) return null;
+  const left = String(leftNumber);
+  const right = String(rightNumber);
   return (match[2] === '*' || match[2] === '+')
     ? [left, right].sort().join(match[2])
     : `${left}${match[2]}${right}`;
+}
+
+const reusableGenerationLocks = new Map<string, Promise<void>>();
+
+function reusableArtifactIsValid(artifact: any, sourceSignature: string | null): boolean {
+  if (!artifact || typeof artifact !== 'object' || typeof artifact.similarProblem !== 'string' || typeof artifact.concept !== 'string' || typeof artifact.method !== 'string' || typeof artifact.retryPrompt !== 'string') return false;
+  const signature = reusableExpressionSignature(artifact.similarProblem);
+  if (!signature || signature === sourceSignature || !artifact.concept.trim() || !artifact.method.trim() || !artifact.retryPrompt.trim()) return false;
+  const steps = Array.isArray(artifact.animationSteps) ? artifact.animationSteps : [];
+  if (steps.length < 2 || steps.length > 6 || !steps.every((step: any) => step && typeof step.title === 'string' && typeof step.equation === 'string' && typeof step.explanation === 'string' && step.title.trim() && step.explanation.trim() && (!Array.isArray(step.highlight) || step.highlight.every((item: unknown) => step.equation.includes(String(item)))))) return false;
+  const check = artifact.understandingCheck;
+  if (!check || !Array.isArray(check.choices) || check.choices.length !== 3 || new Set(check.choices).size !== 3 || !check.choices.includes(check.correctChoice) || typeof check.question !== 'string' || typeof check.explanation !== 'string') return false;
+  return steps.some((step: any) => {
+    const match = String(step.equation).replace(/[×xX]/g, '*').replace(/[÷]/g, '/').match(/^\s*([+-]?\d+(?:[.,]\d+)?)\s*([+\-*/])\s*([+-]?\d+(?:[.,]\d+)?)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*$/);
+    if (!match) return false;
+    const left = Number(match[1].replace(',', '.')); const right = Number(match[3].replace(',', '.')); const expected = Number(match[4].replace(',', '.'));
+    if (!Number.isFinite(left) || !Number.isFinite(right) || !Number.isFinite(expected) || (match[2] === '/' && right === 0)) return false;
+    const actual = match[2] === '+' ? left + right : match[2] === '-' ? left - right : match[2] === '*' ? left * right : left / right;
+    return Math.abs(actual - expected) < 1e-9 && reusableExpressionSignature(step.equation) === signature;
+  });
+}
+
+function sanitizeReusableArtifact(artifact: any) {
+  return {
+    concept: artifact.concept,
+    teachingStrategy: artifact.teachingStrategy,
+    similarProblem: artifact.similarProblem,
+    animationSteps: artifact.animationSteps?.map((step: any) => ({ title: step.title, equation: step.equation, explanation: step.explanation, highlight: step.highlight })),
+    understandingCheck: artifact.understandingCheck ? { question: artifact.understandingCheck.question, choices: artifact.understandingCheck.choices, correctChoice: artifact.understandingCheck.correctChoice, explanation: artifact.understandingCheck.explanation } : undefined,
+    diagram: artifact.diagram,
+    learningStyleSupport: artifact.learningStyleSupport,
+    method: artifact.method,
+    commonMistake: artifact.commonMistake,
+    retryPrompt: artifact.retryPrompt,
+    parentHelpHint: artifact.parentHelpHint,
+  };
 }
 
 // Import provider-specific implementations
@@ -113,7 +152,8 @@ serve(async (req) => {
 
   console.log(`🚀 ${req.method} request to ai-chat function at ${new Date().toISOString()}`);
 
-
+  let releaseReusableGeneration: (() => void) | null = null;
+  let releaseReusableClaim: (() => void) | null = null;
   try {
     // Parse request body with detailed logging
     const requestText = await req.text();
@@ -209,6 +249,16 @@ serve(async (req) => {
       const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
       if (serviceRoleKey) {
         reusableLibraryClient = createClient(Deno.env.get('SUPABASE_URL')!, serviceRoleKey);
+        const reusableLockKey = [reusableExample.exerciseFamily, reusableExample.countryCode, reusableExample.curriculumKey, reusableExample.gradeLevel, reusableExample.language, reusableExample.teachingMethod, reusableExample.difficultyBand].join('|');
+        const pendingGeneration = reusableGenerationLocks.get(reusableLockKey);
+        if (pendingGeneration) await pendingGeneration;
+        let releaseLock!: () => void;
+        const lockPromise = new Promise<void>((resolve) => { releaseLock = resolve; });
+        reusableGenerationLocks.set(reusableLockKey, lockPromise);
+        releaseReusableGeneration = () => {
+          releaseLock();
+          if (reusableGenerationLocks.get(reusableLockKey) === lockPromise) reusableGenerationLocks.delete(reusableLockKey);
+        };
         const { data: candidates, error: candidateError } = await reusableLibraryClient
           .from('pedagogical_example_library')
           .select('id, example_signature, artifact, quality_score, usage_count, validation_status')
@@ -217,24 +267,30 @@ serve(async (req) => {
           .eq('curriculum_key', reusableExample.curriculumKey)
           .eq('grade_level', reusableExample.gradeLevel)
           .eq('language', reusableExample.language)
+          .eq('teaching_method', reusableExample.teachingMethod)
+          .eq('difficulty_band', reusableExample.difficultyBand)
           .in('validation_status', ['technical_validated', 'approved'])
           .order('quality_score', { ascending: false })
           .order('usage_count', { ascending: false })
           .limit(24);
         if (candidateError) {
           console.error('❌ Reusable example lookup failed:', candidateError);
+          releaseReusableGeneration(); releaseReusableGeneration = null;
+          return new Response(JSON.stringify({ error: 'Reusable example library unavailable', reusableExampleUnavailable: true }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
         } else {
           const candidate: any = (candidates || []).find((row: any) =>
-            row.example_signature && row.example_signature !== reusableExample.sourceSignature
+            row.example_signature && row.example_signature !== reusableExample.sourceSignature && reusableArtifactIsValid(row.artifact, reusableExample.sourceSignature)
           );
           if (candidate?.artifact) {
+            const safeArtifact = sanitizeReusableArtifact(candidate.artifact);
             await reusableLibraryClient
               .from('pedagogical_example_library')
               .update({ usage_count: (candidate.usage_count ?? 0) + 1 })
               .eq('id', candidate.id);
+            releaseReusableGeneration(); releaseReusableGeneration = null;
             return new Response(JSON.stringify({
-              content: JSON.stringify(candidate.artifact),
-              retryPractice: candidate.artifact,
+              content: JSON.stringify(safeArtifact),
+              retryPractice: safeArtifact,
               reusableExampleReused: true,
               modelId,
               modelUsed: 'reusable-example-library',
@@ -243,8 +299,44 @@ serve(async (req) => {
             }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
           }
         }
+        const claimKey = [reusableExample.exerciseFamily, reusableExample.countryCode, reusableExample.curriculumKey, reusableExample.gradeLevel, reusableExample.language, reusableExample.teachingMethod, reusableExample.difficultyBand].join('|');
+        const claimExpiresAt = new Date(Date.now() + 120000).toISOString();
+        let { error: claimError } = await reusableLibraryClient.from('pedagogical_example_generation_claims').insert({ claim_key: claimKey, expires_at: claimExpiresAt });
+        if (claimError) {
+          await reusableLibraryClient.from('pedagogical_example_generation_claims').delete().eq('claim_key', claimKey).lt('expires_at', new Date().toISOString());
+          ({ error: claimError } = await reusableLibraryClient.from('pedagogical_example_generation_claims').insert({ claim_key: claimKey, expires_at: claimExpiresAt }));
+        }
+        if (claimError) {
+          // Another Edge Function instance owns generation. Wait for its
+          // persisted artifact; never spend a second provider call.
+          for (let attempt = 0; attempt < 12; attempt += 1) {
+            await new Promise((resolve) => setTimeout(resolve, 250));
+            const { data: readyRows } = await reusableLibraryClient
+              .from('pedagogical_example_library')
+              .select('id, example_signature, artifact, quality_score, usage_count, validation_status')
+              .eq('exercise_family', reusableExample.exerciseFamily)
+              .eq('country_code', reusableExample.countryCode)
+              .eq('curriculum_key', reusableExample.curriculumKey)
+              .eq('grade_level', reusableExample.gradeLevel)
+              .eq('language', reusableExample.language)
+              .eq('teaching_method', reusableExample.teachingMethod)
+              .eq('difficulty_band', reusableExample.difficultyBand)
+              .in('validation_status', ['technical_validated', 'approved'])
+              .limit(24);
+            const ready: any = (readyRows || []).find((row: any) => row.example_signature && row.example_signature !== reusableExample.sourceSignature && reusableArtifactIsValid(row.artifact, reusableExample.sourceSignature));
+            if (ready?.artifact) {
+              const safeArtifact = sanitizeReusableArtifact(ready.artifact);
+              releaseReusableGeneration?.(); releaseReusableGeneration = null;
+              return new Response(JSON.stringify({ content: JSON.stringify(safeArtifact), retryPractice: safeArtifact, reusableExampleReused: true, modelId, modelUsed: 'reusable-example-library', provider: 'stored-example', timestamp: new Date().toISOString() }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+            }
+          }
+          releaseReusableGeneration?.(); releaseReusableGeneration = null;
+          return new Response(JSON.stringify({ error: 'Reusable example generation already in progress', reusableExampleUnavailable: true }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+        }
+        releaseReusableClaim = () => { void reusableLibraryClient?.from('pedagogical_example_generation_claims').delete().eq('claim_key', claimKey); };
       } else {
         console.warn('⚠️ Shared example library is unavailable: service role key is not configured.');
+        return new Response(JSON.stringify({ error: 'Reusable example library unavailable', reusableExampleUnavailable: true }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
     }
 
@@ -526,22 +618,29 @@ JSON shape:
       console.log('ℹ️ AI response is not JSON, using raw content');
     }
 
+    if (requestMode === 'groupedRetryPractice' && reusableExample && parsedFields.retryPractice && !reusableArtifactIsValid(parsedFields.retryPractice, reusableExample.sourceSignature)) {
+      console.warn('⚠️ Generated reusable example failed technical validation and was withheld.');
+      releaseReusableGeneration?.(); releaseReusableGeneration = null;
+      return new Response(JSON.stringify({ error: 'Generated example failed technical validation', reusableExampleRejected: true }), { status: 422, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
     if (requestMode === 'groupedRetryPractice' && reusableLibraryClient && reusableExample && parsedFields.retryPractice) {
       const artifact = parsedFields.retryPractice;
       const exampleSignature = reusableExpressionSignature(String(artifact.similarProblem || ''));
-      if (exampleSignature && exampleSignature !== reusableExample.sourceSignature) {
+      if (exampleSignature && exampleSignature !== reusableExample.sourceSignature && reusableArtifactIsValid(artifact, reusableExample.sourceSignature)) {
+        const safeArtifact = sanitizeReusableArtifact(artifact);
         const { error: saveError } = await reusableLibraryClient
           .from('pedagogical_example_library')
           .upsert({
             example_signature: exampleSignature,
             exercise_family: reusableExample.exerciseFamily,
-            teaching_method: artifact.teachingStrategy || reusableExample.teachingMethod,
+            teaching_method: reusableExample.teachingMethod,
             country_code: reusableExample.countryCode,
             curriculum_key: reusableExample.curriculumKey,
             grade_level: reusableExample.gradeLevel,
             language: reusableExample.language,
             difficulty_band: reusableExample.difficultyBand,
-            artifact,
+            artifact: safeArtifact,
             validation_status: 'technical_validated',
             quality_score: 0,
             usage_count: 1,
@@ -551,12 +650,20 @@ JSON shape:
         console.warn('⚠️ Generated example was unsupported or collided with the original; it was not saved.');
       }
     }
+
+    releaseReusableGeneration?.(); releaseReusableGeneration = null;
+    releaseReusableClaim?.(); releaseReusableClaim = null;
     
     // Return the AI's response
     return new Response(
       JSON.stringify({ 
-        content: responseContent,
+        content: requestMode === 'groupedRetryPractice' && parsedFields.retryPractice
+          ? JSON.stringify(sanitizeReusableArtifact(parsedFields.retryPractice))
+          : responseContent,
         ...parsedFields,
+        ...(requestMode === 'groupedRetryPractice' && parsedFields.retryPractice
+          ? { retryPractice: sanitizeReusableArtifact(parsedFields.retryPractice) }
+          : {}),
         modelId: modelId,
         modelUsed: modelConfig.model,
         provider: modelConfig.provider,
@@ -573,6 +680,8 @@ JSON shape:
     );
     
   } catch (error) {
+    releaseReusableGeneration?.();
+    releaseReusableClaim?.();
     console.error('❌ Error in AI chat function:', {
       error: (error as Error).message || String(error),
       stack: (error as Error).stack,

@@ -16,7 +16,7 @@ import {
   type OperationType,
   validateExampleOperationType,
 } from '@/utils/operationTypeDetector';
-import { buildReusableExampleMetadata } from '@/services/reusableExampleLibrary';
+import { buildReusableExampleMetadata, validateReusableArtifact } from '@/services/reusableExampleLibrary';
 
 const GROUPED_GRADING_TIMEOUT_MS = 20000;
 const GROUPED_RETRY_PRACTICE_TIMEOUT_MS = 20000;
@@ -369,6 +369,17 @@ function getGroupedRetryPracticeDigitBand(prompt: string): GroupedRetryPracticeR
   if (maxDigits <= 1) return 'one_digit_example_required';
   if (maxDigits === 2) return 'two_digit_example_required';
   return 'three_digit_example_required';
+}
+
+function deriveReusableTeachingMethod(prompt: string, wantsDiagram: boolean) {
+  const normalized = prompt.toLowerCase();
+  if (wantsDiagram || /géométr|geometr|rectangle|triangle|cercle|perimet|area|aire/.test(normalized)) return 'diagram-guided';
+  if (/fraction|frac/.test(normalized)) return 'fraction representation';
+  if (/retenue|carry|emprunt|borrow|regroup/.test(normalized)) return 'place-value regrouping';
+  if (/equation|équation|inconnue|unknown/.test(normalized)) return 'balance equation';
+  if (/multipli|fois|×|\bx\b|\*/.test(normalized)) return 'array multiplication';
+  if (/divis|partag|÷|\//.test(normalized)) return 'equal groups';
+  return 'guided example';
 }
 
 function buildGroupedRetryPracticeReuseMeta(
@@ -1731,7 +1742,7 @@ export async function generateGroupedRetryPractice(input: {
     country: input.country,
     curriculum: input.curriculum,
     difficultyBand: reuseMeta.digitBand,
-    teachingMethod: 'guided example',
+    teachingMethod: deriveReusableTeachingMethod(arithmeticSourcePrompt, context.wantsDiagram),
   });
 
   try {
@@ -1765,7 +1776,8 @@ export async function generateGroupedRetryPractice(input: {
         curriculum: input.curriculum,
         difficultyBand: reuseMeta.digitBand,
       }).sourceSignature;
-      if (cachedPractice.similarProblem === cachedSource && cachedExampleSignature !== reusableExample.sourceSignature) {
+      const cachedValidation = validateReusableArtifact(cachedPractice, reusableExample);
+      if (cachedPractice.similarProblem === cachedSource && cachedExampleSignature !== reusableExample.sourceSignature && cachedValidation.valid) {
         void supabase
           .from('learner_explanations_cache')
           .update({ usage_count: (exactCached.usage_count ?? 0) + 1 })
@@ -1801,8 +1813,8 @@ export async function generateGroupedRetryPractice(input: {
     GROUPED_RETRY_PRACTICE_TIMEOUT_MS
   );
 
-  if (error || !data) {
-    throw new Error('Failed to generate similar practice.');
+  if (error || !data || data.reusableExampleUnavailable) {
+    throw new Error('Failed to generate similar practice. The reusable example library is temporarily unavailable; no paid generation was attempted.');
   }
 
   const parsed = parseGroupedRetryPractice(
@@ -1810,6 +1822,11 @@ export async function generateGroupedRetryPractice(input: {
   );
   if (!parsed || !hasAdaptiveTeachingFlow(parsed)) {
     throw new Error('The practice service did not return the required adaptive teaching steps.');
+  }
+
+  const validation = validateReusableArtifact(parsed, reusableExample);
+  if (!validation.valid) {
+    throw new Error(`The generated example was rejected: ${validation.reason || 'technical validation failed'}.`);
   }
 
   const normalizedSimilarProblem = normalizeGroupedRetryPracticeExample(

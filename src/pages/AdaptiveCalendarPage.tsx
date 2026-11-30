@@ -11,6 +11,7 @@ import { useLearner } from '@/context/FamilyProfileContext';
 import { useLanguage } from '@/context/SimpleLanguageContext';
 import { useLearningSubjects } from '@/hooks/useLearningSubjects';
 import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
+import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
 import { supabase } from '@/integrations/supabase/client';
 import {
   createAssessment,
@@ -42,6 +43,7 @@ export default function AdaptiveCalendarPage() {
   const { language } = useLanguage();
   const { user } = useLearner();
   const { profile } = useUserCurriculumProfile();
+  const activeSchoolLevel = useActiveSchoolLevel();
   const { data: subjectRows = [] } = useLearningSubjects();
   const isFrench = language.startsWith('fr');
   const [state, setState] = useState(() => user?.id ? readCalendarState(user.id) : { assessments: [], tasks: [], availabilityMinutes: 60 });
@@ -54,12 +56,13 @@ export default function AdaptiveCalendarPage() {
   const subjects = subjectRows.map(row => row.subject);
   const selectedSubject = subjects.find(subject => subject.id === subjectId) ?? subjects[0];
   const effectiveSubjectId = selectedSubject?.id ?? subjectId;
+  const effectiveGradeCode = activeSchoolLevel.normalizedLevel ?? profile?.levelCode ?? null;
 
   const { data: resources = [] } = useQuery({
-    queryKey: ['adaptive-calendar-resources', user?.id, profile?.countryCode, profile?.levelCode, effectiveSubjectId],
-    enabled: Boolean(user?.id && profile?.countryCode && profile?.levelCode && effectiveSubjectId),
+    queryKey: ['adaptive-calendar-resources', user?.id, profile?.countryCode, effectiveGradeCode, effectiveSubjectId],
+    enabled: Boolean(user?.id && profile?.countryCode && effectiveGradeCode && effectiveSubjectId && !activeSchoolLevel.isLoading),
     queryFn: async (): Promise<CalendarResource[]> => {
-      const { data: topics } = await supabase.from('topics').select('id,name,slug,curriculum_subject_id,lesson_content,topic_objective_links(objective_id)').eq('is_active', true).eq('curriculum_subject_id', effectiveSubjectId).eq('curriculum_country_code', profile!.countryCode).eq('curriculum_level_code', profile!.levelCode);
+      const { data: topics } = await supabase.from('topics').select('id,name,slug,curriculum_subject_id,lesson_content,topic_objective_links(objective_id)').eq('is_active', true).eq('curriculum_subject_id', effectiveSubjectId).eq('curriculum_country_code', profile!.countryCode).eq('curriculum_level_code', effectiveGradeCode!);
       if (!topics?.length) return [];
       const topicIdsForSubject = topics.map(topic => topic.id);
       const [{ data: published }, { data: videos }, { data: quizzes }, { data: mastery }, { data: evidence }] = await Promise.all([
