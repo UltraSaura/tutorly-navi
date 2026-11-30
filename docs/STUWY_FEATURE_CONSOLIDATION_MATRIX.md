@@ -17,3 +17,19 @@ for traceability and are not merged wholesale.
 | Student Home/navigation | `integration/stuwy-interactive-lessons` and accepted F/G work | Already integrated | Existing role-aware navigation and learner context remain the single navigation system. |
 | Curriculum-aware practice | `learning`, `integration/stuwy-interactive-lessons` | Corrected in R01.02/R01.03 | Practice subjects are sourced from configured curriculum subjects and empty destinations are hidden; grade/objective-specific catalogue eligibility needs live-data browser evidence. |
 | Localization | Existing `src/locales/*/interface.json` | Corrected in R01.05 | New subject-first labels and reviewer navigation labels are present in French and English; older feature copy still has technical-language debt. |
+
+## Individual activity-level inventory
+
+| Activity | Source branch / implementation | Status | Evidence and preserved boundary |
+|---|---|---|---|
+| Guided word problem | `feature/guided-practice-lessons` / existing lesson player | Integrated | Payload validation and learner-scoped catalogue checks are covered by the guided-practice tests; uses existing evidence/progression hooks. |
+| Equal groups | `feature/guided-practice-lessons` / existing lesson player | Integrated | Supported interactive payload remains in the shared player; no replacement component introduced. |
+| Colour grid | `feature/guided-practice-lessons` / existing lesson player | Integrated | Supported visual payload remains available through the catalogue validator and shared player. |
+| Arithmetic quiz bank | Active integration / quiz overlay | Corrected | Requires exact learner level, objective-linked topic and valid question payload; missing metadata is not universal eligibility. |
+| Coordinate exercise | Active integration / shared interactive player | Integrated | Existing coordinate payload and feedback remain in the canonical player. |
+| Number-line exercise | Active integration / canonical number-line components | Integrated | Existing number-line routes/components are preserved; no duplicate number-line player was added. |
+| Flashcards | `feature/guided-practice-lessons` | Corrected in R01 | Grade-driven deterministic deck, learner-scoped resume and localized interface; no fixed deck across learners. |
+| Mental calculation race | `feature/guided-practice-lessons` | Corrected in R01 | Operations and digit bounds derive from the active school level; curriculum availability is required; localized interface preserves hints/review. |
+| Stuwy Explain standalone session | `feature/stuwy-explain-v2` | Dev-only | Kept for development verification; production entry remains the actual homework correction workflow. |
+| Homework correction explanation | `feature/explanation-v2-interactive-math` / `ChatInterface` | Integrated | Submitted problem, answer and error context flow into the existing interactive tutor; no fixed subtraction demo is used for homework. |
+| Teacher lesson review | Active integration / generated lesson staging | Partial pending RBAC migration | Frontend restricts `content_reviewer` to content review; additive migration is prepared but unapplied. |

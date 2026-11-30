@@ -9,6 +9,7 @@ import { learnerStorageKey } from '@/features/family/profileRuntime';
 import { useStudentCurriculum } from '@/hooks/useStudentCurriculum';
 import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
+import { useLanguage } from '@/context/SimpleLanguageContext';
 import { arithmeticDifficulty } from '@/features/practice/exerciseCurriculum';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -66,6 +67,7 @@ function formatTime(seconds: number) {
 export default function MentalCalculationRacePage() {
   const navigate = useNavigate();
   const ui = useInterfaceTranslation();
+  const { language } = useLanguage();
   const { learnerId } = useLearner();
   const storageKey = learnerStorageKey(STORAGE_KEY, learnerId);
   const curriculum = useStudentCurriculum();
@@ -229,7 +231,7 @@ export default function MentalCalculationRacePage() {
   const toggleHint = (id: string) => setOpenHints((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
 
   if (loadedKey !== storageKey || curriculum.isLoading || activeSchoolLevel.isLoading) {
-    return <main className="min-h-screen bg-[#F7F8FC] px-4 pt-8 text-[#475467]"><PageMeta title="Mental calculation race | Practice" description="Practise addition, subtraction, multiplication, and division." /><p role="status" className="mx-auto max-w-xl">Loading your practice…</p></main>;
+    return <main className="min-h-screen bg-[#F7F8FC] px-4 pt-8 text-[#475467]"><PageMeta title={ui('Mental calculation race | Practice')} description={ui('Practise addition, subtraction, multiplication, and division.')} /><p role="status" className="mx-auto max-w-xl">{ui('Loading your practice…')}</p></main>;
   }
   if (!mathCurriculumAvailable || !difficulty.operations.length) {
     return <main className="min-h-screen bg-[#F7F8FC] px-4 pt-8 text-[#475467]"><PageMeta title={ui('Mental calculation | Practice')} description={ui('Practice curriculum-eligible mental calculation.')} /><div className="mx-auto max-w-xl rounded-3xl border bg-white p-6"><h1 className="text-2xl font-extrabold">{ui('Mental calculation unavailable')}</h1><p className="mt-2">{ui('No eligible mathematics curriculum content is available for this learner level yet.')}</p><button type="button" onClick={() => navigate('/practice')} className="mt-5 min-h-11 rounded-xl bg-[#087F68] px-4 font-bold text-white">{ui('Back to Practice')}</button></div></main>;
@@ -237,18 +239,18 @@ export default function MentalCalculationRacePage() {
 
   return (
     <main className="min-h-screen bg-[#F7F8FC] px-4 pb-32 pt-5 text-[#17213C] motion-reduce:scroll-auto">
-      <PageMeta title="Mental calculation race | Practice" description="Practise addition, subtraction, multiplication, and division." />
+      <PageMeta title={ui('Mental calculation race | Practice')} description={ui('Practise addition, subtraction, multiplication, and division.')} />
       <div className="mx-auto max-w-xl">
         <button type="button" onClick={() => navigate('/practice')} className="mb-4 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm font-semibold text-[#475467] hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F68]"><ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to Practice</button>
         <header className="mb-4">
-          <p className="text-sm font-bold text-[#087F68]">Maths · Mental calculation</p>
-          <h1 className="mt-1 text-2xl font-extrabold">Calculation race</h1>
+          <p className="text-sm font-bold text-[#087F68]">{ui('Maths · Mental calculation')}</p>
+          <h1 className="mt-1 text-2xl font-extrabold">{ui('Calculation race')}</h1>
           <p className="mt-1 text-sm text-[#667085]">Open to every school level. Choose how many digits to practise; missed answers can be reviewed after the race.</p>
         </header>
 
         {stage === 'setup' && (
           <section className="rounded-3xl border border-[#D8EBE5] bg-white p-5 shadow-sm sm:p-7">
-            <h2 className="text-lg font-extrabold">Choose what to practise</h2>
+            <h2 className="text-lg font-extrabold">{ui('Choose what to practise')}</h2>
             <div className="mt-4 grid grid-cols-2 gap-2">
               {MENTAL_OPERATIONS.filter((operation) => difficulty.operations.includes(operation)).map((operation) => {
                 const selected = operations.includes(operation);
@@ -256,7 +258,7 @@ export default function MentalCalculationRacePage() {
               })}
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3">
-              <label className="block text-sm font-semibold" htmlFor="first-number-digits">Digits in first number
+              <label className="block text-sm font-semibold" htmlFor="first-number-digits">{ui('Digits in first number')}
                 <select id="first-number-digits" value={leftDigits} onChange={(event) => {
                   const nextDigits = Number(event.target.value);
                   setLeftDigits(nextDigits);
@@ -265,16 +267,16 @@ export default function MentalCalculationRacePage() {
                   {Array.from({ length: difficulty.maxDigits }, (_, index) => index + 1).map((digits) => <option key={digits} value={digits}>{digits} {digits === 1 ? ui('digit') : ui('digits')}</option>)}
                 </select>
               </label>
-              <label className="block text-sm font-semibold" htmlFor="second-number-digits">Digits in second number
+              <label className="block text-sm font-semibold" htmlFor="second-number-digits">{ui('Digits in second number')}
                 <select id="second-number-digits" value={rightDigits} onChange={(event) => setRightDigits(Number(event.target.value))} className="mt-1 min-h-12 w-full rounded-xl border border-[#D0D5DD] bg-white px-3 focus:border-[#087F68] focus:outline-none focus:ring-2 focus:ring-[#087F68]/25">
                   {Array.from({ length: difficulty.maxDigits }, (_, index) => index + 1).map((digits) => <option key={digits} value={digits} disabled={operations.includes('division') && digits > leftDigits}>{digits} {digits === 1 ? ui('digit') : ui('digits')}</option>)}
                 </select>
               </label>
             </div>
             {operations.includes('division') && <p className="mt-2 text-xs text-[#667085]">For division, the first number stays at least as long as the second so the answer is a whole number.</p>}
-            {!operations.length && <p role="alert" className="mt-3 text-sm font-semibold text-[#A12B2B]">Choose at least one operation.</p>}
+            {!operations.length && <p role="alert" className="mt-3 text-sm font-semibold text-[#A12B2B]">{ui('Choose at least one operation.')}</p>}
             <p className="mt-3 text-xs text-[#667085]">Each race has 10 questions. Your time is shown, but it does not change how many answers are correct.</p>
-            <button type="button" disabled={!operations.length} onClick={startRace} className="mt-5 min-h-12 w-full rounded-xl bg-[#087F68] px-4 font-bold text-white hover:bg-[#066B58] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F68] focus-visible:ring-offset-2 disabled:opacity-50">Start race</button>
+            <button type="button" disabled={!operations.length} onClick={startRace} className="mt-5 min-h-12 w-full rounded-xl bg-[#087F68] px-4 font-bold text-white hover:bg-[#066B58] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F68] focus-visible:ring-offset-2 disabled:opacity-50">{ui('Start race')}</button>
           </section>
         )}
 
@@ -293,7 +295,7 @@ export default function MentalCalculationRacePage() {
             <div className="mt-5 grid grid-cols-2 gap-3" role="group" aria-label="Choose an answer">
               {answerChoices.map((choice) => <button key={choice} type="button" disabled={feedbackResult !== null} onClick={() => chooseAnswer(choice)} className={`min-h-14 rounded-xl border-2 px-4 text-xl font-extrabold tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#087F68] ${feedbackResult !== null && choice === currentCalculation.answer ? 'border-[#12A879] bg-[#E7F7F0] text-[#087F68]' : feedbackResult !== null && responses[currentIndex] === String(choice) ? 'border-[#D04444] bg-[#FFF0F0] text-[#A12B2B]' : 'border-[#D0D5DD] bg-white text-[#17213C] hover:border-[#087F68]'}`}>{choice}</button>)}
             </div>
-            {feedbackResult === 'correct' && <div className="mt-3" role="status" aria-live="polite"><PracticeFeedback status="correct" language="en" points={1} /></div>}
+            {feedbackResult === 'correct' && <div className="mt-3" role="status" aria-live="polite"><PracticeFeedback status="correct" language={language === 'fr' ? 'fr' : 'en'} points={1} /></div>}
             {feedbackResult === 'incorrect' && <p className="mt-3 rounded-xl bg-[#FFF4E5] p-3 text-sm font-semibold text-[#8A4B08]" role="status" aria-live="polite">We’ll save this calculation for your review after the race.</p>}
           </section>
         )}
