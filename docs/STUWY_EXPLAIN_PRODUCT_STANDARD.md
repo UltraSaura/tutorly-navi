@@ -91,3 +91,11 @@ CI, TypeScript or a tab-presence assertion alone is not product acceptance. A pr
 ## Current integration status
 
 The current integration branch retains the original standalone session and has parameterized the Tutor path with dynamic content, authentication propagation, safe fallback and aligned animation rendering. The final Tutor integration must still be compared directly against the reference screenshots and accepted in an authenticated browser before this standard is considered implemented.
+
+## Owner-approved unified Explain prototype
+
+On 2026-12-01, the product owner approved the phase-1 unified Explain visual design and mathematical layout. This approval freezes the prototype surface: one continuous teacher explanation and mathematical board, synchronized highlights, checkpoints, hints/remediation, playback controls and return to the original homework. The split Mon professeur / Animation tabs must not be reintroduced into this prototype.
+
+The approved prototype now advances from the deterministic multiplication engine event-by-event. Each individual digit calculation and carry is rendered, completed partial products remain visible, multi-digit examples animate their final addition carries, and the teacher copy describes the same engine event as the board. The approved visual layout is unchanged; future changes require explicit owner approval.
+
+This approval applies to the development prototype route `/dev/stuwy-explain-unified` only. It does not authorize replacing the Tutor flow. Tutor integration remains blocked until the completed prototype is accepted through the required signed-in product workflow.
