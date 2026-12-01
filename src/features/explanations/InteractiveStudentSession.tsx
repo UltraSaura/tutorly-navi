@@ -35,6 +35,20 @@ function buildPracticeStages(practice: GroupedRetryPractice, language: 'fr' | 'e
         ? (french ? ['rangs', 'unités', 'aligner'] : ['place values', 'units', 'align'])
         : (french ? ['groupes', 'reste'] : ['groups', 'remainder']);
   const check = practice.understandingCheck;
+  const intermediateQuestion = operation === 'subtraction'
+    ? (french ? `Avant de soustraire dans ${expression}, que fais-tu si le chiffre du haut est trop petit ?` : `Before subtracting in ${expression}, what do you do if the top digit is too small?`)
+    : operation === 'multiplication'
+      ? (french ? `Dans ${expression}, comment construis-tu le calcul intermédiaire ?` : `In ${expression}, how do you build the intermediate calculation?`)
+      : operation === 'addition'
+        ? (french ? `Dans ${expression}, que fais-tu après avoir aligné les rangs ?` : `In ${expression}, what do you do after aligning the place values?`)
+        : (french ? `Dans ${expression}, comment avances-tu dans les groupes ?` : `In ${expression}, how do you work through the groups in ${expression}?`);
+  const intermediateAnswers = operation === 'subtraction'
+    ? (french ? ['échanger', 'emprunt', 'dizaine'] : ['exchange', 'borrow', 'place value'])
+    : operation === 'multiplication'
+      ? (french ? ['groupes', 'produits partiels'] : ['groups', 'partial products'])
+      : operation === 'addition'
+        ? (french ? ['regrouper', 'unités', 'retenue'] : ['regroup', 'units', 'carry'])
+        : (french ? ['groupes', 'colonne'] : ['groups', 'column']);
   return [
     {
       question: french ? `Quelle opération reconnais-tu dans ${expression} ?` : `Which operation do you recognize in ${expression}?`,
@@ -55,6 +69,13 @@ function buildPracticeStages(practice: GroupedRetryPractice, language: 'fr' | 'e
       feedback: french ? 'Bonne méthode. Explique maintenant ce que tu dois vérifier.' : 'Good method. Now explain what you need to check.',
       hints: [practice.animationSteps?.[1]?.explanation || practice.method, french ? 'Relie ta réponse aux nombres de cet exemple.' : 'Relate your answer to the numbers in this example.'],
       demonstration: french ? `Observe la démonstration de ${expression}, puis reprends la question.` : `Watch the demonstration of ${expression}, then retry the question.`,
+    },
+    {
+      question: intermediateQuestion,
+      acceptedAnswers: intermediateAnswers,
+      feedback: french ? 'Oui. Cette étape correspond aux nombres visibles dans l’exemple.' : 'Yes. That step matches the numbers visible in the example.',
+      hints: [practice.animationSteps?.[1]?.explanation || practice.method, practice.animationSteps?.[2]?.explanation || practice.method],
+      demonstration: french ? `Observe le changement des nombres dans l’animation de ${expression}.` : `Watch the numbers change in the animation for ${expression}.`,
     },
     {
       question: check?.question || (french ? `Que dois-tu vérifier dans ${expression} ?` : `What should you check in ${expression}?`),
