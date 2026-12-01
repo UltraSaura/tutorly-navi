@@ -19,6 +19,7 @@ import {
 } from "@/utils/operationTypeDetector";
 
 const ADAPTIVE_EXPLANATION_CACHE_VERSION = 7;
+const ADAPTIVE_EXPLANATION_TIMEOUT_MS = 15000;
 
 const ADAPTIVE_TWOCARD_PROMPT = `You are a patient math tutor. Your job is to TEACH the underlying mathematical concept, NOT to solve the student's exercise.
 
@@ -203,6 +204,70 @@ function normalizeStepsForExercise(exerciseContent: string, steps?: Step[] | nul
       ...step,
       body: labeledBody.replace(currentExpression, safeExample),
     };
+  });
+}
+
+export function buildDeterministicTeachingFallback(
+  exercise: string,
+  responseLanguage: "French" | "English",
+): TeachingSections {
+  const profile = analyzeExerciseProfile(exercise);
+  const similarProblem = generateProfileMatchedExample(profile);
+  const french = responseLanguage === "French";
+  const operation = profile.operationType;
+  const operationLabel = french
+    ? ({ addition: "addition", subtraction: "soustraction", multiplication: "multiplication", division: "division" } as const)[operation] || "calcul"
+    : ({ addition: "addition", subtraction: "subtraction", multiplication: "multiplication", division: "division" } as const)[operation] || "calculation";
+  const workedExpression = similarProblem.split("=")[0]?.trim() || similarProblem;
+  const steps = operation === "subtraction"
+    ? [
+        [french ? "Repérer" : "Identify", french ? `Aligne les rangs de ${workedExpression}.` : `Align the place values in ${workedExpression}.`],
+        [french ? "Échanger" : "Exchange", profile.requiresBorrow
+          ? (french ? "Échange une dizaine contre dix unités avant de soustraire la colonne." : "Exchange one ten for ten units before subtracting the column.")
+          : (french ? "Garde la valeur de chaque rang avant de soustraire." : "Keep each place value before subtracting.")],
+        [french ? "Vérifier" : "Check", french ? "Vérifie chaque colonne de cet exemple différent." : "Check each column in this different example."],
+      ]
+    : operation === "multiplication"
+      ? [
+          [french ? "Repérer" : "Identify", french ? `Repère les facteurs de ${workedExpression}.` : `Identify the factors in ${workedExpression}.`],
+          [french ? "Construire" : "Build", french ? "Construis des groupes égaux ou des produits partiels." : "Build equal groups or partial products."],
+          [french ? "Vérifier" : "Check", french ? "Vérifie les produits partiels de cet exemple différent." : "Check the partial products in this different example."],
+        ]
+      : operation === "division"
+        ? [
+            [french ? "Repérer" : "Identify", french ? `Repère le dividende et le diviseur de ${workedExpression}.` : `Identify the dividend and divisor in ${workedExpression}.`],
+            [french ? "Partager" : "Share", french ? "Construis des groupes égaux et avance colonne par colonne." : "Build equal groups and work column by column."],
+            [french ? "Vérifier" : "Check", french ? "Vérifie le quotient et le reste éventuel de cet exemple différent." : "Check the quotient and any remainder in this different example."],
+          ]
+        : [
+            [french ? "Repérer" : "Identify", french ? `Aligne les rangs de ${workedExpression}.` : `Align the place values in ${workedExpression}.`],
+            [french ? "Regrouper" : "Regroup", french ? "Regroupe les unités lorsque cela est nécessaire." : "Regroup the units when needed."],
+            [french ? "Vérifier" : "Check", french ? "Vérifie chaque rang de cet exemple différent." : "Check each place value in this different example."],
+          ];
+
+  return {
+    exercise,
+    steps: steps.map(([title, body], index) => ({
+      title,
+      body,
+      icon: index === 0 ? "magnifier" : index === 1 ? "checklist" : "target",
+      kind: index === 2 ? "check" : index === 1 ? "example" : "concept",
+    } as Step)),
+    concept: french ? `Utilise la méthode de ${operationLabel} sur cet exemple différent.` : `Use the ${operationLabel} method on this different example.`,
+    example: `Exemple guidé : ${workedExpression}`,
+    method: french ? "Avance étape par étape sur l'exemple différent, puis retourne à ton exercice." : "Work step by step on the different example, then return to your exercise.",
+    currentExercise: french ? "Retourne à ton exercice original pour essayer seul." : "Return to your original exercise and try it independently.",
+    pitfall: french ? "Ne mélange pas l'exemple guidé avec ton exercice original." : "Do not mix the guided example with your original exercise.",
+    check: french ? "Vérifie les rangs et l'opération de l'exemple différent." : "Check the place values and operation in the different example.",
+    practice: french ? "Essaie maintenant ton exercice original sans regarder sa réponse." : "Now try your original exercise without revealing its answer.",
+    parentHelpHint: french ? "Demande à l'élève de verbaliser chaque étape de l'exemple différent." : "Ask the learner to explain each step of the different example.",
+  };
+}
+
+function withExplanationTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = globalThis.setTimeout(() => reject(new Error("EXPLANATION_REQUEST_TIMEOUT")), timeoutMs);
+    promise.then(value => { globalThis.clearTimeout(timer); resolve(value); }).catch(error => { globalThis.clearTimeout(timer); reject(error); });
   });
 }
 
@@ -597,11 +662,11 @@ export function useTwoCardTeaching() {
         const quickExplanation = cached && !validateQuickExplanation(exercise_content, cached, response_language, grade_level, profile.country).length
           ? cached
           : await generateQuickExplanation(exercise_content, response_language, async customPrompt => {
-              const { data, error } = await supabase.functions.invoke("ai-chat", {
+              const { data, error } = await withExplanationTimeout(supabase.functions.invoke("ai-chat", {
                 body: { message: exerciseMessage, modelId: selectedModelId || "gpt-5", isUnified: false,
                   requestExplanation: false, usageType: "explanation", customPrompt,
                   language: /^fr/i.test(rawLang) ? "fr" : "en", userContext: explanationContext, maxTokens: 1800 },
-              });
+              }), ADAPTIVE_EXPLANATION_TIMEOUT_MS);
               if (error) throw error;
               const raw = data?.tool_calls?.[0]?.function?.arguments || data?.content;
               if (typeof raw !== "string") return data;
@@ -679,7 +744,7 @@ export function useTwoCardTeaching() {
 
       console.log("[TwoCardTeaching] Sending explanation request to AI using database prompt");
 
-      const { data, error: aiError } = await supabase.functions.invoke("ai-chat", {
+      const { data, error: aiError } = await withExplanationTimeout(supabase.functions.invoke("ai-chat", {
         body: {
           message: exerciseMessage,
           modelId: selectedModelId || "gpt-5",
@@ -691,7 +756,7 @@ export function useTwoCardTeaching() {
           userContext: explanationContext,
           maxTokens: 1600,
         },
-      });
+      }), ADAPTIVE_EXPLANATION_TIMEOUT_MS);
 
       if (aiError) {
         console.error("[TwoCardTeaching] AI service error:", aiError);
@@ -801,13 +866,18 @@ export function useTwoCardTeaching() {
     } catch (err) {
       if (!isCurrentRequest()) return;
       console.error("[TwoCardTeaching] Error generating explanation:", err);
-      setError(err instanceof Error ? err.message : "Unknown error");
+      const fallbackExercise = row?.prompt || row?.question || row?.exercise_content || "";
+      const fallbackLanguage = /^fr/i.test(profile?.response_language || "English") ? "French" : "English";
+      const fallback = buildDeterministicTeachingFallback(fallbackExercise, fallbackLanguage);
+      setSections(fallback);
+      setError(null);
       setLoading(false);
 
       toast({
-        title: "Error",
-        description: "Failed to generate explanation. Please try again.",
-        variant: "destructive",
+        title: fallbackLanguage === "French" ? "Explication disponible" : "Explanation available",
+        description: fallbackLanguage === "French"
+          ? "Le service est momentanément indisponible. Utilise cet exemple différent, puis retourne à ton exercice."
+          : "The service is temporarily unavailable. Use this different example, then return to your exercise.",
       });
     }
   }
