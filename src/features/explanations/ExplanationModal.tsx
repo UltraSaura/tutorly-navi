@@ -10,6 +10,8 @@ import type { SafeHomeworkLearningRow } from '@/services/homeworkLearningResourc
 import { QuizOverlay } from '@/components/learning/QuizOverlay';
 import { useLearner } from '@/context/FamilyProfileContext';
 import type { QuizBank } from '@/types/quiz-bank';
+import { InteractiveStudentSession } from './InteractiveStudentSession';
+import { teachingSectionsToInteractivePractice } from './teachingPracticeAdapter';
 
 interface ExplanationModalProps {
   open: boolean;
@@ -30,6 +32,7 @@ interface ExplanationModalProps {
   onDislike?: () => void;
   feedback?: 'like' | 'dislike' | null;
   feedbackLoading?: boolean;
+  onRetryOriginal?: () => void;
 }
 
 export function ExplanationModal({ 
@@ -51,8 +54,9 @@ export function ExplanationModal({
   onDislike,
   feedback = null,
   feedbackLoading = false,
+  onRetryOriginal,
 }: ExplanationModalProps) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { user } = useLearner();
   const [generatedPractice, setGeneratedPractice] = React.useState<QuizBank | null>(null);
 
@@ -135,15 +139,29 @@ export function ExplanationModal({
                   />
                 </div>
               )}
-              <TwoCards 
-                s={sections} 
-                topicId={topicId} 
-                subjectSlug={subjectSlug}
-                topicSlug={topicSlug}
-                onClose={onClose}
-                onRetryOriginal={handleTryAgain}
-                onStartGeneratedPractice={setGeneratedPractice}
-              />
+              {(() => {
+                const interactivePractice = teachingSectionsToInteractivePractice(sections, language === 'fr' ? 'fr' : 'en');
+                return interactivePractice ? (
+                  <div className="min-h-0 flex-1 overflow-y-auto space-y-3">
+                    <InteractiveStudentSession
+                      practice={interactivePractice}
+                      language={language === 'fr' ? 'fr' : 'en'}
+                      onRetryOriginal={onRetryOriginal || handleTryAgain}
+                    />
+                    <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
+                      {interactivePractice.retryPrompt}
+                    </div>
+                  </div>
+                ) : <TwoCards
+                  s={sections}
+                  topicId={topicId}
+                  subjectSlug={subjectSlug}
+                  topicSlug={topicSlug}
+                  onClose={onClose}
+                  onRetryOriginal={handleTryAgain}
+                  onStartGeneratedPractice={setGeneratedPractice}
+                />;
+              })()}
             </div>
           ) : (
             <>
