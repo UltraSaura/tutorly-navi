@@ -43,24 +43,6 @@ export const adminNavGroups = [
         permission: 'content.read' as AdminPermission,
       },
       {
-        title: 'Leçons staging — Validation enseignant',
-        path: '/admin/generated-lessons?workflow=staging',
-        iconName: 'ClipboardCheck',
-        permission: 'content.read' as AdminPermission,
-      },
-      {
-        title: 'Teacher draft review — share link',
-        path: '/teacher-review/drafts',
-        iconName: 'ClipboardCheck',
-        permission: 'content.read' as AdminPermission,
-      },
-      {
-        title: 'Reusable examples',
-        path: '/admin/reusable-examples',
-        iconName: 'ClipboardCheck',
-        permission: 'content.read' as AdminPermission,
-      },
-      {
         title: 'Curriculum Manager',
         path: '/admin/curriculum',
         iconName: 'BookOpen',
@@ -85,7 +67,30 @@ export const adminNavGroups = [
         permission: 'system.manage' as AdminPermission,
       },
     ],
-  }
+  },
+  {
+    label: 'Validation pédagogique',
+    items: [
+      {
+        title: 'Gestion des leçons',
+        path: '/admin/generated-lessons?workflow=staging',
+        iconName: 'ClipboardCheck',
+        permission: 'content.read' as AdminPermission,
+      },
+      {
+        title: 'Relecture enseignant',
+        path: '/teacher-review/drafts',
+        iconName: 'ClipboardCheck',
+        permission: 'content.read' as AdminPermission,
+      },
+      {
+        title: 'Exemples pédagogiques',
+        path: '/admin/reusable-examples',
+        iconName: 'ClipboardCheck',
+        permission: 'content.read' as AdminPermission,
+      },
+    ],
+  },
 ];
 
 export const iconMap = {

@@ -1854,7 +1854,18 @@
   "Quiz": "Quizzes",
   "Exercices guidés": "Guided exercises",
   "Compétences et thèmes du programme": "Curriculum topics and competencies",
-  "Validation pédagogique": "Pedagogical validation"
+  "Validation pédagogique": "Pedagogical validation",
+  "Gestion des leçons": "Lesson management",
+  "Relecture enseignant": "Teacher review",
+  "Exemples pédagogiques": "Pedagogical examples",
+  "Partager avec un enseignant": "Share with a teacher",
+  "Créer un lien privé": "Create private link",
+  "Copier le lien": "Copy link",
+  "Lien copié": "Link copied",
+  "Révoquer": "Revoke",
+  "Liens privés actifs": "Active private links",
+  "Aucun lien privé actif": "No active private links",
+  "Le lien expire le {{date}}": "Link expires {{date}}"
   ,"Number flashcards | Practice": "Number flashcards | Practice"
   ,"Practice a curriculum-level flashcard set.": "Practice a curriculum-level flashcard set."
   ,"Flashcards unavailable": "Flashcards unavailable"

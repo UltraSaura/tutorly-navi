@@ -1854,7 +1854,18 @@
   "Quiz": "Quiz",
   "Exercices guidés": "Exercices guidés",
   "Compétences et thèmes du programme": "Compétences et thèmes du programme",
-  "Validation pédagogique": "Validation pédagogique"
+  "Validation pédagogique": "Validation pédagogique",
+  "Gestion des leçons": "Gestion des leçons",
+  "Relecture enseignant": "Relecture enseignant",
+  "Exemples pédagogiques": "Exemples pédagogiques",
+  "Partager avec un enseignant": "Partager avec un enseignant",
+  "Créer un lien privé": "Créer un lien privé",
+  "Copier le lien": "Copier le lien",
+  "Lien copié": "Lien copié",
+  "Révoquer": "Révoquer",
+  "Liens privés actifs": "Liens privés actifs",
+  "Aucun lien privé actif": "Aucun lien privé actif",
+  "Le lien expire le {{date}}": "Le lien expire le {{date}}"
   ,"Number flashcards | Practice": "Fiches de calcul | Entraînement"
   ,"Practice a curriculum-level flashcard set.": "Entraîne-toi avec une série adaptée à ton niveau scolaire."
   ,"Flashcards unavailable": "Fiches indisponibles"
