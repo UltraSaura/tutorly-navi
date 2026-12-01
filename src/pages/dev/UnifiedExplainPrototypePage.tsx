@@ -5,13 +5,28 @@ import { cn } from '@/lib/utils';
 import { CheckCircle2, ChevronLeft, ChevronRight, Lightbulb, Pause, Play, RotateCcw } from 'lucide-react';
 import { buildMultiplicationEngine, type MultiplicationDigitStep } from '@/utils/unifiedMultiplicationEngine';
 import { buildPrototypeEngine, parsePrototypeExpression, type ColumnArithmeticStep, type DivisionStep, type PrototypeEngine } from '@/utils/unifiedArithmeticEngine';
+import { PotenceDivisionRenderer, type PotenceStage } from '@/features/explanations/PotenceDivisionRenderer';
 
-type PrototypeEvent = { kind: 'intro' } | { kind: 'calculation'; stepIndex: number } | { kind: 'sum'; stepIndex: number } | { kind: 'complete' };
+type PrototypeEvent = { kind: 'intro' } | { kind: 'calculation'; stepIndex: number; divisionStage?: PotenceStage } | { kind: 'sum'; stepIndex: number } | { kind: 'complete' };
 
 const examples = ['33 × 4', '242 × 46', '247 + 185', '758 + 496', '326 − 157', '502 − 178', '84 ÷ 7', '347 ÷ 6'] as const;
 const metadata = { grade: 'CM1', language: 'fr', country: 'FR', curriculum: 'cycle-3', teachingMethod: 'place-value-column' } as const;
 
 function buildEvents(engine: PrototypeEngine): PrototypeEvent[] {
+  if (engine.operation === 'division') {
+    const divisionEvents: PrototypeEvent[] = [{ kind: 'intro' }];
+    engine.steps.forEach((step, stepIndex) => {
+      if (step.omittedLeadingZero) divisionEvents.push({ kind: 'calculation', stepIndex, divisionStage: 'consider' });
+      else {
+        if (stepIndex > 0) divisionEvents.push({ kind: 'calculation', stepIndex, divisionStage: 'bring-down' });
+        divisionEvents.push({ kind: 'calculation', stepIndex, divisionStage: 'checkpoint' });
+        divisionEvents.push({ kind: 'calculation', stepIndex, divisionStage: 'quotient' });
+        divisionEvents.push({ kind: 'calculation', stepIndex, divisionStage: 'product' });
+        divisionEvents.push({ kind: 'calculation', stepIndex, divisionStage: 'subtract' });
+      }
+    });
+    return [...divisionEvents, { kind: 'complete' }];
+  }
   const count = engine.operation === 'multiplication' ? engine.multiplication.digitSteps.length : engine.operation === 'division' ? engine.steps.length : engine.steps.length;
   return [{ kind: 'intro' }, ...Array.from({ length: count }, (_, stepIndex) => ({ kind: 'calculation' as const, stepIndex })), ...(engine.operation === 'multiplication' && engine.multiplication.multiplierDigits.length > 1 ? engine.multiplication.additionSteps.map((_, stepIndex) => ({ kind: 'sum' as const, stepIndex })) : []), { kind: 'complete' }];
 }
@@ -24,6 +39,7 @@ function currentStep(engine: PrototypeEngine, event: PrototypeEvent) {
 function isCheckpoint(engine: PrototypeEngine, event: PrototypeEvent) {
   const step = currentStep(engine, event);
   if (!step) return false;
+  if (engine.operation === 'division') return event.divisionStage === 'checkpoint';
   if (engine.operation === 'multiplication') return (step as MultiplicationDigitStep).multiplicandColumn === 0;
   if (engine.operation === 'division') { const divisionStep = step as DivisionStep; return !divisionStep.omittedLeadingZero || divisionStep.index === engine.steps.length - 1; }
   return (step as ColumnArithmeticStep).column === 0;
@@ -32,7 +48,7 @@ function isCheckpoint(engine: PrototypeEngine, event: PrototypeEvent) {
 function cell(position: number, content: ReactNode, className = '') { return <span key={position} className={cn('flex min-h-10 items-center justify-center rounded-lg', className)}>{content}</span>; }
 
 function UnifiedMathBoard({ engine, event, expression, revealCheckpoint }: { engine: PrototypeEngine; event: PrototypeEvent; expression: string; revealCheckpoint: boolean }) {
-  if (engine.operation === 'division') return <DivisionBoard engine={engine} event={event} expression={expression} />;
+  if (engine.operation === 'division') return <PotenceDivisionRenderer engine={engine} stepIndex={event.kind === 'calculation' ? event.stepIndex : engine.steps.length - 1} stage={event.kind === 'calculation' ? event.divisionStage || 'subtract' : 'complete'} />;
   const multiplication = engine.operation === 'multiplication';
   const leftDigits = String(engine.left).split('').map(Number).reverse();
   const rightDigits = String(engine.right).split('').map(Number).reverse();
@@ -66,12 +82,6 @@ function UnifiedMathBoard({ engine, event, expression, revealCheckpoint }: { eng
   </div></div>;
 }
 
-function DivisionBoard({ engine, event, expression }: { engine: Extract<PrototypeEngine, { operation: 'division' }>; event: PrototypeEvent; expression: string }) {
-  const visible = event.kind === 'calculation' ? engine.steps.slice(0, event.stepIndex + 1) : event.kind === 'intro' ? [] : engine.steps;
-  const last = visible.at(-1);
-  return <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 shadow-inner dark:border-sky-900 dark:bg-sky-950/30" data-testid="unified-math-board"><div className="mb-3 flex items-center justify-between text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200"><span>{last ? 'Division posée' : event.kind === 'complete' ? 'Calcul terminé' : 'Préparation'}</span><span>{expression}</span></div><div className="mx-auto max-w-sm rounded-xl bg-white p-5 shadow-sm dark:bg-slate-950"><div className="grid grid-cols-2 gap-3 text-center font-mono text-xl"><div className="rounded-lg border p-3"><span className="text-sm text-slate-500">dividende</span><strong className="mt-2 block">{engine.left}</strong></div><div className="rounded-lg border p-3"><span className="text-sm text-slate-500">diviseur</span><strong className="mt-2 block">{engine.right}</strong></div></div><div className="mt-4 space-y-2" data-testid="division-steps">{visible.map(step => <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg border p-3 text-center" key={step.index}><span>{step.partialDividend} ÷ {engine.right}</span><strong>{step.quotientDigit}</strong><span>reste {step.remainder}</span></div>)}</div>{event.kind === 'complete' && <p className="mt-4 text-center font-semibold text-emerald-700">{engine.left} = {engine.right} × {engine.quotient} + {engine.remainder}</p>}</div></div>;
-}
-
 export default function UnifiedExplainPrototypePage() {
   const [selectedExpression, setSelectedExpression] = useState<(typeof examples)[number]>('33 × 4');
   const [eventIndex, setEventIndex] = useState(0);
@@ -91,8 +101,10 @@ export default function UnifiedExplainPrototypePage() {
   const checkpointRevealed = feedback?.startsWith('Correct') === true;
   const expected = engine.operation === 'division' && step ? (step as DivisionStep).quotientDigit : step && 'intermediate' in step ? step.intermediate : 0;
   const canAdvance = !paused && (!checkpoint || checkpointRevealed);
-  const title = event.kind === 'intro' ? 'Regardons un exemple différent' : event.kind === 'complete' ? 'Méthode terminée' : event.kind === 'sum' ? 'Additionnons les produits partiels' : 'Calculons la colonne active';
-  const explanation = event.kind === 'intro' ? `Nous allons apprendre la méthode avec ${selectedExpression}, puis tu retourneras à ton exercice original.` : event.kind === 'complete' ? `Tu as suivi chaque étape de ${selectedExpression}. Tu peux maintenant retourner à ton exercice original.` : event.kind === 'sum' ? `Je rassemble les produits partiels de ${selectedExpression} et je porte les retenues de cette addition.` : !checkpoint || checkpointRevealed ? engine.operation === 'division' ? `Je prends ${(step as DivisionStep).partialDividend}, j’écris ${(step as DivisionStep).quotientDigit} et je garde le reste ${(step as DivisionStep).remainder}.` : `Je calcule ${(step as MultiplicationDigitStep | ColumnArithmeticStep).topDigit} avec ${(step as MultiplicationDigitStep | ColumnArithmeticStep).bottomDigit}${(step as MultiplicationDigitStep | ColumnArithmeticStep).incoming ? ` et la retenue ${(step as MultiplicationDigitStep | ColumnArithmeticStep).incoming}` : ''}, puis j’écris ${(step as MultiplicationDigitStep | ColumnArithmeticStep).writtenDigit}.` : `Observe la colonne active de ${selectedExpression}, puis donne le résultat.`;
+  const divisionStep = engine.operation === 'division' && step ? step as DivisionStep : null;
+  const divisionStage = event.kind === 'calculation' ? event.divisionStage : undefined;
+  const title = event.kind === 'intro' ? 'Regardons un exemple différent' : event.kind === 'complete' ? 'Méthode terminée' : event.kind === 'sum' ? 'Additionnons les produits partiels' : engine.operation === 'division' ? divisionStage === 'consider' ? 'Réunissons les chiffres nécessaires' : divisionStage === 'bring-down' ? 'Abaisser le chiffre suivant' : divisionStage === 'checkpoint' ? 'À toi de trouver le quotient' : 'Construisons la division' : 'Calculons la colonne active';
+  const explanation = event.kind === 'intro' ? `Nous allons apprendre la méthode avec ${selectedExpression}, puis tu retourneras à ton exercice original.` : event.kind === 'complete' ? `Tu as suivi chaque étape de ${selectedExpression}. Tu peux maintenant retourner à ton exercice original.` : event.kind === 'sum' ? `Je rassemble les produits partiels de ${selectedExpression} et je porte les retenues de cette addition.` : engine.operation === 'division' && divisionStep ? divisionStage === 'consider' ? `Le chiffre ${divisionStep.partialDividend} est plus petit que ${engine.right}. Nous allons prendre les chiffres suivants ensemble.` : divisionStage === 'bring-down' ? `J’abaisse maintenant le chiffre ${divisionStep.sourceDigit} à côté du reste pour former ${divisionStep.partialDividend}.` : divisionStage === 'checkpoint' && !checkpointRevealed ? `Combien de fois peut-on mettre ${engine.right} dans ${divisionStep.partialDividend} sans dépasser ${divisionStep.partialDividend} ?` : divisionStage === 'quotient' ? `Nous écrivons ${divisionStep.quotientDigit} au quotient, car ${divisionStep.quotientDigit} × ${engine.right} ne dépasse pas ${divisionStep.partialDividend}.` : divisionStage === 'product' ? `${divisionStep.quotientDigit} × ${engine.right} = ${divisionStep.product}.` : `Nous soustrayons ${divisionStep.product} de ${divisionStep.partialDividend}. Il reste ${divisionStep.remainder}.` : !checkpoint || checkpointRevealed ? `Je calcule ${(step as MultiplicationDigitStep | ColumnArithmeticStep).topDigit} avec ${(step as MultiplicationDigitStep | ColumnArithmeticStep).bottomDigit}${(step as MultiplicationDigitStep | ColumnArithmeticStep).incoming ? ` et la retenue ${(step as MultiplicationDigitStep | ColumnArithmeticStep).incoming}` : ''}, puis j’écris ${(step as MultiplicationDigitStep | ColumnArithmeticStep).writtenDigit}.` : `Observe la colonne active de ${selectedExpression}, puis donne le résultat.`;
   const hints = step ? [`Observe la colonne active de ${selectedExpression}.`, `Le calcul attendu est ${expected}.`] : [];
   const moveTo = (index: number) => { setEventIndex(Math.max(0, Math.min(events.length - 1, index))); setPaused(false); setAutoPlaying(false); setAnswer(''); setFeedback(null); setHintLevel(0); setAttempts(0); setGuided(false); };
   useEffect(() => { if (checkpoint) { setPaused(true); setAutoPlaying(false); } }, [checkpoint, eventIndex]);

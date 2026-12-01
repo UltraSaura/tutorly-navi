@@ -55,3 +55,36 @@ The approved visual shell is shared by multiplication, addition, subtraction and
 - A checkpoint event does not reveal its answer or result digit until the student responds correctly.
 
 The phase-2 regression corpus is `33 × 4`, `242 × 46`, `247 + 185`, `758 + 496`, `326 − 157`, `502 − 178`, `84 ÷ 7` and `347 ÷ 6`.
+
+## Phase 2.1 — International division architecture
+
+Division presentation is selected by an explicit, language-independent convention identifier:
+
+`potence` · `anglo_bracket` · `horizontal_equation` · `partial_quotients`
+
+Only `potence` is implemented in the prototype. The renderer is
+`src/features/explanations/PotenceDivisionRenderer.tsx`; changing the interface
+language must not silently change the mathematical convention.
+
+The potence renderer uses one place-value grid: dividend on the left, divisor
+beside the vertical separator, quotient above the work area, and each product,
+subtraction and bring-down state below the dividend. It never uses a boxed
+calculator presentation or detached result panel. Leading quotient zeroes are
+omitted, internal zeroes are retained, and the final remainder is explicit.
+
+For `347 ÷ 6`, the deterministic sequence is: recognise that 3 is smaller than
+6; combine 3 and 4 to make 34; checkpoint quotient 5; show 30; subtract to 4;
+bring down 7 to make 47; checkpoint quotient 7; show 42; subtract to remainder
+5; then complete with `347 = 6 × 57 + 5`. The same engine drives the teacher
+text, highlighted state, checkpoint answer and board geometry.
+
+The provider-free division corpus is:
+
+`84 ÷ 7 = 12`, `347 ÷ 6 = 57 r5`, `125 ÷ 5 = 25`, `1005 ÷ 5 = 201`,
+`804 ÷ 4 = 201`, `1256 ÷ 12 = 104 r8`, `5 ÷ 8 = 0 r5`, and `0 ÷ 7 = 0`.
+
+Division by zero is rejected deterministically. Browser acceptance must verify
+the potence separator, quotient alignment, intermediate product and remainder
+geometry at 1440/1280px and 447/390/375px, with no horizontal scrolling or
+answer leakage at checkpoints. No database, Tutor workflow, AI provider or
+production deployment is involved in this prototype phase.
