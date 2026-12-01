@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advanceTutorStep, continueAfterDemonstration, createInteractiveTutorSession, demonstrateCorrectionMethod, demonstrateTutorStep, demonstrationExpression, requestTutorHint, retryTutorQuestion, submitTutorResponse } from './interactiveTutorSession';
+import { advanceTutorStep, continueAfterDemonstration, createInteractiveTutorSession, createInteractiveTutorSessionForPractice, demonstrateCorrectionMethod, demonstrateTutorStep, demonstrationExpression, requestTutorHint, retryTutorQuestion, submitTutorResponse } from './interactiveTutorSession';
 
 describe('original demonstration followed by independent application', () => {
   const why = () => submitTutorResponse(createInteractiveTutorSession(), '8 - 5');
@@ -187,4 +187,31 @@ describe('original demonstration followed by independent application', () => {
     expect(recovered.question).toContain(original);
   });
 
+});
+
+describe('practice-configured tutor engine', () => {
+  const stages = [
+    { question: 'Which operation is 44 × 9?', acceptedAnswers: ['multiplication'], choices: ['multiplication', 'addition'], feedback: 'Correct operation.', hints: ['Look at the sign.', 'The × sign means multiplication.'], demonstration: 'Watch the selected multiplication example.' },
+    { question: 'What representation fits?', acceptedAnswers: ['groups'], choices: ['equal groups', 'angles'], feedback: 'That representation matches.', hints: ['Think of equal groups.', 'Each factor describes the groups.'], demonstration: 'Watch the groups and partial products.' },
+    { question: 'What should you check?', acceptedAnswers: ['partial products'], feedback: 'Good check.', hints: ['Review the columns.', 'Check every partial product.'], demonstration: 'Watch the final animated check.' },
+  ] as const;
+
+  it('validates responses, preserves the selected example, and demonstrates after repeated errors', () => {
+    let session = createInteractiveTutorSessionForPractice({ expression: '33 × 4', stages: [...stages] });
+    expect(session.question).toContain('44 × 9');
+    session = submitTutorResponse(session, 'addition');
+    expect(session.state).toBe('feedback');
+    session = submitTutorResponse(retryTutorQuestion(session), 'addition');
+    expect(session.state).toBe('demonstrate');
+    expect(demonstrationExpression(session)).toBe('33 × 4');
+    session = continueAfterDemonstration(session);
+    session = submitTutorResponse(session, 'multiplication');
+    expect(session.question).toContain('representation');
+    session = requestTutorHint(session);
+    expect(session.feedback).toContain('Think of equal groups');
+    session = submitTutorResponse(session, 'equal groups');
+    session = submitTutorResponse(session, 'partial products');
+    expect(session.state).toBe('complete');
+    expect(session.completedSteps).toEqual([0, 1, 2]);
+  });
 });

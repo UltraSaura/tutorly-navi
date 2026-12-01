@@ -271,6 +271,17 @@ function withExplanationTimeout<T>(promise: Promise<T>, timeoutMs: number): Prom
   });
 }
 
+async function invokeAuthenticatedExplanation(body: Record<string, unknown>) {
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError || !sessionData.session?.access_token) {
+    throw new Error('EXPLANATION_AUTH_REQUIRED');
+  }
+  return supabase.functions.invoke('ai-chat', {
+    body,
+    headers: { Authorization: `Bearer ${sessionData.session.access_token}` },
+  });
+}
+
 function hasMatchingReuseMeta(candidate: any, expected: ExplanationReuseMeta) {
   const meta = candidate?.explanation_data?.reuseMeta;
   if (!meta || typeof meta !== "object") return false;
@@ -662,10 +673,10 @@ export function useTwoCardTeaching() {
         const quickExplanation = cached && !validateQuickExplanation(exercise_content, cached, response_language, grade_level, profile.country).length
           ? cached
           : await generateQuickExplanation(exercise_content, response_language, async customPrompt => {
-              const { data, error } = await withExplanationTimeout(supabase.functions.invoke("ai-chat", {
-                body: { message: exerciseMessage, modelId: selectedModelId || "gpt-5", isUnified: false,
+              const { data, error } = await withExplanationTimeout(invokeAuthenticatedExplanation({
+                message: exerciseMessage, modelId: selectedModelId || "gpt-5", isUnified: false,
                   requestExplanation: false, usageType: "explanation", customPrompt,
-                  language: /^fr/i.test(rawLang) ? "fr" : "en", userContext: explanationContext, maxTokens: 1800 },
+                language: /^fr/i.test(rawLang) ? "fr" : "en", userContext: explanationContext, maxTokens: 1800,
               }), ADAPTIVE_EXPLANATION_TIMEOUT_MS);
               if (error) throw error;
               const raw = data?.tool_calls?.[0]?.function?.arguments || data?.content;
@@ -744,8 +755,7 @@ export function useTwoCardTeaching() {
 
       console.log("[TwoCardTeaching] Sending explanation request to AI using database prompt");
 
-      const { data, error: aiError } = await withExplanationTimeout(supabase.functions.invoke("ai-chat", {
-        body: {
+      const { data, error: aiError } = await withExplanationTimeout(invokeAuthenticatedExplanation({
           message: exerciseMessage,
           modelId: selectedModelId || "gpt-5",
           isUnified: false,
@@ -755,7 +765,6 @@ export function useTwoCardTeaching() {
           language: /^fr/i.test(rawLang) ? "fr" : "en",
           userContext: explanationContext,
           maxTokens: 1600,
-        },
       }), ADAPTIVE_EXPLANATION_TIMEOUT_MS);
 
       if (aiError) {

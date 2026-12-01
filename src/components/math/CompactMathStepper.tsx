@@ -1032,7 +1032,7 @@ export const CompactMathStepper: React.FC<CompactMathStepperProps> = ({
       </div>
 
       {/* Current Step Display */}
-      <div className="mb-4 h-[390px] overflow-y-auto">
+      <div className="mb-4 min-h-[220px]">
         <div className="rounded-lg px-1 py-2">
           {additionData ? (
             // Two-phase column addition view
@@ -1674,7 +1674,7 @@ export const CompactMathStepper: React.FC<CompactMathStepperProps> = ({
                   </div>
                     
                     {/* Multiplier with × symbol */}
-                  <div className="ml-auto -mt-10 grid justify-end items-center" style={{ gridTemplateColumns: `repeat(${sumWidth + 1}, 2rem)` }}>
+                  <div className="ml-auto mt-1 grid justify-end items-center" style={{ gridTemplateColumns: `repeat(${sumWidth + 1}, 2rem)` }}>
                     <div className="w-8 text-center text-lg md:text-xl font-bold text-gray-800 dark:text-gray-200">×</div>
                     {B.padStart(sumWidth, ' ').split('').map((ch, i) => (
                       <div key={i} className="w-8 text-center text-lg md:text-xl font-bold text-gray-800 dark:text-gray-200">

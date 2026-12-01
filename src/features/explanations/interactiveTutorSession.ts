@@ -27,6 +27,17 @@ export interface InteractiveTutorSession {
   returnFeedback?: string;
   canAdvance: boolean;
   completedSteps: number[];
+  practiceStages?: TutorPracticeStage[];
+  practiceExpression?: string;
+}
+
+export interface TutorPracticeStage {
+  question: string;
+  acceptedAnswers: string[];
+  choices?: string[];
+  feedback: string;
+  hints: [string, string];
+  demonstration: string;
 }
 
 const stages = [
@@ -47,13 +58,64 @@ const stages = [
 
 export const regroupingPrompts = stages;
 export const isTransferStage = (session: InteractiveTutorSession) => session.step >= 9;
-export const demonstrationExpression = (_session: InteractiveTutorSession) => '325 - 148';
+export const demonstrationExpression = (session: InteractiveTutorSession) => session.practiceExpression || '325 - 148';
 const normalize = (value: string) => value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const activeState = (session: InteractiveTutorSession): InteractiveTutorState => isTransferStage(session) ? 'transfer' : 'awaiting-response';
 const terminal = (session: InteractiveTutorSession) => session.state === 'complete' || session.state === 'needs-support';
 
 export function createInteractiveTutorSession(): InteractiveTutorSession {
   return { state: 'awaiting-response', step: 0, hintLevel: 0, attempts: [], question: stages[0].question, feedback: '', assistanceLevel: 0, hintLevelsByStep: {}, demonstrationUsed: false, demonstratedSteps: [], criticalStepIndependent: false, transferAttempts: 0, prerequisite: false, correctionCheckAttempts: 0, correctionDemo: false, canAdvance: false, completedSteps: [] };
+}
+
+export function createInteractiveTutorSessionForPractice(input: {
+  expression: string;
+  stages: TutorPracticeStage[];
+}): InteractiveTutorSession {
+  const first = input.stages[0];
+  return {
+    state: 'awaiting-response', step: 0, hintLevel: 0, attempts: [],
+    question: first?.question || input.expression, feedback: '', assistanceLevel: 0,
+    hintLevelsByStep: {}, demonstrationUsed: false, demonstratedSteps: [],
+    criticalStepIndependent: false, transferAttempts: 0, prerequisite: false,
+    correctionCheckAttempts: 0, correctionDemo: false, canAdvance: false,
+    completedSteps: [], practiceStages: input.stages, practiceExpression: input.expression,
+  };
+}
+
+const isPracticeSession = (session: InteractiveTutorSession): session is InteractiveTutorSession & { practiceStages: TutorPracticeStage[] } => Array.isArray(session.practiceStages);
+const normalizePracticeAnswer = (value: string) => normalize(value).replace(/[−–]/g, '-');
+
+function submitPracticeTutorResponse(session: InteractiveTutorSession & { practiceStages: TutorPracticeStage[] }, answer: string): InteractiveTutorSession {
+  if (!answer.trim() || terminal(session) || session.state === 'demonstrate') return session;
+  const stage = session.practiceStages[session.step];
+  if (!stage) return session;
+  const normalized = normalizePracticeAnswer(answer);
+  const correct = stage.acceptedAnswers.some(expected => normalized === normalizePracticeAnswer(expected) || normalized.includes(normalizePracticeAnswer(expected)));
+  const attempts = [...session.attempts, { step: session.step, prerequisite: false, answer, isCorrect: correct }];
+  const completedSteps = correct ? [...new Set([...session.completedSteps, session.step])] : session.completedSteps;
+  if (correct) {
+    const nextStep = session.step + 1;
+    if (nextStep >= session.practiceStages.length) {
+      return { ...session, attempts, completedSteps, state: 'complete', canAdvance: false, feedback: stage.feedback, hintLevel: 0 };
+    }
+    return { ...session, attempts, completedSteps, step: nextStep, state: 'awaiting-response', canAdvance: false, hintLevel: 0, question: session.practiceStages[nextStep].question, feedback: stage.feedback };
+  }
+  const failures = attempts.filter(item => item.step === session.step && !item.isCorrect).length;
+  if (failures >= 2) return demonstratePracticeTutorStep({ ...session, attempts, completedSteps, canAdvance: false });
+  return { ...session, attempts, completedSteps, state: 'feedback', canAdvance: false, feedback: session.practiceStages[session.step].feedback };
+}
+
+function requestPracticeTutorHint(session: InteractiveTutorSession & { practiceStages: TutorPracticeStage[] }): InteractiveTutorSession {
+  if (terminal(session) || session.state === 'demonstrate') return session;
+  const hintLevel = session.hintLevel + 1;
+  const stage = session.practiceStages[session.step];
+  const updated = { ...session, hintLevel, hintLevelsByStep: { ...session.hintLevelsByStep, [String(session.step)]: hintLevel }, assistanceLevel: Math.max(session.assistanceLevel, Math.min(4, hintLevel)) as 0 | 1 | 2 | 3 | 4 };
+  if (hintLevel >= 3) return demonstratePracticeTutorStep(updated);
+  return { ...updated, state: 'hint', feedback: stage?.hints[Math.min(hintLevel - 1, 1)] || '' };
+}
+
+function demonstratePracticeTutorStep(session: InteractiveTutorSession & { practiceStages: TutorPracticeStage[] }): InteractiveTutorSession {
+  return { ...session, state: 'demonstrate', returnState: 'awaiting-response', returnFeedback: session.feedback, assistanceLevel: Math.max(3, session.assistanceLevel) as 3 | 4, demonstrationUsed: true, demonstratedSteps: [...new Set([...session.demonstratedSteps, session.step])], feedback: session.practiceStages[session.step]?.demonstration || session.feedback };
 }
 
 type Preparation = { question: string; answer: string; feedback: string; hints: [string, string] };
@@ -103,6 +165,7 @@ function compensationMistake(step: number, answer: string): boolean {
 }
 
 export function submitTutorResponse(session: InteractiveTutorSession, answer: string): InteractiveTutorSession {
+  if (isPracticeSession(session)) return submitPracticeTutorResponse(session, answer);
   if (!answer.trim() || terminal(session) || session.state === 'demonstrate') return session;
   const normalized = normalize(answer).replace(/[−–]/g, '-');
   if (session.state === 'correction-check' && session.correction) {
@@ -163,6 +226,7 @@ export function advanceTutorStep(session: InteractiveTutorSession): InteractiveT
 }
 
 export function requestTutorHint(session: InteractiveTutorSession): InteractiveTutorSession {
+  if (isPracticeSession(session)) return requestPracticeTutorHint(session);
   if (terminal(session) || session.state === 'demonstrate') return session;
   const hintLevel = session.hintLevel + 1;
   const updated = { ...session, hintLevel, hintLevelsByStep: { ...session.hintLevelsByStep, [`${session.step}${session.prerequisite ? '-prerequisite' : ''}`]: hintLevel } };
@@ -172,6 +236,7 @@ export function requestTutorHint(session: InteractiveTutorSession): InteractiveT
 }
 
 export function retryTutorQuestion(session: InteractiveTutorSession): InteractiveTutorSession {
+  if (isPracticeSession(session)) return terminal(session) ? session : { ...session, state: 'awaiting-response', feedback: 'À toi : réponds à la question ci-dessous.' };
   if (terminal(session) || session.state === 'demonstrate') return session;
   return { ...session, state: activeState(session), feedback: 'À toi : réponds à la question ci-dessous.' };
 }
@@ -187,12 +252,14 @@ export function demonstrateCorrectionMethod(session: InteractiveTutorSession): I
 }
 
 export function demonstrateTutorStep(session: InteractiveTutorSession): InteractiveTutorSession {
+  if (isPracticeSession(session)) return demonstratePracticeTutorStep(session);
   if (terminal(session)) return session;
   return { ...session, state: 'demonstrate', returnState: session.state, returnFeedback: session.feedback, assistanceLevel: Math.max(3, session.assistanceLevel) as 3 | 4, demonstrationUsed: true, demonstratedSteps: [...new Set([...session.demonstratedSteps, session.step])], feedback: 'Revois la compensation sur 325 − 148, puis applique-la à 326 − 157.' };
 }
 
 export function continueAfterDemonstration(session: InteractiveTutorSession): InteractiveTutorSession {
   if (session.state !== 'demonstrate') return session;
+  if (isPracticeSession(session)) return { ...session, state: 'awaiting-response', question: session.practiceStages[session.step]?.question || session.question, feedback: 'À toi : réponds à la question avec la méthode que tu viens de voir.', returnState: undefined, returnFeedback: undefined };
   if (session.prerequisite) return { ...session, state: session.returnState ?? 'awaiting-response', feedback: session.returnFeedback ?? 'Reprenons le petit calcul de préparation.', returnState: undefined, returnFeedback: undefined };
   if (session.correctionDemo) return { ...session, state: activeState(session), question: stages[session.step].question, correctionDemo: false, feedback: 'À toi : reprends cette même question avec la méthode que tu viens de voir.', returnState: undefined, returnFeedback: undefined };
   return { ...session, state: session.returnState ?? activeState(session), feedback: session.returnFeedback ?? 'Reprenons cette même question.', returnState: undefined, returnFeedback: undefined };

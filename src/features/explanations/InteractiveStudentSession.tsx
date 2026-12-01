@@ -3,21 +3,68 @@ import { Button } from '@/components/ui/button';
 import { CompactMathStepper } from '@/components/math/CompactMathStepper';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SubtractionVisualGuide } from '@/features/explanations/SubtractionVisualGuide';
-import { advanceTutorStep, continueAfterDemonstration, createInteractiveTutorSession, demonstrateCorrectionMethod, demonstrateTutorStep, isTransferStage, requestTutorHint, resumeWithSupport, retryTutorQuestion, submitTutorResponse } from '@/features/explanations/interactiveTutorSession';
+import { continueAfterDemonstration, createInteractiveTutorSession, createInteractiveTutorSessionForPractice, demonstrateCorrectionMethod, isTransferStage, requestTutorHint, retryTutorQuestion, submitTutorResponse, type TutorPracticeStage } from '@/features/explanations/interactiveTutorSession';
 import { restoreStudentSession, saveStudentSession, type StudentSessionTab } from '@/features/explanations/studentSessionPersistence';
 import type { GroupedRetryPractice } from '@/types/chat';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { detectOperationType } from '@/utils/operationTypeDetector';
 
-type DynamicPracticeState = {
-  frame: number;
-  checkAnswer: string;
-  checkSubmitted: boolean;
-  hintLevel: number;
-};
-
 export function InteractiveMathAnimation({ expression }: { expression: string }) {
   return <CompactMathStepper expression={expression} className="text-sm" />;
+}
+
+function buildPracticeStages(practice: GroupedRetryPractice, language: 'fr' | 'en'): TutorPracticeStage[] {
+  const french = language === 'fr';
+  const expression = practice.similarProblem;
+  const operation = detectOperationType(expression).type;
+  const labels = french
+    ? ({ addition: 'addition', subtraction: 'soustraction', multiplication: 'multiplication', division: 'division' } as const)[operation] || 'calcul'
+    : ({ addition: 'addition', subtraction: 'subtraction', multiplication: 'multiplication', division: 'division' } as const)[operation] || 'calculation';
+  const method = operation === 'subtraction'
+    ? (french ? 'Quelle action aide si le chiffre du haut est trop petit ?' : 'What helps when the top digit is too small?')
+    : operation === 'multiplication'
+      ? (french ? 'Quelle représentation convient à cette multiplication ?' : 'Which representation fits this multiplication?')
+      : operation === 'addition'
+        ? (french ? 'Que faut-il aligner avant de regrouper ?' : 'What must you align before regrouping?')
+        : (french ? 'Que faut-il vérifier dans un partage en groupes ?' : 'What should you check when sharing into groups?');
+  const methodAnswers = operation === 'subtraction'
+    ? (french ? ['échanger', 'emprunt', 'dizaine'] : ['exchange', 'borrow', 'place value'])
+    : operation === 'multiplication'
+      ? (french ? ['groupes', 'produits partiels'] : ['groups', 'partial products'])
+      : operation === 'addition'
+        ? (french ? ['rangs', 'unités', 'aligner'] : ['place values', 'units', 'align'])
+        : (french ? ['groupes', 'reste'] : ['groups', 'remainder']);
+  const check = practice.understandingCheck;
+  return [
+    {
+      question: french ? `Quelle opération reconnais-tu dans ${expression} ?` : `Which operation do you recognize in ${expression}?`,
+      acceptedAnswers: [labels, operation === 'multiplication' ? 'fois' : operation],
+      choices: french ? [labels, 'une addition', 'une division'] : [labels, 'an addition', 'a division'],
+      feedback: french ? `Oui. Nous allons apprendre la méthode de ${labels} avec cet exemple différent.` : `Yes. We will learn the ${labels} method with this different example.`,
+      hints: [french ? `Regarde le signe de ${expression}.` : `Look at the sign in ${expression}.`, french ? `Le signe indique une ${labels}.` : `The sign indicates ${labels}.`],
+      demonstration: french ? `Regardons ${expression} avec l'animation, puis tu répondras à la question suivante.` : `Let us watch ${expression} in the animation, then answer the next question.`,
+    },
+    {
+      question: method,
+      acceptedAnswers: methodAnswers,
+      choices: operation === 'subtraction'
+        ? (french ? ['Échanger un rang', 'Partager en groupes', 'Comparer des angles'] : ['Exchange a place value', 'Share into groups', 'Compare angles'])
+        : operation === 'multiplication'
+          ? (french ? ['Des groupes égaux', 'Un échange de rang', 'Une comparaison'] : ['Equal groups', 'A place-value exchange', 'A comparison'])
+          : undefined,
+      feedback: french ? 'Bonne méthode. Explique maintenant ce que tu dois vérifier.' : 'Good method. Now explain what you need to check.',
+      hints: [practice.animationSteps?.[1]?.explanation || practice.method, french ? 'Relie ta réponse aux nombres de cet exemple.' : 'Relate your answer to the numbers in this example.'],
+      demonstration: french ? `Observe la démonstration de ${expression}, puis reprends la question.` : `Watch the demonstration of ${expression}, then retry the question.`,
+    },
+    {
+      question: check?.question || (french ? `Que dois-tu vérifier dans ${expression} ?` : `What should you check in ${expression}?`),
+      acceptedAnswers: check ? [check.correctChoice] : [french ? 'résultat' : 'result'],
+      choices: check?.choices,
+      feedback: check?.explanation || (french ? 'Vérifie les étapes de cet exemple différent.' : 'Check the steps in this different example.'),
+      hints: [french ? 'Relis la méthode et les rangs.' : 'Review the method and place values.', practice.method],
+      demonstration: french ? `Regarde encore une fois les étapes animées de ${expression}.` : `Watch the animated steps for ${expression} once more.`,
+    },
+  ];
 }
 
 function DynamicPracticeSession({ practice, language, onRetryOriginal }: {
@@ -25,26 +72,24 @@ function DynamicPracticeSession({ practice, language, onRetryOriginal }: {
   language: 'fr' | 'en';
   onRetryOriginal?: () => void;
 }) {
-  const [tab, setTab] = useState<StudentSessionTab>('teacher');
-  const [state, setState] = useState<DynamicPracticeState>({ frame: 0, checkAnswer: '', checkSubmitted: false, hintLevel: 0 });
-  const steps = practice.animationSteps || [];
-  const check = practice.understandingCheck;
   const isFrench = language === 'fr';
   const animationExpression = extractExpressionFromText(practice.similarProblem);
   const hasMathAnimation = Boolean(animationExpression && detectOperationType(animationExpression).type !== 'unknown');
-  const currentStep = steps[state.frame];
-  const complete = Boolean(check && state.checkSubmitted && state.checkAnswer === check.correctChoice);
-  const hint = state.hintLevel > 0
-    ? (isFrench ? `Indice : ${currentStep?.explanation || practice.method}` : `Hint: ${currentStep?.explanation || practice.method}`)
-    : '';
+  const stages = buildPracticeStages(practice, language);
+  const storageKey = `stuwy-interactive-practice:${practice.similarProblem}:${language}`;
+  const [initial] = useState(() => typeof window === 'undefined' ? null : restoreStudentSession(window.sessionStorage, storageKey));
+  const [session, setSession] = useState(() => initial?.session?.practiceStages ? initial.session : createInteractiveTutorSessionForPractice({ expression: practice.similarProblem, stages }));
+  const [answer, setAnswer] = useState(initial?.answer || '');
+  const [tab, setTab] = useState<StudentSessionTab>(initial?.tab || 'teacher');
+  const stage = session.practiceStages?.[session.step];
+  const demonstration = session.state === 'demonstrate';
+  useEffect(() => { saveStudentSession(window.sessionStorage, storageKey, session, answer, tab); }, [storageKey, session, answer, tab]);
+  const submit = () => { setSession(current => submitTutorResponse(current, answer)); setAnswer(''); };
 
   return <section data-testid="dynamic-interactive-student-session" className="space-y-3 rounded-xl border border-teal-200 bg-white p-3 dark:bg-slate-950">
     <header className="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h3 className="font-bold">{isFrench ? 'À toi de jouer' : 'Your turn'}</h3>
-        <p className="text-xs text-muted-foreground">{isFrench ? 'Exemple différent · retour à ton exercice original ensuite' : 'Different example · return to your original exercise afterwards'}</p>
-      </div>
-      <span className="text-xs text-muted-foreground">{Math.min(state.frame + 1, Math.max(steps.length, 1))} / {Math.max(steps.length, 1)}</span>
+      <div><h3 className="font-bold">{isFrench ? 'À toi de jouer' : 'Your turn'}</h3><p className="text-xs text-muted-foreground">{isFrench ? 'Exemple différent · réponds à chaque question' : 'Different example · answer each question'}</p></div>
+      <span className="text-xs text-muted-foreground">{Math.min(session.completedSteps.length + 1, stages.length)} / {stages.length}</span>
     </header>
     <Tabs value={tab} onValueChange={value => setTab(value as StudentSessionTab)}>
       <TabsList className={`grid h-auto w-full ${hasMathAnimation ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -52,30 +97,14 @@ function DynamicPracticeSession({ practice, language, onRetryOriginal }: {
         {hasMathAnimation && <TabsTrigger value="animation" className="min-h-11 whitespace-normal">Animation</TabsTrigger>}
       </TabsList>
       <TabsContent value="teacher" className="mt-3 space-y-3">
-        {currentStep && <div className="rounded-lg bg-teal-50 p-3 dark:bg-teal-950/30">
-          <h4 className="font-semibold">{currentStep.title}</h4>
-          <p className="mt-2 font-mono text-sm" data-testid="dynamic-example-expression">{currentStep.equation}</p>
-          <p className="mt-2 text-sm">{currentStep.explanation}</p>
-        </div>}
-        {hint && <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm">{hint}</p>}
-        {state.frame < steps.length - 1 ? <div className="grid gap-2 sm:grid-cols-2">
-          <Button type="button" onClick={() => setState(current => ({ ...current, frame: current.frame + 1, hintLevel: 0 }))}>{isFrench ? 'Étape suivante' : 'Next step'}</Button>
-          <Button type="button" variant="outline" onClick={() => setState(current => ({ ...current, hintLevel: Math.min(2, current.hintLevel + 1) }))}>{isFrench ? 'Un indice' : 'Hint'}</Button>
-        </div> : <div className="space-y-3">
-          {check && <div className="rounded-lg border p-3">
-            <h4 className="font-semibold">{isFrench ? 'Vérifie ta compréhension' : 'Check your understanding'}</h4>
-            <p className="mt-2 text-sm">{check.question}</p>
-            <div className="mt-3 grid gap-2">
-              {check.choices.map(choice => <Button key={choice} type="button" variant={state.checkAnswer === choice ? 'default' : 'outline'} className="h-auto min-h-11 whitespace-normal text-left" onClick={() => setState(current => ({ ...current, checkAnswer: choice, checkSubmitted: false }))}>{choice}</Button>)}
-            </div>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button type="button" disabled={!state.checkAnswer} onClick={() => setState(current => ({ ...current, checkSubmitted: true }))}>{isFrench ? 'Vérifier' : 'Check'}</Button>
-              <Button type="button" variant="outline" onClick={() => setState(current => ({ ...current, hintLevel: Math.min(2, current.hintLevel + 1) }))}>{isFrench ? 'Un indice' : 'Hint'}</Button>
-            </div>
-            {state.checkSubmitted && <p role="status" className="mt-3 text-sm">{complete ? check.explanation : (isFrench ? 'Pas encore. Reprends la méthode sur cet exemple différent.' : 'Not yet. Revisit the method on this different example.')}</p>}
-          </div>}
-          {complete && onRetryOriginal && <Button type="button" className="w-full" onClick={onRetryOriginal}>{isFrench ? 'Retourner à mon exercice original' : 'Return to my original exercise'}</Button>}
-        </div>}
+        {animationExpression && detectOperationType(animationExpression).type === 'subtraction' && <SubtractionVisualGuide session={session} />}
+        <div className="rounded-lg bg-teal-50 p-3 dark:bg-teal-950/30"><p className="font-mono text-sm" data-testid="dynamic-example-expression">{practice.similarProblem}</p>{stage && <h4 className="mt-2 font-semibold">{stage.question}</h4>}</div>
+        {session.feedback && <p role="status" aria-live="polite" className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm">{session.feedback}</p>}
+        {demonstration ? <div className="space-y-3"><InteractiveMathAnimation expression={animationExpression || practice.similarProblem} /><Button type="button" className="min-h-11 w-full" onClick={() => setSession(current => continueAfterDemonstration(current))}>{isFrench ? 'Reprendre la question' : 'Return to the question'}</Button></div> : session.state === 'complete' ? <div className="space-y-3"><p className="font-semibold text-teal-700">{isFrench ? 'Bravo, tu as expliqué la méthode.' : 'Great, you explained the method.'}</p>{onRetryOriginal && <Button type="button" className="w-full" onClick={onRetryOriginal}>{isFrench ? 'Retourner à mon exercice original' : 'Return to my original exercise'}</Button>}</div> : <form onSubmit={event => { event.preventDefault(); submit(); }} className="space-y-3">
+          {stage?.choices && <div className="grid gap-2">{stage.choices.map(choice => <Button key={choice} type="button" variant="outline" className="h-auto min-h-11 whitespace-normal text-left" onClick={() => setAnswer(choice)}>{choice}</Button>)}</div>}
+          <label className="block text-sm">{isFrench ? 'Ta réponse' : 'Your answer'}<input aria-label={isFrench ? 'Ta réponse' : 'Your answer'} value={answer} onChange={event => setAnswer(event.target.value)} className="mt-1 h-11 w-full rounded-md border bg-background px-3" autoComplete="off" /></label>
+          <div className="grid gap-2 sm:grid-cols-2"><Button type="submit" disabled={!answer.trim()}>{isFrench ? 'Valider ma réponse' : 'Check my answer'}</Button><Button type="button" variant="outline" onClick={() => setSession(current => requestTutorHint(current))}>{isFrench ? 'Un indice' : 'Hint'}</Button>{session.state === 'feedback' && <Button type="button" variant="outline" onClick={() => setSession(current => retryTutorQuestion(current))}>{isFrench ? 'Réessayer' : 'Try again'}</Button>}</div>
+        </form>}
       </TabsContent>
       {hasMathAnimation && <TabsContent value="animation" className="mt-3 space-y-3">
         <InteractiveMathAnimation expression={animationExpression!} />
