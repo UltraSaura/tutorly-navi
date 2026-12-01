@@ -42,3 +42,16 @@ The provider-free engine tests validate intermediate calculations and final prod
 `33 × 4 = 132`, `23 × 4 = 92`, `347 × 6 = 2082`, `242 × 46 = 11132`, `325 × 148 = 48100`, `47 × 36 = 1692`, `205 × 30 = 6150`, `999 × 99 = 98901`, and `123 × 0 = 0`.
 
 The unified prototype remains phase-1 only and continues to use `33 × 4`; the broader corpus protects the reusable engine before expanding the visual selector.
+
+## Phase 2 operation standard
+
+The approved visual shell is shared by multiplication, addition, subtraction and division. The deterministic event timeline is the source of truth for the teacher text, highlighted column, visible digits, carry/borrow state, partial products, quotient and remainder.
+
+- Multiplication preserves each digit calculation and carry, keeps completed partial products visible, and renders final addition carries in the addition columns rather than the multiplication carry row.
+- Addition computes right-to-left digit sums and carries.
+- Subtraction uses the conventional borrowing method for the selected examples; compensation is not mixed into the same sequence.
+- Division computes each long-division partial dividend, quotient digit, product and remainder, omitting only leading quotient zeroes.
+- Automatic playback advances between engine events and stops at student checkpoints. Manual pause, replay, previous and next use the same event index.
+- A checkpoint event does not reveal its answer or result digit until the student responds correctly.
+
+The phase-2 regression corpus is `33 × 4`, `242 × 46`, `247 + 185`, `758 + 496`, `326 − 157`, `502 − 178`, `84 ÷ 7` and `347 ÷ 6`.
