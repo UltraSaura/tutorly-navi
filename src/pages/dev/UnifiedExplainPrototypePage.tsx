@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { PageMeta } from '@/components/seo/PageMeta';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { CheckCircle2, ChevronLeft, ChevronRight, Lightbulb, Pause, Play, RotateCcw } from 'lucide-react';
+import { buildMultiplicationEngine, type MultiplicationDigitStep } from '@/utils/unifiedMultiplicationEngine';
 
 type Phase = 0 | 1 | 2 | 3 | 4 | 5;
 
@@ -60,43 +61,74 @@ const hints: Record<1 | 3, [string, string]> = {
 };
 
 function UnifiedMathBoard({ phase }: { phase: Phase }) {
+  const engine = buildMultiplicationEngine(33, 4);
   const activeColumn = phases[phase].activeColumn;
-  const showUnits = phase >= 2;
-  const showCarry = phase >= 2;
-  const showTens = phase >= 4;
+  const completedSteps = phase === 0 || phase === 1 ? 0 : phase === 2 || phase === 3 ? 1 : engine.digitSteps.length;
+  const columns = Math.max(engine.multiplicandDigits.length, engine.resultDigitsByPosition ? Object.keys(engine.resultDigitsByPosition).length : 0, 3);
+  const visibleSteps = engine.digitSteps.slice(0, completedSteps);
+  const visibleResult: Record<number, number> = {};
+  visibleSteps.forEach(step => { visibleResult[step.resultPosition] = step.writtenDigit; });
+  if (completedSteps === engine.digitSteps.length) {
+    const finalCarry = engine.digitSteps.at(-1)?.outgoingCarry || 0;
+    if (finalCarry > 0) visibleResult[engine.multiplicandDigits.length] = finalCarry;
+  }
+  const gridStyle = { gridTemplateColumns: `2.25rem repeat(${columns}, minmax(2.5rem, 3.5rem))` };
+  const cellForPosition = (position: number, content: ReactNode, className = '') => (
+    <span key={position} className={cn('flex min-h-10 items-center justify-center rounded-lg', className)}>{content}</span>
+  );
+  const carrySteps = new Map<number, MultiplicationDigitStep>();
+  visibleSteps.forEach(step => {
+    if (step.outgoingCarry > 0 && step.carryPosition < engine.multiplicandDigits.length) carrySteps.set(step.carryPosition, step);
+  });
 
   return (
     <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 shadow-inner dark:border-sky-900 dark:bg-sky-950/30" data-testid="unified-math-board">
       <div className="mb-3 flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200">
-        <span>{phases[phase].boardLabel}</span>
-        <span aria-label="Exemple similaire">33 × 4</span>
+        <span>{phases[phase].boardLabel}</span><span aria-label="Exemple similaire">33 × 4</span>
       </div>
-      <div className="mx-auto max-w-sm rounded-xl bg-white px-4 py-5 shadow-sm dark:bg-slate-950">
-        <div className="mb-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] gap-2 text-center text-xs text-slate-500">
+      <div className="mx-auto max-w-sm overflow-hidden rounded-xl bg-white px-3 py-5 shadow-sm dark:bg-slate-950 sm:px-5">
+        <div className="grid items-end gap-1 text-center text-xs text-slate-500" style={gridStyle}>
           <span />
-          <span className={cn('rounded px-2 py-1', activeColumn === 'tens' && 'bg-amber-100 font-bold text-amber-900')}>dizaines</span>
-          <span className={cn('rounded px-2 py-1', activeColumn === 'units' && 'bg-amber-100 font-bold text-amber-900')}>unités</span>
+          {Array.from({ length: columns }, (_, index) => {
+            const position = columns - index - 1;
+            const label = position === 0 ? 'unités' : position === 1 ? 'dizaines' : position === 2 ? 'centaines' : '';
+            return <span key={position} className={cn('rounded px-1 py-1', (activeColumn === 'units' && position === 0 || activeColumn === 'tens' && position === 1) && 'bg-amber-100 font-bold text-amber-900')}>{label}</span>;
+          })}
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 text-center font-mono text-3xl font-bold text-slate-900 dark:text-slate-100">
+        <div className="grid gap-1 text-center font-mono text-2xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} aria-label="Multiplication posée">
           <span />
-          <span className={cn('rounded-lg py-2', activeColumn === 'tens' && 'bg-amber-100 text-amber-950')}>3</span>
-          <span className={cn('rounded-lg py-2', activeColumn === 'units' && 'bg-amber-100 text-amber-950')}>3</span>
+          {Array.from({ length: columns }, (_, index) => {
+            const position = columns - index - 1;
+            const digitIndex = engine.multiplicandDigits.length - 1 - position;
+            const digit = digitIndex >= 0 ? engine.multiplicandDigits[digitIndex] : '';
+            return cellForPosition(position, digit, (activeColumn === 'units' && position === 0 || activeColumn === 'tens' && position === 1) ? 'bg-amber-100 text-amber-950' : '');
+          })}
           <span className="text-xl font-sans font-normal text-slate-500">×</span>
+          {Array.from({ length: columns }, (_, index) => {
+            const position = columns - index - 1;
+            const digitIndex = engine.multiplierDigits.length - 1 - position;
+            const digit = digitIndex >= 0 ? engine.multiplierDigits[digitIndex] : '';
+            return cellForPosition(position, digit, activeColumn === 'units' && position === 0 ? 'bg-amber-100 text-amber-950' : '');
+          })}
+        </div>
+        <div className="my-2 border-t-2 border-slate-400 dark:border-slate-600" />
+        <div className="grid gap-1 text-center font-mono text-sm font-bold text-slate-600 dark:text-slate-300" style={gridStyle} aria-label="Retenues de multiplication">
           <span />
-          <span className={cn('rounded-lg py-2', activeColumn === 'units' && 'bg-amber-100 text-amber-950')}>4</span>
+          {Array.from({ length: columns }, (_, index) => {
+            const position = columns - index - 1;
+            const carry = carrySteps.get(position);
+            const consumed = carry?.consumedCarry === false && completedSteps > (carry ? engine.digitSteps.indexOf(carry) + 1 : 0);
+            return cellForPosition(position, carry ? <span className={cn(consumed && 'line-through opacity-50')} title={consumed ? 'Retenue consommée' : 'Retenue active'}>{carry.outgoingCarry}</span> : '');
+          })}
         </div>
-        <div className="my-2 border-t-2 border-slate-300 dark:border-slate-700" />
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 text-center font-mono text-xl font-bold">
-          <span className="text-sm font-sans font-normal text-slate-500">retenue</span>
-          <span className={cn('min-h-8 rounded-lg py-1', showCarry && 'bg-emerald-100 text-emerald-900')}>{showCarry ? '1' : ''}</span>
+        <div className="grid gap-1 text-center font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-300" style={gridStyle}>
           <span />
+          {Array.from({ length: columns }, (_, index) => {
+            const position = columns - index - 1;
+            return cellForPosition(position, visibleResult[position] ?? '', visibleResult[position] !== undefined ? 'bg-emerald-100 text-emerald-900' : '');
+          })}
         </div>
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 text-center font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-300">
-          <span className="text-sm font-sans font-normal text-slate-500">produit</span>
-          <span className={cn('min-h-10 rounded-lg py-2', showTens && 'bg-emerald-100 text-emerald-900')}>{showTens ? '3' : ''}</span>
-          <span className={cn('min-h-10 rounded-lg py-2', showUnits && 'bg-emerald-100 text-emerald-900')}>{showUnits ? '2' : ''}</span>
-        </div>
-        {showTens && <p className="mt-3 text-center text-sm font-medium text-emerald-800 dark:text-emerald-200">12 + 1 dizaine = 13 dizaines · résultat : 132</p>}
+        {phase >= 4 && <p className="mt-3 text-center text-sm font-medium text-emerald-800 dark:text-emerald-200">3 × 4 + 1 = 13 dizaines · 33 × 4 = 132</p>}
       </div>
     </div>
   );
