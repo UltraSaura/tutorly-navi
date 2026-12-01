@@ -27,6 +27,10 @@ const dateLabel = (value: string, language = 'fr') => new Intl.DateTimeFormat(la
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Paris',
 }).format(new Date(value));
 
+export function getTeacherReviewShareKey(hash: string): string {
+  return new URLSearchParams(hash.replace(/^#/, '')).get('key') ?? '';
+}
+
 async function loadAdminDrafts(): Promise<{ data: Draft[] | null; error: unknown }> {
   const versionsResult = await (supabase as any)
     .from('topic_lesson_versions')
@@ -83,7 +87,7 @@ export default function TeacherDraftReviewPage() {
   const [levelFilter, setLevelFilter] = useState('all');
   const [selectedId, setSelectedId] = useState('');
   const [levelIndex, setLevelIndex] = useState(0);
-  const shareToken = typeof window === 'undefined' ? '' : new URLSearchParams(window.location.hash.slice(1)).get('key') ?? '';
+  const shareToken = typeof window === 'undefined' ? '' : getTeacherReviewShareKey(window.location.hash);
 
   useEffect(() => {
     let active = true;
