@@ -1598,7 +1598,26 @@ Affirmation A : La moyenne des prix est 11,40 €.`,
   it('keeps homework explanations working with a deterministic safe example when shared storage is unavailable', () => {
     const fallback = __problemSubmissionServiceTest.buildDeterministicRetryFallback('88 × 8', 'en');
     expect(fallback.similarProblem).not.toContain('88 × 8');
-    expect(fallback.animationSteps).toHaveLength(2);
+    expect(fallback.animationSteps).toHaveLength(3);
+    expect(fallback.understandingCheck?.question).toBe('What is 3 × 4?');
+    expect(fallback.animationSteps?.map(step => step.equation).join(' ')).not.toContain('325 - 148');
     expect(fallback.retryPrompt).toContain('original exercise');
+  });
+
+  it('builds operation-specific deterministic teaching flows without the fixed subtraction demo', () => {
+    const cases = [
+      ['33 + 9', 'What is 7 + 5?'],
+      ['52 - 38', 'What is 14 − 6?'],
+      ['88 × 8', 'What is 3 × 4?'],
+      ['84 ÷ 7', 'What is 24 ÷ 6?'],
+      ['1/2 + 1/4', 'What is 1/2 + 1/4?'],
+    ] as const;
+    for (const [source, checkQuestion] of cases) {
+      const fallback = __problemSubmissionServiceTest.buildDeterministicRetryFallback(source, 'en');
+      expect(fallback.animationSteps).toHaveLength(3);
+      expect(fallback.understandingCheck?.question).toBe(checkQuestion);
+      expect(fallback.similarProblem).not.toContain(source);
+      expect(fallback.animationSteps?.every(step => step.explanation.length > 10)).toBe(true);
+    }
   });
 });

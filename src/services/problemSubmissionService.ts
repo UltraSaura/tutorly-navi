@@ -386,18 +386,58 @@ function buildDeterministicRetryFallback(sourcePrompt: string, language: string)
   const profile = analyzeExerciseProfile(sourcePrompt);
   const similarProblem = generateProfileMatchedExample(profile);
   const isFrench = language === 'fr';
+  const operation = profile.operationType;
+  const workedExpression = similarProblem.split('=')[0]?.trim() || similarProblem;
+  const operationLabel = isFrench
+    ? ({ addition: 'addition', subtraction: 'soustraction', multiplication: 'multiplication', division: 'division' } as const)[operation] || 'calcul'
+    : ({ addition: 'addition', subtraction: 'subtraction', multiplication: 'multiplication', division: 'division' } as const)[operation] || 'calculation';
+
+  const checkByOperation = isFrench
+    ? ({
+      addition: { question: 'Combien font 7 + 5 ?', choices: ['11', '12', '13'], correctChoice: '12', explanation: '7 unités et 5 unités font 12 unités.' },
+      subtraction: { question: 'Combien font 14 − 6 ?', choices: ['6', '8', '10'], correctChoice: '8', explanation: 'On retire 6 à 14 : il reste 8.' },
+      multiplication: { question: 'Combien font 3 × 4 ?', choices: ['7', '12', '16'], correctChoice: '12', explanation: '3 groupes de 4 font 12.' },
+      division: { question: 'Combien font 24 ÷ 6 ?', choices: ['3', '4', '6'], correctChoice: '4', explanation: '24 partagé en 6 groupes donne 4 dans chaque groupe.' },
+    } as const)[operation]
+    : ({
+      addition: { question: 'What is 7 + 5?', choices: ['11', '12', '13'], correctChoice: '12', explanation: '7 units and 5 units make 12 units.' },
+      subtraction: { question: 'What is 14 − 6?', choices: ['6', '8', '10'], correctChoice: '8', explanation: 'Take 6 away from 14: 8 remains.' },
+      multiplication: { question: 'What is 3 × 4?', choices: ['7', '12', '16'], correctChoice: '12', explanation: '3 groups of 4 make 12.' },
+      division: { question: 'What is 24 ÷ 6?', choices: ['3', '4', '6'], correctChoice: '4', explanation: '24 shared into 6 equal groups gives 4 in each group.' },
+    } as const)[operation];
+
+  const fractionCheck = profile.numberKind === 'fraction'
+    ? (isFrench
+      ? { question: operation === 'division' ? 'Combien font 1/2 ÷ 1/4 ?' : operation === 'multiplication' ? 'Combien font 2/3 × 3/4 ?' : operation === 'subtraction' ? 'Combien font 3/4 − 1/4 ?' : 'Combien font 1/2 + 1/4 ?', choices: operation === 'division' ? ['1', '2', '4'] : operation === 'multiplication' ? ['1/2', '2/7', '5/6'] : operation === 'subtraction' ? ['1/4', '1/2', '3/4'] : ['1/4', '3/4', '1'], correctChoice: operation === 'division' ? '2' : operation === 'multiplication' ? '1/2' : operation === 'subtraction' ? '1/2' : '3/4', explanation: 'Compare les parts de même unité puis applique l’opération.' }
+      : { question: operation === 'division' ? 'What is 1/2 ÷ 1/4?' : operation === 'multiplication' ? 'What is 2/3 × 3/4?' : operation === 'subtraction' ? 'What is 3/4 − 1/4?' : 'What is 1/2 + 1/4?', choices: operation === 'division' ? ['1', '2', '4'] : operation === 'multiplication' ? ['1/2', '2/7', '5/6'] : operation === 'subtraction' ? ['1/4', '1/2', '3/4'] : ['1/4', '3/4', '1'], correctChoice: operation === 'division' ? '2' : operation === 'multiplication' ? '1/2' : operation === 'subtraction' ? '1/2' : '3/4', explanation: 'Compare equal-sized parts, then apply the operation.' })
+    : undefined;
+  const check = fractionCheck || checkByOperation || (isFrench
+    ? { question: 'Quelle est la première étape utile ?', choices: ['Repérer les nombres', 'Changer de problème', 'Donner une réponse au hasard'], correctChoice: 'Repérer les nombres', explanation: 'On commence par comprendre les données de l’exemple différent.' }
+    : { question: 'What is the first useful step?', choices: ['Identify the numbers', 'Change the problem', 'Guess an answer'], correctChoice: 'Identify the numbers', explanation: 'Start by understanding the data in the different example.' });
+
+  const operationStep = isFrench
+    ? operation === 'addition' ? 'Aligne les rangs et regroupe les unités qui dépassent dix.'
+      : operation === 'subtraction' ? (profile.requiresBorrow ? 'Échange une dizaine contre dix unités avant de soustraire la colonne.' : 'Soustrais colonne par colonne en gardant la valeur de chaque rang.')
+      : operation === 'multiplication' ? 'Décompose en groupes ou produits partiels, puis additionne les résultats.'
+      : operation === 'division' ? 'Partage en groupes égaux et vérifie avec diviseur × quotient + reste.'
+      : 'Repère les données utiles et choisis une représentation adaptée.'
+    : operation === 'addition' ? 'Align the place values and regroup units when they reach ten.'
+      : operation === 'subtraction' ? (profile.requiresBorrow ? 'Exchange one ten for ten units before subtracting the column.' : 'Subtract column by column while keeping each place value.')
+      : operation === 'multiplication' ? 'Use equal groups or partial products, then add the results.'
+      : operation === 'division' ? 'Share into equal groups and check with divisor × quotient + remainder.'
+      : 'Identify the useful data and choose a suitable representation.';
+
   return {
-    concept: isFrench ? 'Utilise la même méthode sur un exemple différent.' : 'Use the same method on a different example.',
-    teachingStrategy: isFrench ? 'Exemple guidé' : 'Guided example',
+    concept: isFrench ? `Utilise la méthode de ${operationLabel} sur un exemple différent.` : `Use the ${operationLabel} method on a different example.`,
+    teachingStrategy: isFrench ? `Exemple guidé · ${operationLabel}` : `Guided ${operationLabel} example`,
     similarProblem,
     animationSteps: [
-      { title: isFrench ? 'Observer' : 'Observe', equation: similarProblem, explanation: isFrench ? 'Repère les nombres et l’opération.' : 'Identify the numbers and the operation.', highlight: [similarProblem.split('=')[0]?.trim() || similarProblem] },
-      { title: isFrench ? 'Vérifier' : 'Check', equation: similarProblem, explanation: isFrench ? 'Vérifie le résultat avec la même opération.' : 'Check the result with the same operation.', highlight: [similarProblem] },
+      { title: isFrench ? 'Repérer' : 'Identify', equation: workedExpression, explanation: isFrench ? `Repère les nombres et l’opération de ${operationLabel}.` : `Identify the numbers and the ${operationLabel} operation.`, highlight: [workedExpression] },
+      { title: isFrench ? 'Appliquer' : 'Apply', equation: workedExpression, explanation: operationStep, highlight: [workedExpression] },
+      { title: isFrench ? 'Vérifier' : 'Check', equation: similarProblem, explanation: isFrench ? 'Vérifie le résultat de cet exemple différent avec l’opération inverse ou un comptage par groupes.' : 'Check this different example using the inverse operation or equal groups.', highlight: [similarProblem] },
     ],
-    understandingCheck: isFrench
-      ? { question: 'Combien font 2 × 4 ?', choices: ['6', '8', '10'], correctChoice: '8', explanation: 'Deux groupes de quatre font huit.' }
-      : { question: 'What is 2 × 4?', choices: ['6', '8', '10'], correctChoice: '8', explanation: 'Two groups of four make eight.' },
-    method: isFrench ? 'Exemple différent puis retour à ton exercice.' : 'Different example, then return to your exercise.',
+    understandingCheck: check,
+    method: isFrench ? `${operationStep} Exemple différent, puis retour à ton exercice.` : `${operationStep} Use a different example, then return to your exercise.`,
     retryPrompt: isFrench ? 'Retourne maintenant à ton exercice original et essaie-le seul.' : 'Now return to your original exercise and try it independently.',
   };
 }

@@ -7,11 +7,9 @@ import { GroupedRetryPractice, ProblemSubmission } from '@/types/chat';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useLanguage } from '@/context/SimpleLanguageContext';
-import { CompactMathStepper } from '@/components/math/CompactMathStepper';
-import { AdaptiveTeachingStepper } from './AdaptiveTeachingStepper';
+import { InteractiveStudentSession } from '@/features/explanations/InteractiveStudentSession';
 import { useUserContext } from '@/hooks/useUserContext';
 import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
-import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { isUnder11YearsOld } from '@/utils/gradeLevelMapping';
 import { GeometryDiagram } from './GeometryDiagram';
 import { toChildFriendlyExplanationText } from '@/features/explanations/childFriendlyText';
@@ -40,21 +38,6 @@ const selectedEvaluatedRows = (problem: ProblemSubmission, rowId?: string) =>
   problem.sections.flatMap(section => section.rows.filter(row =>
     row.selected && row.evaluation && (!rowId || row.id === rowId)
   ));
-
-const isPureArithmeticProblem = (text: string): boolean => {
-  const lower = text.toLowerCase();
-  const conceptualKeywords = [
-    'heure', 'minute', 'départ', 'arrivée', 'durée', 'temps',
-    'hour', 'time', 'clock', 'am', 'pm',
-    'périmètre', 'aire', 'surface', 'triangle', 'rectangle',
-    'perimeter', 'area', 'angle', 'circle', 'cercle',
-    'km', 'mètre', 'litre', 'gramme', 'meter', 'kilogram',
-    '€', '$', 'prix', 'coût', 'monnaie', 'price', 'cost',
-  ];
-  if (conceptualKeywords.some(keyword => lower.includes(keyword))) return false;
-  if (/\d{1,2}:\d{2}/.test(text)) return false;
-  return /\d+\s*[+\-×÷*/]\s*\d+/.test(text);
-};
 
 const normalizeSubjectText = (value: unknown) =>
   String(value || '')
@@ -192,16 +175,6 @@ const GroupedProblemExplanationModal = ({
   const trackedSupportKeyRef = React.useRef<string | null>(null);
 
   const fallbackRows = problem ? selectedEvaluatedRows(problem, rowId) : [];
-  const practiceExpression = practice?.similarProblem
-    ? extractExpressionFromText(practice.similarProblem)
-    : null;
-  const shouldShowInteractiveStepper = !!(
-    practice?.similarProblem &&
-    practiceExpression &&
-    activeLevel &&
-    isUnder11YearsOld(activeLevel) &&
-    isPureArithmeticProblem(practice.similarProblem)
-  );
   const isKidMode = Boolean(activeLevel && isUnder11YearsOld(activeLevel));
   const resourceRows = React.useMemo<SafeHomeworkLearningRow[]>(() => {
     if (homeworkLearningRows.length > 0) return homeworkLearningRows;
@@ -454,19 +427,11 @@ const GroupedProblemExplanationModal = ({
                           <GeometryDiagram diagram={practice.diagram} />
                         </div>
                       )}
-                      {practice.animationSteps?.length ? (
-                        <AdaptiveTeachingStepper
-                          practice={practice}
-                          language={language === 'fr' ? 'fr' : 'en'}
-                          onRetryOriginal={onRetry}
-                        />
-                      ) : shouldShowInteractiveStepper ? (
-                        <CompactMathStepper expression={practiceExpression} className="text-sm" />
-                      ) : (
-                        <p className="text-sm text-blue-950 whitespace-pre-wrap">
-                          {toChildFriendlyExplanationText(practice.retryPrompt)}
-                        </p>
-                      )}
+                      <InteractiveStudentSession
+                        practice={practice}
+                        language={language === 'fr' ? 'fr' : 'en'}
+                        onRetryOriginal={onRetry}
+                      />
                     </section>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -504,14 +469,13 @@ const GroupedProblemExplanationModal = ({
                       <p className="text-sm text-indigo-950 whitespace-pre-wrap">
                         {practice.learningStyleSupport.content}
                       </p>
-                      {shouldShowInteractiveStepper && (
-                        <div className="mt-4 rounded-lg border border-indigo-100 bg-white/70 p-3">
-                          <h5 className="text-sm font-semibold text-indigo-950 mb-3">
-                            {language === 'fr' ? 'Pratique interactive' : 'Interactive practice'}
-                          </h5>
-                          <CompactMathStepper expression={practiceExpression} className="text-sm" />
-                        </div>
-                      )}
+                      <div className="mt-4">
+                        <InteractiveStudentSession
+                          practice={practice}
+                          language={language === 'fr' ? 'fr' : 'en'}
+                          onRetryOriginal={onRetry}
+                        />
+                      </div>
                     </section>
                   )}
 
@@ -528,14 +492,13 @@ const GroupedProblemExplanationModal = ({
                       <p className="text-sm text-blue-950 whitespace-pre-wrap">
                         {practice.similarProblem}
                       </p>
-                      {shouldShowInteractiveStepper && (
-                        <div className="mt-4 rounded-lg border border-blue-100 bg-white/70 p-3">
-                          <h5 className="text-sm font-semibold text-blue-950 mb-3">
-                            {language === 'fr' ? 'Pratique interactive' : 'Interactive practice'}
-                          </h5>
-                          <CompactMathStepper expression={practiceExpression} className="text-sm" />
-                        </div>
-                      )}
+                      <div className="mt-4">
+                        <InteractiveStudentSession
+                          practice={practice}
+                          language={language === 'fr' ? 'fr' : 'en'}
+                          onRetryOriginal={onRetry}
+                        />
+                      </div>
                     </section>
                   )}
 

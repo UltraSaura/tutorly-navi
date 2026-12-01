@@ -5,8 +5,81 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SubtractionVisualGuide } from '@/features/explanations/SubtractionVisualGuide';
 import { advanceTutorStep, continueAfterDemonstration, createInteractiveTutorSession, demonstrateCorrectionMethod, demonstrateTutorStep, isTransferStage, requestTutorHint, resumeWithSupport, retryTutorQuestion, submitTutorResponse } from '@/features/explanations/interactiveTutorSession';
 import { restoreStudentSession, saveStudentSession, type StudentSessionTab } from '@/features/explanations/studentSessionPersistence';
+import type { GroupedRetryPractice } from '@/types/chat';
 
-export function InteractiveStudentSession({ grade, storageKey, practiceHref, lessonHref, videoHref }: {
+type DynamicPracticeState = {
+  frame: number;
+  checkAnswer: string;
+  checkSubmitted: boolean;
+  hintLevel: number;
+};
+
+function DynamicPracticeSession({ practice, language, onRetryOriginal }: {
+  practice: GroupedRetryPractice;
+  language: 'fr' | 'en';
+  onRetryOriginal?: () => void;
+}) {
+  const [tab, setTab] = useState<StudentSessionTab>('teacher');
+  const [state, setState] = useState<DynamicPracticeState>({ frame: 0, checkAnswer: '', checkSubmitted: false, hintLevel: 0 });
+  const steps = practice.animationSteps || [];
+  const check = practice.understandingCheck;
+  const isFrench = language === 'fr';
+  const currentStep = steps[state.frame];
+  const complete = Boolean(check && state.checkSubmitted && state.checkAnswer === check.correctChoice);
+  const hint = state.hintLevel > 0
+    ? (isFrench ? `Indice : ${currentStep?.explanation || practice.method}` : `Hint: ${currentStep?.explanation || practice.method}`)
+    : '';
+
+  return <section data-testid="dynamic-interactive-student-session" className="space-y-3 rounded-xl border border-teal-200 bg-white p-3 dark:bg-slate-950">
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 className="font-bold">{isFrench ? 'À toi de jouer' : 'Your turn'}</h3>
+        <p className="text-xs text-muted-foreground">{isFrench ? 'Exemple différent · retour à ton exercice original ensuite' : 'Different example · return to your original exercise afterwards'}</p>
+      </div>
+      <span className="text-xs text-muted-foreground">{Math.min(state.frame + 1, Math.max(steps.length, 1))} / {Math.max(steps.length, 1)}</span>
+    </header>
+    <Tabs value={tab} onValueChange={value => setTab(value as StudentSessionTab)}>
+      <TabsList className="grid h-auto w-full grid-cols-2">
+        <TabsTrigger value="teacher" className="min-h-11 whitespace-normal">Mon professeur</TabsTrigger>
+        <TabsTrigger value="animation" className="min-h-11 whitespace-normal">Animation</TabsTrigger>
+      </TabsList>
+      <TabsContent value="teacher" className="mt-3 space-y-3">
+        {currentStep && <div className="rounded-lg bg-teal-50 p-3 dark:bg-teal-950/30">
+          <h4 className="font-semibold">{currentStep.title}</h4>
+          <p className="mt-2 font-mono text-sm" data-testid="dynamic-example-expression">{currentStep.equation}</p>
+          <p className="mt-2 text-sm">{currentStep.explanation}</p>
+        </div>}
+        {hint && <p role="status" className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm">{hint}</p>}
+        {state.frame < steps.length - 1 ? <div className="grid gap-2 sm:grid-cols-2">
+          <Button type="button" onClick={() => setState(current => ({ ...current, frame: current.frame + 1, hintLevel: 0 }))}>{isFrench ? 'Étape suivante' : 'Next step'}</Button>
+          <Button type="button" variant="outline" onClick={() => setState(current => ({ ...current, hintLevel: Math.min(2, current.hintLevel + 1) }))}>{isFrench ? 'Un indice' : 'Hint'}</Button>
+        </div> : <div className="space-y-3">
+          {check && <div className="rounded-lg border p-3">
+            <h4 className="font-semibold">{isFrench ? 'Vérifie ta compréhension' : 'Check your understanding'}</h4>
+            <p className="mt-2 text-sm">{check.question}</p>
+            <div className="mt-3 grid gap-2">
+              {check.choices.map(choice => <Button key={choice} type="button" variant={state.checkAnswer === choice ? 'default' : 'outline'} className="h-auto min-h-11 whitespace-normal text-left" onClick={() => setState(current => ({ ...current, checkAnswer: choice, checkSubmitted: false }))}>{choice}</Button>)}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button type="button" disabled={!state.checkAnswer} onClick={() => setState(current => ({ ...current, checkSubmitted: true }))}>{isFrench ? 'Vérifier' : 'Check'}</Button>
+              <Button type="button" variant="outline" onClick={() => setState(current => ({ ...current, hintLevel: Math.min(2, current.hintLevel + 1) }))}>{isFrench ? 'Un indice' : 'Hint'}</Button>
+            </div>
+            {state.checkSubmitted && <p role="status" className="mt-3 text-sm">{complete ? check.explanation : (isFrench ? 'Pas encore. Reprends la méthode sur cet exemple différent.' : 'Not yet. Revisit the method on this different example.')}</p>}
+          </div>}
+          {complete && onRetryOriginal && <Button type="button" className="w-full" onClick={onRetryOriginal}>{isFrench ? 'Retourner à mon exercice original' : 'Return to my original exercise'}</Button>}
+        </div>}
+      </TabsContent>
+      <TabsContent value="animation" className="mt-3 space-y-3">
+        <div className="rounded-lg border bg-muted/30 p-3" data-testid="dynamic-animation-sequence">
+          {steps.map((step, index) => <div key={`${step.title}-${index}`} className={`border-l-2 pl-3 ${index === state.frame ? 'border-teal-500' : 'border-muted'} ${index > state.frame ? 'opacity-60' : ''}`}><p className="font-semibold text-sm">{index + 1}. {step.title}</p><p className="font-mono text-sm">{step.equation}</p><p className="text-xs text-muted-foreground">{step.explanation}</p></div>)}
+        </div>
+        <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => setTab('teacher')}>{isFrench ? 'Retourner à Mon professeur' : 'Back to teacher'}</Button>
+      </TabsContent>
+    </Tabs>
+  </section>;
+}
+
+function LegacyInteractiveStudentSession({ grade, storageKey, practiceHref, lessonHref, videoHref }: {
   grade: string;
   storageKey?: string;
   practiceHref?: string;
@@ -77,4 +150,30 @@ export function InteractiveStudentSession({ grade, storageKey, practiceHref, les
       </TabsContent>
     </Tabs>
   </section>;
+}
+
+export function InteractiveStudentSession(props: {
+  grade?: string;
+  storageKey?: string;
+  practiceHref?: string;
+  lessonHref?: string;
+  videoHref?: string;
+  practice?: GroupedRetryPractice;
+  language?: 'fr' | 'en';
+  onRetryOriginal?: () => void;
+}) {
+  if (props.practice) {
+    return <DynamicPracticeSession
+      practice={props.practice}
+      language={props.language || 'fr'}
+      onRetryOriginal={props.onRetryOriginal}
+    />;
+  }
+  return <LegacyInteractiveStudentSession
+    grade={props.grade || ''}
+    storageKey={props.storageKey}
+    practiceHref={props.practiceHref}
+    lessonHref={props.lessonHref}
+    videoHref={props.videoHref}
+  />;
 }

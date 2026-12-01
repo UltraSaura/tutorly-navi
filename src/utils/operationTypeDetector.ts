@@ -205,7 +205,7 @@ export function analyzeExerciseProfile(expression: string): ExerciseProfile {
     const rightDigits = `${rightParsed.intPart.padStart(integerWidth, '0')}${rightParsed.fracPart.padEnd(fractionalWidth, '0')}`.split('').map(Number);
     let borrow = 0;
     for (let i = leftDigits.length - 1; i >= 0; i--) {
-      let top = leftDigits[i] - borrow;
+      const top = leftDigits[i] - borrow;
       const bottom = rightDigits[i];
       if (top < bottom) {
         requiresBorrow = true;
@@ -255,16 +255,8 @@ export function detectOperationType(expression: string): OperationDetection {
 
   const cleanExpr = expression.trim().replace(/\s+/g, ' ');
 
-  // Prefer explicit operators first. This avoids misclassifying multi-digit
-  // numbers like "22+3" or "22/4" as implicit multiplication.
-  if (/[÷/]/.test(cleanExpr)) {
-    return {
-      type: 'division',
-      operator: cleanExpr.match(/[÷/]/)?.[0] || '÷',
-      confidence: 0.95
-    };
-  }
-
+  // Prefer arithmetic operators outside fraction tokens. A slash inside
+  // `1/2 + 1/4` is part of each operand, not the operation between them.
   if (/\+/.test(cleanExpr)) {
     return {
       type: 'addition',
@@ -285,6 +277,14 @@ export function detectOperationType(expression: string): OperationDetection {
     return {
       type: 'multiplication',
       operator: cleanExpr.match(/[×*]/)?.[0] || '×',
+      confidence: 0.95
+    };
+  }
+
+  if (/[÷/]/.test(cleanExpr)) {
+    return {
+      type: 'division',
+      operator: cleanExpr.match(/[÷/]/)?.[0] || '÷',
       confidence: 0.95
     };
   }
