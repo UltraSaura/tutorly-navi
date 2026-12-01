@@ -2,7 +2,7 @@
 
 Status: prototype acceptance standard, 2026-12-01
 
-The unified Explain prototype uses the conventional French school presentation of a posed multiplication: multiplicand above multiplier, units aligned with units, carries above the next multiplicand column, result digits directly below the operation line, and partial products shifted by multiplier place value. The final addition is shown below a second line when the multiplier has more than one digit.
+The unified Explain prototype uses the conventional French school presentation of a posed multiplication: carries directly above the next multiplicand column, multiplicand above multiplier, units aligned with units, result digits or partial products directly below the operation line, and partial products shifted by multiplier place value. The final addition is shown below a second line when the multiplier has more than one digit.
 
 The prototype uses original Stuwy visuals informed by the supplied pedagogical references:
 
@@ -27,6 +27,7 @@ Carry positions are kept separate from shifted result positions. Each multiplier
 ## Rendering rules
 
 - Digits occupy grid columns indexed from the units column, never approximate pixel offsets.
+- The visual row order is carries, multiplicand, multiplier/operator, operation line, result or partial products, optional final-addition line, and total.
 - Carries are smaller than operands and sit above the next multiplicand digit.
 - A consumed carry is crossed out and cannot be reused by a later partial-product row.
 - Partial products remain visible and are shifted by their multiplier digit's place value.
