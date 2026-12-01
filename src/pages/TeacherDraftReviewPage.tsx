@@ -11,6 +11,7 @@ import type { LessonV2 } from '@/types/lesson-generator';
 import { useTranslation } from 'react-i18next';
 import { useSubjectLabel } from '@/i18n/useSubjectLabel';
 import { getSchoolLevelLabel, normalizeSchoolLevel } from '@/domain/schoolLevels';
+import { useAdminAuth } from '@/hooks/useAdminAuth';
 
 type Draft = {
   id: string;
@@ -26,22 +27,57 @@ const dateLabel = (value: string, language = 'fr') => new Intl.DateTimeFormat(la
   dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Paris',
 }).format(new Date(value));
 
+async function loadAdminDrafts(): Promise<{ data: Draft[] | null; error: unknown }> {
+  const versionsResult = await (supabase as any)
+    .from('topic_lesson_versions')
+    .select('id, topic_id, lesson_content, created_at')
+    .eq('status', 'draft')
+    .order('created_at', { ascending: false });
+  if (versionsResult.error) return { data: null, error: versionsResult.error };
+  const versions = (versionsResult.data ?? []) as Array<{ id: string; topic_id: string; lesson_content: Draft['lesson_content']; created_at: string }>;
+  const topicIds = [...new Set(versions.map((row) => row.topic_id))];
+  if (!topicIds.length) return { data: [], error: null };
+  const topicsResult = await (supabase as any)
+    .from('topics')
+    .select('id, name, curriculum_level_code, curriculum_subject_id')
+    .in('id', topicIds);
+  if (topicsResult.error) return { data: null, error: topicsResult.error };
+  const topics = (topicsResult.data ?? []) as Array<{ id: string; name: string; curriculum_level_code: string | null; curriculum_subject_id: string | null }>;
+  const subjectIds = [...new Set(topics.map((topic) => topic.curriculum_subject_id).filter(Boolean))];
+  const subjectsResult = subjectIds.length
+    ? await (supabase as any).from('subjects').select('id, name').in('id', subjectIds)
+    : { data: [], error: null };
+  if (subjectsResult.error) return { data: null, error: subjectsResult.error };
+  const topicById = new Map(topics.map((topic) => [topic.id, topic]));
+  const subjectById = new Map((subjectsResult.data ?? []).map((subject: { id: string; name: string }) => [subject.id, subject.name]));
+  return {
+    data: versions.flatMap((version) => {
+      const topic = topicById.get(version.topic_id);
+      if (!topic) return [];
+      return [{ id: version.id, topic_id: version.topic_id, topic_name: topic.name, subject_name: topic.curriculum_subject_id ? subjectById.get(topic.curriculum_subject_id) ?? 'Matière non renseignée' : 'Matière non renseignée', curriculum_level_code: topic.curriculum_level_code, created_at: version.created_at, lesson_content: version.lesson_content }];
+    }),
+    error: null,
+  };
+}
+
 export default function TeacherDraftReviewPage() {
   const { i18n } = useTranslation();
+  const { hasPermission, isLoading: adminLoading } = useAdminAuth();
+  const canReviewAsAdmin = hasPermission('content.read');
   const subjectLabel = useSubjectLabel();
   const isEnglish = (i18n.resolvedLanguage || i18n.language || 'fr').startsWith('en');
   const copy = isEnglish ? {
     badge: 'TEACHER REVIEW · LESSON DRAFTS', title: 'Lesson drafts for review',
     intro: 'Choose a lesson on the left, then browse its levels as a student. This page is read-only; these drafts are not published in Tutorly. Page labels follow your app language; lesson content stays in the language it was written in.',
-    allDrafts: 'Lesson drafts', refresh: 'Drafts are loaded from staging whenever this page opens.', search: 'Search lessons…', searchLabel: 'Search lessons', allSubjects: 'All subjects', allLevels: 'All levels', shown: 'shown', version: 'version', versions: 'versions', noMatch: 'No lessons match these filters.', noLevel: 'Level not specified', created: 'created', draft: 'DRAFT · UNPUBLISHED', lesson: 'Lesson', noDrafts: 'No draft to display.', invalid: 'This review link is invalid or has been disabled. Ask the owner to share a valid link.', loading: 'Loading drafts…', level: 'Level', versionTag: 'Version', levels: 'Lesson levels', draftsList: 'Lesson drafts',
+    allDrafts: 'Lesson drafts', refresh: 'Drafts are loaded from staging whenever this page opens.', search: 'Search lessons…', searchLabel: 'Search lessons', allSubjects: 'All subjects', allLevels: 'All levels', shown: 'shown', version: 'version', versions: 'versions', noMatch: 'No lessons match these filters.', noLevel: 'Level not specified', created: 'created', draft: 'DRAFT · UNPUBLISHED', lesson: 'Lesson', noDrafts: 'No authorized drafts are currently available.', invalid: 'This review link is invalid, expired, revoked, or outside the authorized draft scope.', databaseError: 'The staging review service could not be reached. Please try again later.', missingKey: 'This private review link is missing its access key.', loading: 'Loading drafts…', level: 'Level', versionTag: 'Version', levels: 'Lesson levels', draftsList: 'Lesson drafts', adminMode: 'Administrator read-only review',
   } : {
     badge: 'RELECTURE ENSEIGNANT · BROUILLONS DE LEÇONS', title: 'Brouillons de leçons à relire',
     intro: 'Choisissez une leçon à gauche, puis parcourez ses niveaux comme un élève. Cette page est en lecture seule : ces brouillons ne sont pas publiés dans Tutorly. Les libellés suivent la langue de l’application ; le contenu d’une leçon reste dans sa langue de rédaction.',
-    allDrafts: 'Brouillons de leçons', refresh: 'Les brouillons sont chargés depuis le staging à chaque ouverture.', search: 'Rechercher une leçon…', searchLabel: 'Rechercher une leçon', allSubjects: 'Toutes les matières', allLevels: 'Tous les niveaux', shown: 'affichée', version: 'version', versions: 'versions', noMatch: 'Aucune leçon ne correspond à ces filtres.', noLevel: 'Niveau non renseigné', created: 'créée le', draft: 'BROUILLON · NON PUBLIÉ', lesson: 'Leçon', noDrafts: 'Aucun brouillon à afficher.', invalid: 'Ce lien de relecture est invalide ou a été désactivé. Demandez au propriétaire de vous partager un lien valide.', loading: 'Chargement des brouillons…', level: 'Niveau', versionTag: 'Version', levels: 'Niveaux de la leçon', draftsList: 'Brouillons de leçons',
+    allDrafts: 'Brouillons de leçons', refresh: 'Les brouillons sont chargés depuis le staging à chaque ouverture.', search: 'Rechercher une leçon…', searchLabel: 'Rechercher une leçon', allSubjects: 'Toutes les matières', allLevels: 'Tous les niveaux', shown: 'affichée', version: 'version', versions: 'versions', noMatch: 'Aucune leçon ne correspond à ces filtres.', noLevel: 'Niveau non renseigné', created: 'créée le', draft: 'BROUILLON · NON PUBLIÉ', lesson: 'Leçon', noDrafts: 'Aucun brouillon autorisé n’est actuellement disponible.', invalid: 'Ce lien de relecture est invalide, expiré, révoqué ou hors du périmètre autorisé.', databaseError: 'Le service de relecture staging est indisponible. Réessayez plus tard.', missingKey: 'Ce lien privé ne contient pas sa clé d’accès.', loading: 'Chargement des brouillons…', level: 'Niveau', versionTag: 'Version', levels: 'Niveaux de la leçon', draftsList: 'Brouillons de leçons', adminMode: 'Relecture administrateur en lecture seule',
   };
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadState, setLoadState] = useState<'loading' | 'ready' | 'missing_key' | 'invalid_token' | 'empty' | 'database_error'>('loading');
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('all');
   const [levelFilter, setLevelFilter] = useState('all');
@@ -52,16 +88,20 @@ export default function TeacherDraftReviewPage() {
   useEffect(() => {
     let active = true;
     const load = async () => {
-      if (!shareToken) { setLoadFailed(true); setLoading(false); return; }
-      const result = await (supabase as any).rpc('get_teacher_review_drafts', { p_token: shareToken });
+      if (adminLoading) return;
+      if (!shareToken && !canReviewAsAdmin) { setLoadState('missing_key'); setLoading(false); return; }
+      const result = shareToken
+        ? await (supabase as any).rpc('get_teacher_review_drafts', { p_token: shareToken })
+        : await loadAdminDrafts();
       if (!active) return;
-      if (result.error || !Array.isArray(result.data)) setLoadFailed(true);
-      else { const rows = result.data as Draft[]; setDrafts(rows); setSelectedId(rows[0]?.id ?? ''); if (rows.length === 0) setLoadFailed(true); }
+      if (result?.error) setLoadState('database_error');
+      else if (!Array.isArray(result?.data)) setLoadState('database_error');
+      else { const rows = result.data as Draft[]; setDrafts(rows); setSelectedId(rows[0]?.id ?? ''); setLoadState(rows.length === 0 ? (shareToken ? 'invalid_token' : 'empty') : 'ready'); }
       setLoading(false);
     };
     void load();
     return () => { active = false; };
-  }, [shareToken]);
+  }, [adminLoading, canReviewAsAdmin, shareToken]);
 
   const filteredDrafts = useMemo(() => {
     const query = search.trim().toLocaleLowerCase('fr-FR');
@@ -80,7 +120,7 @@ export default function TeacherDraftReviewPage() {
     <PageMeta title={isEnglish ? 'Teacher review of lesson drafts' : 'Relecture des brouillons de leçons'} description={isEnglish ? 'Read-only review of Tutorly lesson drafts.' : 'Espace de lecture seule pour examiner les brouillons de leçons Tutorly.'} />
     <Helmet><meta name="robots" content="noindex,nofollow" /></Helmet>
     <header className="space-y-2"><Badge variant="outline">{copy.badge}</Badge><h1 className="text-3xl font-bold md:text-4xl">{copy.title}</h1><p className="max-w-3xl text-muted-foreground">{copy.intro}</p></header>
-    {loading ? <Card><CardContent className="p-6 text-sm text-muted-foreground">{copy.loading}</CardContent></Card> : loadFailed ? <Card><CardContent className="p-6 text-sm text-muted-foreground">{copy.invalid}</CardContent></Card> : <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+    {loading ? <Card><CardContent className="p-6 text-sm text-muted-foreground">{copy.loading}</CardContent></Card> : loadState !== 'ready' ? <Card><CardContent className="space-y-2 p-6 text-sm text-muted-foreground"><p>{loadState === 'missing_key' ? copy.missingKey : loadState === 'database_error' ? copy.databaseError : loadState === 'empty' ? copy.noDrafts : copy.invalid}</p>{loadState === 'empty' && <p>{copy.adminMode}</p>}</CardContent></Card> : <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
       <Card className="lg:sticky lg:top-4"><CardHeader className="pb-3"><CardTitle className="text-lg">{copy.allDrafts} ({filteredDrafts.length}/{drafts.length})</CardTitle><p className="text-xs text-muted-foreground">{copy.refresh}</p></CardHeader><CardContent className="space-y-3">
         <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={copy.search} aria-label={copy.searchLabel} />
         <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Subject' : 'Matière'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={subjectFilter} onChange={(event) => setSubjectFilter(event.target.value)} aria-label={isEnglish ? 'Filter by subject' : 'Filtrer par matière'}><option value="all">{copy.allSubjects}</option>{subjects.map((subject) => <option key={subject} value={subject}>{subjectLabel(subject)}</option>)}</select></label>
