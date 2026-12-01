@@ -6,6 +6,8 @@ import { SubtractionVisualGuide } from '@/features/explanations/SubtractionVisua
 import { advanceTutorStep, continueAfterDemonstration, createInteractiveTutorSession, demonstrateCorrectionMethod, demonstrateTutorStep, isTransferStage, requestTutorHint, resumeWithSupport, retryTutorQuestion, submitTutorResponse } from '@/features/explanations/interactiveTutorSession';
 import { restoreStudentSession, saveStudentSession, type StudentSessionTab } from '@/features/explanations/studentSessionPersistence';
 import type { GroupedRetryPractice } from '@/types/chat';
+import { extractExpressionFromText } from '@/utils/mathStepper/parser';
+import { detectOperationType } from '@/utils/operationTypeDetector';
 
 type DynamicPracticeState = {
   frame: number;
@@ -13,6 +15,10 @@ type DynamicPracticeState = {
   checkSubmitted: boolean;
   hintLevel: number;
 };
+
+export function InteractiveMathAnimation({ expression }: { expression: string }) {
+  return <CompactMathStepper expression={expression} className="text-sm" />;
+}
 
 function DynamicPracticeSession({ practice, language, onRetryOriginal }: {
   practice: GroupedRetryPractice;
@@ -24,6 +30,8 @@ function DynamicPracticeSession({ practice, language, onRetryOriginal }: {
   const steps = practice.animationSteps || [];
   const check = practice.understandingCheck;
   const isFrench = language === 'fr';
+  const animationExpression = extractExpressionFromText(practice.similarProblem);
+  const hasMathAnimation = Boolean(animationExpression && detectOperationType(animationExpression).type !== 'unknown');
   const currentStep = steps[state.frame];
   const complete = Boolean(check && state.checkSubmitted && state.checkAnswer === check.correctChoice);
   const hint = state.hintLevel > 0
@@ -39,9 +47,9 @@ function DynamicPracticeSession({ practice, language, onRetryOriginal }: {
       <span className="text-xs text-muted-foreground">{Math.min(state.frame + 1, Math.max(steps.length, 1))} / {Math.max(steps.length, 1)}</span>
     </header>
     <Tabs value={tab} onValueChange={value => setTab(value as StudentSessionTab)}>
-      <TabsList className="grid h-auto w-full grid-cols-2">
+      <TabsList className={`grid h-auto w-full ${hasMathAnimation ? 'grid-cols-2' : 'grid-cols-1'}`}>
         <TabsTrigger value="teacher" className="min-h-11 whitespace-normal">Mon professeur</TabsTrigger>
-        <TabsTrigger value="animation" className="min-h-11 whitespace-normal">Animation</TabsTrigger>
+        {hasMathAnimation && <TabsTrigger value="animation" className="min-h-11 whitespace-normal">Animation</TabsTrigger>}
       </TabsList>
       <TabsContent value="teacher" className="mt-3 space-y-3">
         {currentStep && <div className="rounded-lg bg-teal-50 p-3 dark:bg-teal-950/30">
@@ -69,12 +77,10 @@ function DynamicPracticeSession({ practice, language, onRetryOriginal }: {
           {complete && onRetryOriginal && <Button type="button" className="w-full" onClick={onRetryOriginal}>{isFrench ? 'Retourner à mon exercice original' : 'Return to my original exercise'}</Button>}
         </div>}
       </TabsContent>
-      <TabsContent value="animation" className="mt-3 space-y-3">
-        <div className="rounded-lg border bg-muted/30 p-3" data-testid="dynamic-animation-sequence">
-          {steps.map((step, index) => <div key={`${step.title}-${index}`} className={`border-l-2 pl-3 ${index === state.frame ? 'border-teal-500' : 'border-muted'} ${index > state.frame ? 'opacity-60' : ''}`}><p className="font-semibold text-sm">{index + 1}. {step.title}</p><p className="font-mono text-sm">{step.equation}</p><p className="text-xs text-muted-foreground">{step.explanation}</p></div>)}
-        </div>
+      {hasMathAnimation && <TabsContent value="animation" className="mt-3 space-y-3">
+        <InteractiveMathAnimation expression={animationExpression!} />
         <Button type="button" variant="outline" className="min-h-11 w-full" onClick={() => setTab('teacher')}>{isFrench ? 'Retourner à Mon professeur' : 'Back to teacher'}</Button>
-      </TabsContent>
+      </TabsContent>}
     </Tabs>
   </section>;
 }

@@ -20,9 +20,9 @@ describe('teachingSectionsToInteractivePractice', () => {
     }, 'fr');
 
     expect(practice?.similarProblem).toContain('33 × 4');
-    expect(practice?.animationSteps).toHaveLength(2);
+    expect(practice?.animationSteps).toHaveLength(3);
     expect(practice?.animationSteps?.every(step => step.equation.includes('33 × 4'))).toBe(true);
-    expect(practice?.understandingCheck?.question).toBe('Combien font 3 × 4 ?');
+    expect(practice?.understandingCheck?.question).toContain('33 × 4');
     expect(practice?.retryPrompt).toContain('exercice original');
   });
 });

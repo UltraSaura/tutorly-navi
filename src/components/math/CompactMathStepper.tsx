@@ -945,7 +945,7 @@ export const CompactMathStepper: React.FC<CompactMathStepperProps> = ({
 
   if (isLoading) {
     return (
-      <div className={cn("p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-md", className)}>
+      <div data-testid="compact-math-stepper" className={cn("p-4 bg-blue-50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800 rounded-md", className)}>
         <div className="text-center">
           <div className="text-sm text-blue-700 dark:text-blue-300">
             {ui("🧮 Loading Interactive Math Stepper...")}
@@ -1015,7 +1015,7 @@ export const CompactMathStepper: React.FC<CompactMathStepperProps> = ({
   })();
 
   return (
-    <div className={cn("rounded-xl border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-950/20", className)}>
+    <div data-testid="compact-math-stepper" className={cn("rounded-xl border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-950/20", className)}>
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
         <div className="flex items-center gap-2">
