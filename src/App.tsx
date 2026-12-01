@@ -56,6 +56,7 @@ const PracticeAnnalsPage = lazy(() => import("./pages/practice/PracticeAnnalsPag
 const PracticeTopicsPage = lazy(() => import("./pages/practice/PracticeTopicsPage"));
 const CurriculumBrowser = lazy(() => import("./components/curriculum/CurriculumBrowser"));
 const CurriculumDebug = lazy(() => import("./pages/CurriculumDebug"));
+const UnifiedExplainPrototypePage = lazy(() => import("./pages/dev/UnifiedExplainPrototypePage"));
 
 // Admin Pages
 import AIModelManagement from "./components/admin/AIModelManagement";
@@ -281,6 +282,9 @@ const App = () => {
                         )}
                         {isDev && (
                           <Route path="/dev/solid-gallery" element={<SolidVisualGalleryPage />} />
+                        )}
+                        {isDev && (
+                          <Route path="/dev/stuwy-explain-unified" element={<UnifiedExplainPrototypePage />} />
                         )}
                         
                         {/* Admin Panel Routes */}
