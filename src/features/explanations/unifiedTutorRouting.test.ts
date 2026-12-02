@@ -22,6 +22,8 @@ describe('unified Tutor routing', () => {
     expect(resolveUnifiedSimilarExample('44 × 9', '347 ÷ 6')).not.toBe('347 ÷ 6');
     expect(resolveUnifiedSimilarExample('100 ÷ 6', '347 ÷ 6')).toBe('347 ÷ 6');
     expect(resolveUnifiedSimilarExample('x + 3 = 9', '33 × 4')).toBeNull();
+    expect(resolveUnifiedSimilarExample('100 ÷ 0', '347 ÷ 6')).toBeNull();
+    expect(resolveUnifiedSimilarExample('9999999999 × 9999999999', '3333333333 × 4444444444')).toBeNull();
   });
 
   it('requires an authenticated learner and preserves only known curriculum context', () => {

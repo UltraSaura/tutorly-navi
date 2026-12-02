@@ -38,7 +38,11 @@ export function resolveUnifiedSimilarExample(originalText: string, selectedText:
   let original: ReturnType<typeof parsePrototypeExpression>;
   try { original = parsePrototypeExpression(originalExpression.replace(/\*/g, '×').replace(/-/g, '−').replace(/\//g, '÷')); }
   catch { return null; }
+  if (![original.left, original.right].every(value => Number.isSafeInteger(value) && value >= 0)) return null;
+  if (original.operation === 'division' && original.right === 0) return null;
+  if (original.operation === 'subtraction' && original.left < original.right) return null;
   const originalResult = arithmeticResult(original.operation, original.left, original.right);
+  if (!Number.isSafeInteger(originalResult)) return null;
   const profile = analyzeExerciseProfile(originalExpression);
   const candidates = [selectedText, generateProfileMatchedExample(profile)];
 
@@ -51,7 +55,8 @@ export function resolveUnifiedSimilarExample(originalText: string, selectedText:
       if (![parsed.left, parsed.right].every(value => Number.isSafeInteger(value) && value >= 0)) continue;
       if (parsed.operation === 'subtraction' && parsed.left < parsed.right) continue;
       if (parsed.operation === 'division' && parsed.right === 0) continue;
-      if (arithmeticResult(parsed.operation, parsed.left, parsed.right) === originalResult) continue;
+      const candidateResult = arithmeticResult(parsed.operation, parsed.left, parsed.right);
+      if (!Number.isSafeInteger(candidateResult) || candidateResult === originalResult) continue;
       const engine = buildPrototypeEngine(parsed.operation, parsed.left, parsed.right);
       if (validatePrototypeEngine(engine).length) continue;
       return `${parsed.left} ${parsed.operation === 'addition' ? '+' : parsed.operation === 'subtraction' ? '−' : parsed.operation === 'multiplication' ? '×' : '÷'} ${parsed.right}`;
