@@ -37,7 +37,7 @@ export function narrateMultiplicationSum(step: MultiplicationAdditionStep): Step
   const place = placeName(step.column);
   const list = addends.join(' + ');
   return {
-    explanation: `Pour additionner les produits partiels au rang des ${place}, additionne ${list}. Écris ${step.writtenDigit} ${place}; ${step.outgoingCarry > 0 ? `reporte ${step.outgoingCarry} au rang des ${placeName(step.column + 1)}, car dix ${place} forment une dizaine du rang suivant.` : 'le chiffre obtenu reste dans cette colonne.'}`,
+    explanation: `Pour additionner les produits partiels au rang des ${place}, additionne ${list} = ${step.total}. Écris ${step.writtenDigit} ${place}; ${step.outgoingCarry > 0 ? `reporte ${step.outgoingCarry} au rang des ${placeName(step.column + 1)}, car dix ${place} forment une dizaine du rang suivant.` : 'le chiffre obtenu reste dans cette colonne.'}`,
       hints: [`Additionne seulement les chiffres alignés au rang des ${place}.`, step.incomingCarry ? `N’oublie pas la retenue ${step.incomingCarry} de la colonne précédente.` : step.column > 0 ? `Vérifie si une retenue arrive de la colonne des ${placeName(step.column - 1)}.` : 'Commence par les chiffres des unités, sans ajouter de retenue précédente.'],
   };
 }
