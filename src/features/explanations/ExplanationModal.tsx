@@ -12,6 +12,11 @@ import { useLearner } from '@/context/FamilyProfileContext';
 import type { QuizBank } from '@/types/quiz-bank';
 import { InteractiveStudentSession } from './InteractiveStudentSession';
 import { teachingSectionsToInteractivePractice } from './teachingPracticeAdapter';
+import { buildUnifiedStudentContext, hasMinimumUnifiedStudentContext, isUnifiedTutorExplainEnabled, resolveUnifiedSimilarExample, supportsUnifiedTutorLanguage } from './unifiedTutorRouting';
+import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
+import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
+
+const UnifiedExplainSession = React.lazy(() => import('@/pages/dev/UnifiedExplainPrototypePage').then(module => ({ default: module.UnifiedExplainSession })));
 
 interface ExplanationModalProps {
   open: boolean;
@@ -58,6 +63,8 @@ export function ExplanationModal({
 }: ExplanationModalProps) {
   const { t, language } = useLanguage();
   const { user } = useLearner();
+  const { profile } = useUserCurriculumProfile();
+  const schoolLevel = useActiveSchoolLevel();
   const [generatedPractice, setGeneratedPractice] = React.useState<QuizBank | null>(null);
 
   useEffect(() => {
@@ -141,6 +148,30 @@ export function ExplanationModal({
               )}
               {(() => {
                 const interactivePractice = teachingSectionsToInteractivePractice(sections, language === 'fr' ? 'fr' : 'en');
+                const originalExercise = exerciseQuestion || sections.exercise;
+                const safeExpression = interactivePractice
+                  ? resolveUnifiedSimilarExample(originalExercise, interactivePractice.similarProblem)
+                  : null;
+                const studentContext = buildUnifiedStudentContext({
+                  learnerId: user?.id,
+                  countryCode: profile?.countryCode,
+                  grade: schoolLevel.source === 'student_profile' ? schoolLevel.activeLevel : profile?.levelCode,
+                  language,
+                  subject: subjectSlug,
+                });
+                const useUnifiedTutor = isUnifiedTutorExplainEnabled()
+                  && supportsUnifiedTutorLanguage(language)
+                  && Boolean(interactivePractice && safeExpression && hasMinimumUnifiedStudentContext(studentContext));
+                if (useUnifiedTutor && interactivePractice && safeExpression && studentContext) {
+                  return <React.Suspense fallback={<div className="p-4 text-sm" role="status">{language === 'fr' ? 'Préparation de l’explication…' : 'Preparing the explanation…'}</div>}>
+                    <UnifiedExplainSession
+                      key={`${studentContext.learnerId}:${homeworkSourceId || homeworkTitle || originalExercise}`}
+                      initialExpression={safeExpression}
+                      studentContext={studentContext}
+                      onRetryOriginal={onRetryOriginal || handleTryAgain}
+                    />
+                  </React.Suspense>;
+                }
                 return interactivePractice ? (
                   <div className="min-h-0 flex-1 overflow-y-auto space-y-3">
                     <InteractiveStudentSession

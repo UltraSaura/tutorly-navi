@@ -87,7 +87,16 @@ export function validateUnifiedTeachingArtifact(
 
     const formula = `${digitStep.multiplicandDigit} × ${digitStep.multiplierDigit}`;
     if (!event.explanation.includes(formula)) issues.push(`${event.eventRef}: explanation does not identify the active multiplication`);
-    if (digitStep.incomingCarry > 0 && !event.explanation.includes(`+ ${digitStep.incomingCarry}`)) issues.push(`${event.eventRef}: incoming carry is missing from the calculation`);
+    if (digitStep.incomingCarry > 0) {
+      const digitProduct = digitStep.multiplicandDigit * digitStep.multiplierDigit;
+      const multiplicationIndex = event.explanation.indexOf(formula);
+      const additionIndex = event.explanation.indexOf(`${digitProduct} + ${digitStep.incomingCarry}`);
+      const orderCueIndex = event.explanation.search(/\b(?:puis|ensuite|after|then)\b/i);
+      if (additionIndex < 0 || multiplicationIndex < 0 || orderCueIndex < multiplicationIndex || orderCueIndex > additionIndex ||
+          !event.explanation.includes(`= ${digitStep.intermediate}`)) {
+        issues.push(`${event.eventRef}: incoming carry must be added after the digit multiplication`);
+      }
+    }
     if (digitStep.outgoingCarry > 0) {
       const checkpointWithoutAnswer = digitStep.multiplicandColumn === 0;
       const explainsCarry = /report|retenue/i.test(event.explanation) &&

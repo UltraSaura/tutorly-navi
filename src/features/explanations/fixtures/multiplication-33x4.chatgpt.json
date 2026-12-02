@@ -48,10 +48,10 @@
     },
     {
       "eventRef": "multiplication:digit:row0:column1",
-      "explanation": "Dans la colonne des dizaines, calcule 3 × 4 + 1 retenue = 13 dizaines. Écris 3 dizaines; reporte 1 centaine, car dix dizaines forment une centaine.",
+      "explanation": "Dans la colonne des dizaines, multiplie d’abord 3 × 4 = 12 dizaines. Ajoute ensuite la retenue d’une dizaine : 12 + 1 = 13 dizaines. Écris 3 dizaines et reporte 1 centaine, car dix dizaines forment une centaine.",
       "visualAid": {
         "kind": "place-value",
-        "description": "La retenue des unités rejoint les trois dizaines avant leur multiplication par quatre."
+        "description": "Multiplie d’abord les trois dizaines par quatre. Ajoute ensuite la retenue d’une dizaine au produit obtenu, car cette retenue représente une dizaine."
       }
     },
     {

@@ -39,6 +39,13 @@ describe('externally authored unified teaching artifact', () => {
     expect(validate(missingCarry)).toContain(`${multiplicationDigitEventRef(engine.digitSteps[1])}: outgoing carry is not explained`);
   });
 
+  it('requires an incoming multiplication carry to be added after multiplying the current digits', () => {
+    const [intro, units, tens, complete] = validArtifact.events;
+    const wrongOrder = { ...validArtifact, events: [intro, units, { ...tens, explanation: 'Ajoute d’abord la retenue à 3, puis multiplie par 4 pour obtenir 13.' }, complete] };
+    expect(validate(wrongOrder)).toContain(`${multiplicationDigitEventRef(engine.digitSteps[1])}: incoming carry must be added after the digit multiplication`);
+    expect(validate(validArtifact)).toEqual([]);
+  });
+
   it('rejects unresolved values and a checkpoint answer disclosed before the student responds', () => {
     const [intro, units, tens, complete] = validArtifact.events;
     expect(validate({ ...validArtifact, events: [intro, { ...units, explanation: 'Je calcule undefined.' }, tens, complete] })).toContain(`${multiplicationDigitEventRef(engine.digitSteps[0])}: unresolved placeholder or invalid number`);

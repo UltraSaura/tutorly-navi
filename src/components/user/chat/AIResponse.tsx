@@ -979,6 +979,7 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
         feedback={teaching.feedback}
         feedbackLoading={teaching.feedbackLoading}
         onTryAgain={() => teaching.setOpen(false)}
+        onRetryOriginal={() => teaching.setOpen(false)}
         homeworkLearningRows={simpleExplanationLearningRows}
         homeworkSourceId={simpleExplanationSourceId}
         homeworkTitle={simpleExplanationTitle}
@@ -995,7 +996,7 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
         onDislike={() => void submitGroupedRetryPracticeFeedback('dislike')}
         feedback={groupedRetryPracticeFeedback}
         feedbackLoading={groupedRetryPracticeFeedbackLoading}
-        onRetry={groupedExplanationProblem ? () => void handleShowGroupedExplanation(groupedExplanationProblem, groupedExplanationRowId) : undefined}
+        onRetry={groupedExplanationProblem ? () => setGroupedExplanationProblem(null) : undefined}
         onClose={() => {
           setGroupedExplanationProblem(null);
           setGroupedExplanationRowId(undefined);

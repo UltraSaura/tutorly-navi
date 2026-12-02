@@ -8,9 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { useLanguage } from '@/context/SimpleLanguageContext';
 import { InteractiveStudentSession } from '@/features/explanations/InteractiveStudentSession';
+import { useLearner } from '@/context/FamilyProfileContext';
+import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
+import { buildUnifiedStudentContext, hasMinimumUnifiedStudentContext, isUnifiedTutorExplainEnabled, resolveUnifiedSimilarExample, supportsUnifiedTutorLanguage } from '@/features/explanations/unifiedTutorRouting';
 import { useUserContext } from '@/hooks/useUserContext';
 import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
 import { isUnder11YearsOld } from '@/utils/gradeLevelMapping';
+
+const UnifiedExplainSession = React.lazy(() => import('@/pages/dev/UnifiedExplainPrototypePage').then(module => ({ default: module.UnifiedExplainSession })));
 import { GeometryDiagram } from './GeometryDiagram';
 import { toChildFriendlyExplanationText } from '@/features/explanations/childFriendlyText';
 import { trackLearningInteraction } from '@/services/learningAnalytics';
@@ -170,7 +175,9 @@ const GroupedProblemExplanationModal = ({
   const navigate = useNavigate();
   const { language } = useLanguage();
   const { userContext } = useUserContext();
-  const { activeLevel } = useActiveSchoolLevel();
+  const { learnerId } = useLearner();
+  const { profile } = useUserCurriculumProfile();
+  const { activeLevel, source: gradeSource } = useActiveSchoolLevel();
   const trackedOpenKeyRef = React.useRef<string | null>(null);
   const trackedSupportKeyRef = React.useRef<string | null>(null);
 
@@ -246,6 +253,28 @@ const GroupedProblemExplanationModal = ({
     [learningResources?.recommendations]
   );
   const primarySkillMatch = learningResources?.skillMatches[0] || null;
+  const originalExercise = [problem?.statement, problem?.instructions, problem?.extractedText, problem?.rawText, fallbackRows.map(row => row.prompt).join(' ')].filter(Boolean).join('\n');
+  const unifiedExpression = practice ? resolveUnifiedSimilarExample(originalExercise, practice.similarProblem) : null;
+  const unifiedStudentContext = buildUnifiedStudentContext({
+    learnerId,
+    countryCode: profile?.countryCode,
+    curriculum: primarySkillMatch?.curriculum,
+    grade: gradeSource === 'student_profile' ? activeLevel : profile?.levelCode,
+    language,
+    objective: primarySkillMatch?.objectiveId,
+    subject: detectedSubjectSlug || undefined,
+  });
+  const useUnifiedTutor = isUnifiedTutorExplainEnabled() && supportsUnifiedTutorLanguage(language) && Boolean(unifiedExpression && hasMinimumUnifiedStudentContext(unifiedStudentContext));
+  const renderInteractiveExplanation = () => useUnifiedTutor && unifiedExpression && unifiedStudentContext
+    ? <React.Suspense fallback={<div className="p-4 text-sm" role="status">{language === 'fr' ? 'Préparation de l’explication…' : 'Preparing the explanation…'}</div>}>
+        <UnifiedExplainSession
+          key={`${learnerId}:${problem?.submissionId || problem?.id}:${rowId || 'all'}`}
+          initialExpression={unifiedExpression}
+          studentContext={unifiedStudentContext}
+          onRetryOriginal={onRetry}
+        />
+      </React.Suspense>
+    : <InteractiveStudentSession practice={practice!} language={language === 'fr' ? 'fr' : 'en'} onRetryOriginal={onRetry} />;
   const matchedTopicId = targetedQuiz?.sourceId || targetedVideo?.sourceId || primarySkillMatch?.topicId || null;
   const { data: matchedTopicRoute } = useQuery({
     queryKey: ['homework-explanation-topic-route', matchedTopicId],
@@ -427,11 +456,7 @@ const GroupedProblemExplanationModal = ({
                           <GeometryDiagram diagram={practice.diagram} />
                         </div>
                       )}
-                      <InteractiveStudentSession
-                        practice={practice}
-                        language={language === 'fr' ? 'fr' : 'en'}
-                        onRetryOriginal={onRetry}
-                      />
+                      {renderInteractiveExplanation()}
                     </section>
 
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -470,11 +495,7 @@ const GroupedProblemExplanationModal = ({
                         {practice.learningStyleSupport.content}
                       </p>
                       <div className="mt-4">
-                        <InteractiveStudentSession
-                          practice={practice}
-                          language={language === 'fr' ? 'fr' : 'en'}
-                          onRetryOriginal={onRetry}
-                        />
+                        {renderInteractiveExplanation()}
                       </div>
                     </section>
                   )}
@@ -493,11 +514,7 @@ const GroupedProblemExplanationModal = ({
                         {practice.similarProblem}
                       </p>
                       <div className="mt-4">
-                        <InteractiveStudentSession
-                          practice={practice}
-                          language={language === 'fr' ? 'fr' : 'en'}
-                          onRetryOriginal={onRetry}
-                        />
+                        {renderInteractiveExplanation()}
                       </div>
                     </section>
                   )}
