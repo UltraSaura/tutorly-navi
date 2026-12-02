@@ -16,6 +16,12 @@ on:
       - 'src/types/lesson-generator.ts'
       - 'src/types/lesson-v21-contract.ts'
       - 'src/pages/dev/ExplanationV2MathLab.tsx'
+      - 'src/pages/dev/UnifiedExplainPrototypePage.tsx'
+      - 'src/features/explanations/unifiedTeaching*'
+      - 'src/features/explanations/fixtures/multiplication-33x4.chatgpt.json'
+      - 'src/features/explanations/divisionPedagogy.ts'
+      - 'src/utils/unifiedArithmeticEngine.ts'
+      - 'src/utils/unifiedMultiplicationEngine.ts'
       - 'src/features/explanation-v2/fixtures/**'
       - 'qa/**'
       - '.github/workflows/explanation-v2-qa.yml'
@@ -38,11 +44,11 @@ jobs:
       - name: Exact math and lesson parser tests
         run: npx vitest run src/components/math/MathText.test.tsx src/features/explanation-v2/math.test.ts src/features/explanation-v2/lessonIntegration.test.ts src/features/explanation-v2/previewAccess.test.ts src/features/explanation-v2/pedagogicalQuestions.test.ts src/features/explanation-v2/MathDemonstration.test.ts src/features/explanation-v2/equationSolver.test.ts src/features/explanation-v2/equationTermVisual.test.ts src/features/explanation-v2/equationStepInstruction.test.ts src/types/lesson-generator.test.ts src/types/lesson-v21-contract.test.ts src/types/interactive-lesson-contract.integration.test.ts src/services/lessonVersionWorkflow.test.ts src/services/lessonVersionWorkflow.timeTopic.test.ts src/pages/admin/StagingLessonWorkflowPage.test.ts src/components/learning/LessonV2Player.test.ts
       - name: Unified arithmetic and teaching tests
-        run: npx vitest run src/features/explanations/divisionPedagogy.test.ts src/utils/unifiedArithmeticEngine.test.ts src/utils/unifiedMultiplicationEngine.test.ts
+        run: npx vitest run src/features/explanations/unifiedTeachingArtifact.test.ts src/features/explanations/divisionPedagogy.test.ts src/utils/unifiedArithmeticEngine.test.ts src/utils/unifiedMultiplicationEngine.test.ts
       - name: TypeScript check
         run: npx tsc --noEmit
       - name: Focused lint
-        run: npx eslint src/types/lesson-generator.ts src/types/lesson-v21-contract.ts src/types/interactive-lesson-contract.integration.test.ts src/components/math/MathText.tsx src/features/explanation-v2 src/pages/dev/ExplanationV2MathLab.tsx
+        run: npx eslint src/types/lesson-generator.ts src/types/lesson-v21-contract.ts src/types/interactive-lesson-contract.integration.test.ts src/components/math/MathText.tsx src/features/explanation-v2 src/pages/dev/ExplanationV2MathLab.tsx src/pages/dev/UnifiedExplainPrototypePage.tsx src/features/explanations/unifiedTeachingArtifact.ts src/features/explanations/unifiedTeachingNarration.ts src/features/explanations/unifiedTeachingArtifact.test.ts
       - name: Verify shared browser and Edge contracts
         uses: denoland/setup-deno@v2
         with:
@@ -82,6 +88,7 @@ jobs:
           node qa/explanation-v2-player-browser.mjs
           node qa/potence-division-browser.mjs
           node qa/natural-division-browser.mjs
+          node qa/unified-teaching-browser.mjs
           node qa/staging-preview-browser.mjs
       - name: Verify standalone demo in production preview server
         run: |

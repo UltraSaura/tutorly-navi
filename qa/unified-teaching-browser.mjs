@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const base = process.env.QA_BASE_URL || 'http://127.0.0.1:8080';
+const dir = process.env.QA_SCREENSHOT_DIR || 'qa/screenshots';
+await fs.mkdir(dir, { recursive: true });
+const browser = await chromium.launch();
+const examples = ['33 × 4', '242 × 46', '247 + 185', '758 + 496', '326 − 157', '502 − 178', '84 ÷ 7', '347 ÷ 6', '1256 ÷ 12'];
+const unresolved = /\b(?:undefined|null|NaN)\b|\{\{[^}]+\}\}|\$\{[^}]+\}/i;
+
+function answerFor(question) {
+  const division = question.match(/Combien de groupes de (\d+) peux-tu faire avec (\d+)/i);
+  if (division) return Math.floor(Number(division[2]) / Number(division[1]));
+  const arithmetic = question.match(/Combien font (\d+)\s*([×+−-])\s*(\d+)(?:\s*\+\s*(\d+))?/i);
+  const afterExchange = question.match(/combien font (\d+)\s*([×+−-])\s*(\d+)/i);
+  const match = arithmetic || afterExchange;
+  assert(match, `question does not expose a parseable mathematical task: ${question}`);
+  const left = Number(match[1]);
+  const right = Number(match[3]);
+  const incoming = Number(match[4] || 0);
+  if (match[2] === '×') return left * right + incoming;
+  if (match[2] === '+') return left + right + incoming;
+  return left - right;
+}
+
+async function clickIfPresent(locator) {
+  if (await locator.count()) await locator.click();
+}
+
+async function submit(page, value) {
+  await page.getByLabel('Ta réponse').fill(String(value));
+  await page.getByRole('button', { name: 'Valider', exact: true }).click();
+}
+
+try {
+  for (const width of [1280, 375]) {
+    const page = await browser.newPage({ viewport: { width, height: width < 500 ? 812 : 900 } });
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.goto(`${base}/dev/stuwy-explain-unified`);
+    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+
+    const teacher = page.getByTestId('unified-teacher-text');
+    const initialQuestion = page.getByTestId('unified-checkpoint-question');
+    assert.equal(await teacher.getAttribute('data-content-source'), 'external-validated');
+    assert.match(await page.getByTestId('teaching-content-provenance').textContent(), /contenu externe validé/i);
+    assert.match(await teacher.textContent(), /Dans la colonne des unités, calcule 3 × 4/);
+    assert.doesNotMatch(await teacher.textContent(), unresolved);
+    assert.equal(await initialQuestion.textContent(), 'Combien font 3 × 4 ?');
+    assert.equal(await page.locator('[data-testid="multiplier-row"] [data-position="0"]').getAttribute('data-active-digit'), 'true');
+    assert.equal(await page.locator('[data-testid="multiplier-row"] [data-position="1"]').getAttribute('data-active-digit'), null);
+    assert.equal(await page.locator('[data-testid="partial-product-0"]').count(), 0, 'checkpoint result must stay hidden');
+    assert.doesNotMatch(`${await teacher.textContent()} ${await initialQuestion.textContent()}`, /\b12\b/);
+    if (width === 1280) await page.screenshot({ path: `${dir}/unified-external-33x4-checkpoint-desktop.png`, fullPage: true });
+    else await page.screenshot({ path: `${dir}/unified-external-33x4-checkpoint-mobile.png`, fullPage: true });
+
+    const expected = answerFor(await initialQuestion.textContent());
+    await submit(page, expected + 1);
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /trop grand/i);
+    assert.equal(await page.locator('[data-testid="partial-product-0"]').count(), 0);
+    assert.doesNotMatch(await page.getByTestId('unified-feedback').textContent(), /\b12\b/);
+    await page.getByRole('button', { name: /Indice/ }).click();
+    assert.match(await page.getByTestId('unified-hint').textContent(), /groupes de trois|groupes contenant/i);
+    assert.doesNotMatch(await page.getByTestId('unified-hint').textContent(), /\b12\b/);
+    await page.getByRole('button', { name: /Indice/ }).click();
+    assert.match(await page.getByTestId('unified-hint').textContent(), /4 \+ 4 \+ 4/);
+    await submit(page, expected + 1);
+    assert.match(await page.getByTestId('guided-demonstration').textContent(), /dessine quatre groupes/i);
+    assert.doesNotMatch(await page.getByTestId('guided-demonstration').textContent(), /\b12\b/);
+    await submit(page, expected);
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /Correct : 12/);
+    assert.equal((await page.locator('[data-testid="partial-product-0"]').textContent()).includes('2'), true);
+    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    assert.match(await teacher.textContent(), /3 × 4 \+ 1 retenue = 13 dizaines/);
+    assert.match(await teacher.textContent(), /reporte 1 centaine/);
+    if (width === 1280) await page.screenshot({ path: `${dir}/unified-external-33x4-carry-desktop.png`, fullPage: true });
+    else await page.screenshot({ path: `${dir}/unified-external-33x4-carry-mobile.png`, fullPage: true });
+
+    for (const expression of examples.slice(1)) {
+      await page.getByRole('button', { name: expression, exact: true }).click();
+      await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+      let frameCount = 0;
+      while (!(await page.getByTestId('unified-complete').count())) {
+        assert(frameCount++ < 80, `${expression}: timeline did not complete`);
+        const explanation = await teacher.textContent();
+        assert(explanation?.trim(), `${expression}: missing event explanation at frame ${frameCount}`);
+        assert.doesNotMatch(explanation, unresolved, `${expression}: unresolved student-facing explanation`);
+        const checkpoint = page.getByTestId('unified-checkpoint');
+        if (await checkpoint.count()) {
+          const question = await initialQuestion.textContent();
+          assert(question?.trim(), `${expression}: checkpoint has no mathematical task`);
+          assert.doesNotMatch(question, /resultat de cette étape|résultat de cette étape/i);
+          const answer = answerFor(question);
+          await submit(page, answer);
+          assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
+          await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+        } else {
+          const next = page.getByRole('button', { name: 'Suivant', exact: true });
+          assert(await next.isEnabled(), `${expression}: next event is inaccessible`);
+          await next.click();
+        }
+      }
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `${expression}: unexpected horizontal overflow`);
+    }
+
+    await page.getByRole('button', { name: '242 × 46', exact: true }).click();
+    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    for (let frame = 0; frame < 5 && !(await page.getByTestId('unified-checkpoint').count()); frame++) {
+      await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    }
+    assert.equal(await page.getByTestId('unified-checkpoint-question').textContent(), 'Combien font 2 × 6 ?');
+    await submit(page, 12);
+    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    assert.equal(await page.getByTestId('unified-checkpoint-question').textContent(), 'Combien font 2 × 4 ?');
+    assert.equal(await page.locator('[data-testid="multiplier-row"] [data-position="1"]').getAttribute('data-active-digit'), 'true', 'tens multiplier digit must be highlighted for the second partial product');
+    assert.equal(await page.locator('[data-testid="multiplier-row"] [data-position="0"]').getAttribute('data-active-digit'), null, 'the units multiplier digit must not remain highlighted');
+    assert.deepEqual(pageErrors, []);
+    console.log(`PASS ${width}px: ChatGPT artifact, hidden checkpoint, hints, remediation, multiplication carry, all event narratives, and multiplier-digit alignment`);
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}

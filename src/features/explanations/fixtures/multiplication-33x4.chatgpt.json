@@ -1,0 +1,66 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v1",
+  "artifactId": "chatgpt-fr-cm1-multiplication-33x4-v1",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Cycle 3",
+    "curriculumVersion": "MENE2504620A",
+    "schoolLevel": "CM1",
+    "language": "fr",
+    "mathematicalConvention": "French written multiplication with place-value columns and carries",
+    "objectiveId": null,
+    "learningObjective": "Multiply a two-digit number by a one-digit number using place value"
+  },
+  "canonicalExample": {
+    "operation": "multiplication",
+    "expression": "33 × 4",
+    "left": 33,
+    "right": 4
+  },
+  "events": [
+    {
+      "eventRef": "intro",
+      "explanation": "Nous allons poser 33 × 4. Nous commençons par les unités, car le produit se construit de droite à gauche.",
+      "visualAid": {
+        "kind": "place-value",
+        "description": "Le chiffre des unités est la colonne active; le tableau montre les unités et les retenues dans leurs colonnes."
+      }
+    },
+    {
+      "eventRef": "multiplication:digit:row0:column0",
+      "explanation": "Dans la colonne des unités, calcule 3 × 4 pour trouver le nombre d’unités des quatre groupes. Place le chiffre des unités dans cette colonne; toute dizaine complète devient une retenue au rang des dizaines, car dix unités forment une dizaine.",
+      "question": "Combien font 3 × 4 ?",
+      "hints": [
+        "Imagine quatre groupes de trois unités, ou trois groupes de quatre unités.",
+        "Additionne quatre unités trois fois : 4 + 4 + 4."
+      ],
+      "visualAid": {
+        "kind": "array",
+        "description": "Quatre rangées de trois points représentent les quatre groupes de trois unités."
+      },
+      "remediation": {
+        "incorrect": "Vérifie que tu comptes quatre groupes contenant chacun trois unités, sans confondre le nombre de groupes et leur taille.",
+        "tooLow": "Ton total est trop petit pour quatre groupes de trois. Recompte les trois unités dans chacun des quatre groupes.",
+        "tooHigh": "Ton total est trop grand pour quatre groupes de trois. Vérifie que tu n’as pas ajouté un groupe de trop.",
+        "afterRepeatedErrors": "Dessine quatre groupes et place trois points dans chaque groupe. Compte les points, puis essaie encore."
+      }
+    },
+    {
+      "eventRef": "multiplication:digit:row0:column1",
+      "explanation": "Dans la colonne des dizaines, calcule 3 × 4 + 1 retenue = 13 dizaines. Écris 3 dizaines; reporte 1 centaine, car dix dizaines forment une centaine.",
+      "visualAid": {
+        "kind": "place-value",
+        "description": "La retenue des unités rejoint les trois dizaines avant leur multiplication par quatre."
+      }
+    },
+    {
+      "eventRef": "complete",
+      "explanation": "Les chiffres écrits forment 132. Le produit est cohérent : quatre fois 33, c’est quatre fois 30 plus quatre fois 3.",
+      "visualAid": {
+        "kind": "description",
+        "description": "Le tableau terminé rassemble 1 centaine, 3 dizaines et 2 unités."
+      }
+    }
+  ]
+}
