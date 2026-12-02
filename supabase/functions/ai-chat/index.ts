@@ -4,8 +4,14 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
 function reusableExpressionSignature(value: string): string | null {
-  const match = value.replace(/[×xX]/g, '*').replace(/[÷]/g, '/').match(/(?:^|\s|\()([+-]?\d+(?:[.,]\d+)?)\s*([+\-*/])\s*([+-]?\d+(?:[.,]\d+)?)(?=\s|=|\)|$)/);
-  if (!match) return null;
+  const normalized = value.replace(/[×xX]/g, '*').replace(/[÷]/g, '/');
+  const pattern = /([+-]?\d+(?:[.,]\d+)?)\s*([+\-*/])\s*([+-]?\d+(?:[.,]\d+)?)/g;
+  const matches = [...normalized.matchAll(pattern)];
+  if (matches.length !== 1) return null;
+  const match = matches[0];
+  const before = normalized.slice(0, match.index).trimEnd();
+  const after = normalized.slice((match.index || 0) + match[0].length).trimStart();
+  if (before.endsWith('(') || after.startsWith(')') || /^[+*/-]/.test(after)) return null;
   const leftNumber = Number(match[1].replace(',', '.'));
   const rightNumber = Number(match[3].replace(',', '.'));
   if (!Number.isFinite(leftNumber) || !Number.isFinite(rightNumber)) return null;
@@ -16,16 +22,43 @@ function reusableExpressionSignature(value: string): string | null {
     : `${left}${match[2]}${right}`;
 }
 
+function reusableExpressionValue(value: string): { operation: string; result: number; signature: string } | null {
+  const signature = reusableExpressionSignature(value);
+  if (!signature) return null;
+  const match = value.replace(/[×xX]/g, '*').replace(/[÷]/g, '/').match(/([+-]?\d+(?:[.,]\d+)?)\s*([+\-*/])\s*([+-]?\d+(?:[.,]\d+)?)/);
+  if (!match) return null;
+  const left = Number(match[1].replace(',', '.'));
+  const right = Number(match[3].replace(',', '.'));
+  if (!Number.isFinite(left) || !Number.isFinite(right) || (match[2] === '/' && right === 0)) return null;
+  const result = match[2] === '+' ? left + right : match[2] === '-' ? left - right : match[2] === '*' ? left * right : left / right;
+  return Number.isFinite(result) ? { operation: match[2], result, signature } : null;
+}
+
 const reusableGenerationLocks = new Map<string, Promise<void>>();
 
 function reusableArtifactIsValid(artifact: any, sourceSignature: string | null): boolean {
   if (!artifact || typeof artifact !== 'object' || typeof artifact.similarProblem !== 'string' || typeof artifact.concept !== 'string' || typeof artifact.method !== 'string' || typeof artifact.retryPrompt !== 'string') return false;
   const signature = reusableExpressionSignature(artifact.similarProblem);
   if (!signature || signature === sourceSignature || !artifact.concept.trim() || !artifact.method.trim() || !artifact.retryPrompt.trim()) return false;
+  const sourceValue = sourceSignature ? reusableExpressionValue(sourceSignature) : null;
+  const exampleValue = reusableExpressionValue(artifact.similarProblem);
+  if (!exampleValue || (sourceValue && Math.abs(sourceValue.result - exampleValue.result) < 1e-12)) return false;
+  if (sourceValue) {
+    const text = JSON.stringify(sanitizeReusableArtifact(artifact));
+    const numericTokens = text.match(/[+-]?\d+(?:[.,]\d+)?/g) || [];
+    if (numericTokens.some((token: string) => {
+      const value = Number(token.replace(',', '.'));
+      return Number.isFinite(value) && Math.abs(value - sourceValue.result) < 1e-12;
+    })) return false;
+  }
   const steps = Array.isArray(artifact.animationSteps) ? artifact.animationSteps : [];
   if (steps.length < 2 || steps.length > 6 || !steps.every((step: any) => step && typeof step.title === 'string' && typeof step.equation === 'string' && typeof step.explanation === 'string' && step.title.trim() && step.explanation.trim() && (!Array.isArray(step.highlight) || step.highlight.every((item: unknown) => step.equation.includes(String(item)))))) return false;
   const check = artifact.understandingCheck;
   if (!check || !Array.isArray(check.choices) || check.choices.length !== 3 || new Set(check.choices).size !== 3 || !check.choices.includes(check.correctChoice) || typeof check.question !== 'string' || typeof check.explanation !== 'string') return false;
+  const checkExpression = reusableExpressionValue(check.question);
+  const checkAnswer = Number(String(check.correctChoice).replace(',', '.'));
+  if (!checkExpression || checkExpression.operation !== exampleValue.operation || Math.abs(checkExpression.result - checkAnswer) >= 1e-12 ||
+      checkExpression.signature === signature || (sourceValue && Math.abs(checkExpression.result - sourceValue.result) < 1e-12)) return false;
   return steps.some((step: any) => {
     const match = String(step.equation).replace(/[×xX]/g, '*').replace(/[÷]/g, '/').match(/^\s*([+-]?\d+(?:[.,]\d+)?)\s*([+\-*/])\s*([+-]?\d+(?:[.,]\d+)?)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*$/);
     if (!match) return false;
@@ -246,6 +279,16 @@ serve(async (req) => {
     // The client never receives student-specific data from this table.
     let reusableLibraryClient: ReturnType<typeof createClient> | null = null;
     if (requestMode === 'groupedRetryPractice' && reusableExample?.sourceSignature) {
+      const requiredReusableContext = [
+        reusableExample.countryCode,
+        reusableExample.curriculumKey,
+        reusableExample.gradeLevel,
+        reusableExample.teachingMethod,
+        reusableExample.difficultyBand,
+      ];
+      if (requiredReusableContext.some((value: unknown) => typeof value !== 'string' || !value.trim() || /^(unknown|local curriculum)$/i.test(value.trim()))) {
+        return new Response(JSON.stringify({ error: 'Reusable example requires known curriculum, country, grade, method, and difficulty metadata', reusableExampleUnavailable: true }), { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
       const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
       if (serviceRoleKey) {
         reusableLibraryClient = createClient(Deno.env.get('SUPABASE_URL')!, serviceRoleKey);
@@ -644,7 +687,7 @@ JSON shape:
             validation_status: 'technical_validated',
             quality_score: 0,
             usage_count: 1,
-          }, { onConflict: 'example_signature,language,grade_level,curriculum_key', ignoreDuplicates: true });
+          }, { onConflict: 'example_signature,exercise_family,teaching_method,country_code,curriculum_key,grade_level,language,difficulty_band', ignoreDuplicates: true });
         if (saveError) console.error('❌ Failed to save reusable pedagogical example:', saveError);
       } else {
         console.warn('⚠️ Generated example was unsupported or collided with the original; it was not saved.');

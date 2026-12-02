@@ -47,6 +47,12 @@ describe('reusable pedagogical example library', () => {
     })).toBeNull();
   });
 
+  it('rejects a different expression that gives the original homework answer', () => {
+    expect(hasOriginalHomeworkCollision('33*4', '44*3')).toBe(true);
+    expect(normalizeMathematicalSignature('3*(11+3)')).toBeNull();
+    expect(normalizeMathematicalSignature('33*4 + 2')).toBeNull();
+  });
+
   it('reuses a compatible changed example but rejects grade, language and curriculum mismatches', () => {
     const request = buildReusableExampleMetadata({ sourcePrompt: '42 × 7', language: 'fr', schoolLevel: 'CM2', country: 'France', curriculum: 'Programme national français', difficultyBand: 'two_digit_example_required' });
     expect(chooseReusableExample([candidate()], request)?.exampleSignature).toBe('33*4');
@@ -84,5 +90,13 @@ describe('reusable pedagogical example library', () => {
     expect(validateReusableArtifact(artifact, request).valid).toBe(true);
     expect(validateReusableArtifact({ ...artifact, animationSteps: [{ ...artifact.animationSteps[0], equation: '33 × 4 = 133' }, artifact.animationSteps[1]] }, request).valid).toBe(false);
     expect(validateReusableArtifact({ ...artifact, similarProblem: '33 × 9' }, request).valid).toBe(false);
+    expect(validateReusableArtifact({ ...artifact, retryPrompt: 'The answer is 297.' }, request).reason).toBe('artifact reveals the original homework answer');
+    expect(validateReusableArtifact({ ...artifact, understandingCheck: { ...artifact.understandingCheck!, question: 'What is 2 × 4?', choices: ['8', '9', '10'], correctChoice: '9' } }, request).reason).toBe('understanding check is mathematically inconsistent');
+    expect(validateReusableArtifact({ ...artifact, understandingCheck: { ...artifact.understandingCheck!, question: 'What is 2 + 4?' } }, request).reason).toBe('understanding check is mathematically inconsistent');
+  });
+
+  it('does not reuse examples when the learner curriculum context is unknown', () => {
+    const request = buildReusableExampleMetadata({ sourcePrompt: '42 × 7', language: 'fr', schoolLevel: 'CM2', difficultyBand: 'two_digit_example_required' });
+    expect(chooseReusableExample([candidate()], request)).toBeNull();
   });
 });

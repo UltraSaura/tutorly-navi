@@ -21,10 +21,72 @@ export type ReusableExampleRecord = ReusableExampleMetadata & {
   qualityScore: number;
 };
 
-const finiteNumber = (value: string) => {
-  const parsed = Number(value.replace(',', '.'));
-  return Number.isFinite(parsed) ? parsed : null;
-};
+type Fraction = { numerator: bigint; denominator: bigint };
+type ParsedArithmetic = { signature: string; operation: string; result: Fraction };
+
+const gcd = (a: bigint, b: bigint): bigint => b === 0n ? (a < 0n ? -a : a) : gcd(b, a % b);
+function reduce(value: Fraction): Fraction {
+  if (value.denominator === 0n) throw new Error('zero denominator');
+  const sign = value.denominator < 0n ? -1n : 1n;
+  const divisor = gcd(value.numerator, value.denominator);
+  return { numerator: value.numerator / divisor * sign, denominator: value.denominator / divisor * sign };
+}
+function parseNumeric(value: string): Fraction | null {
+  const fraction = value.trim().match(/^([+-]?\d+)\s*\/\s*(\d+)$/);
+  if (fraction) {
+    const denominator = BigInt(fraction[2]);
+    return denominator === 0n ? null : reduce({ numerator: BigInt(fraction[1]), denominator });
+  }
+  const decimal = value.trim().replace(',', '.').match(/^([+-]?)(\d+)(?:\.(\d+))?$/);
+  if (!decimal) return null;
+  const places = decimal[3]?.length ?? 0;
+  const scale = 10n ** BigInt(places);
+  const whole = BigInt(decimal[2]) * scale + BigInt(decimal[3] || '0');
+  return reduce({ numerator: decimal[1] === '-' ? -whole : whole, denominator: scale });
+}
+const fractionKey = (value: Fraction) => `${value.numerator}/${value.denominator}`;
+function decimalValue(value: Fraction): string {
+  let denominator = value.denominator;
+  let twos = 0;
+  let fives = 0;
+  while (denominator % 2n === 0n) { denominator /= 2n; twos += 1; }
+  while (denominator % 5n === 0n) { denominator /= 5n; fives += 1; }
+  if (denominator !== 1n) return fractionKey(value);
+  const places = Math.max(twos, fives);
+  const scale = 10n ** BigInt(places);
+  const scaled = value.numerator * (scale / value.denominator);
+  if (places === 0) return scaled.toString();
+  const digits = (scaled < 0n ? -scaled : scaled).toString().padStart(places + 1, '0');
+  const whole = digits.slice(0, -places) || '0';
+  const fraction = digits.slice(-places).replace(/0+$/, '');
+  return `${scaled < 0n ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`;
+}
+
+function parseArithmetic(value: string): ParsedArithmetic | null {
+  const normalized = value.replace(/[×xX]/g, '*').replace(/[÷]/g, '/');
+  const pattern = /([+-]?\d+(?:[.,]\d+)?)\s*([+\-*/])\s*([+-]?\d+(?:[.,]\d+)?)/g;
+  const matches = [...normalized.matchAll(pattern)];
+  if (matches.length !== 1) return null;
+  const match = matches[0];
+  const before = normalized.slice(0, match.index).trimEnd();
+  const after = normalized.slice((match.index ?? 0) + match[0].length).trimStart();
+  // Reject a sub-expression extracted from parentheses or a longer expression.
+  if (before.endsWith('(') || after.startsWith(')') || /^[+*/-]/.test(after)) return null;
+  const left = parseNumeric(match[1]);
+  const right = parseNumeric(match[3]);
+  if (!left || !right) return null;
+  let result: Fraction;
+  try {
+    if (match[2] === '+') result = reduce({ numerator: left.numerator * right.denominator + right.numerator * left.denominator, denominator: left.denominator * right.denominator });
+    else if (match[2] === '-') result = reduce({ numerator: left.numerator * right.denominator - right.numerator * left.denominator, denominator: left.denominator * right.denominator });
+    else if (match[2] === '*') result = reduce({ numerator: left.numerator * right.numerator, denominator: left.denominator * right.denominator });
+    else if (right.numerator !== 0n) result = reduce({ numerator: left.numerator * right.denominator, denominator: left.denominator * right.numerator });
+    else return null;
+  } catch { return null; }
+  const operands = [decimalValue(left), decimalValue(right)];
+  const signature = (match[2] === '*' || match[2] === '+') ? operands.sort().join(match[2]) : `${operands[0]}${match[2]}${operands[1]}`;
+  return { signature, operation: match[2], result };
+}
 
 /**
  * Returns a conservative signature for the first supported mathematical
@@ -32,28 +94,27 @@ const finiteNumber = (value: string) => {
  * collision-sensitive matching.
  */
 export function normalizeMathematicalSignature(value: string): string | null {
-  const match = value.replace(/[×xX]/g, '*').replace(/[÷]/g, '/').match(/(?:^|\s|\()([+-]?\d+(?:[.,]\d+)?)\s*([+\-*/])\s*([+-]?\d+(?:[.,]\d+)?)(?=\s|=|\)|$)/);
-  if (!match) return null;
-  const leftValue = finiteNumber(match[1]);
-  const rightValue = finiteNumber(match[3]);
-  if (leftValue === null || rightValue === null) return null;
-  const left = String(leftValue);
-  const right = String(rightValue);
-  const operator = match[2];
-  if (operator === '*' || operator === '+') return [left, right].sort().join(operator);
-  return `${left}${operator}${right}`;
+  return parseArithmetic(value)?.signature ?? null;
 }
 
 export function hasOriginalHomeworkCollision(sourceSignature: string | null, exampleSignature: string | null) {
-  return Boolean(sourceSignature && exampleSignature && sourceSignature === exampleSignature);
+  if (!sourceSignature || !exampleSignature) return false;
+  if (sourceSignature === exampleSignature) return true;
+  const source = parseArithmetic(sourceSignature);
+  const example = parseArithmetic(exampleSignature);
+  return Boolean(source && example && fractionKey(source.result) === fractionKey(example.result));
 }
 
 export function isReusableExampleSuitable(
   candidate: Pick<ReusableExampleRecord, 'sourceSignature' | 'exampleSignature' | 'exerciseFamily' | 'gradeLevel' | 'countryCode' | 'curriculumKey' | 'language' | 'difficultyBand' | 'teachingMethod' | 'validationStatus'>,
   request: ReusableExampleMetadata,
 ) {
+  const missingCurriculumContext = [candidate.countryCode, candidate.curriculumKey, candidate.gradeLevel, candidate.teachingMethod, candidate.difficultyBand]
+    .some((value) => !value.trim() || /^(unknown|local curriculum)$/i.test(value.trim()));
   return candidate.validationStatus === 'technical_validated' || candidate.validationStatus === 'approved'
-    ? candidate.exerciseFamily === request.exerciseFamily
+    ? !missingCurriculumContext
+      && ![request.countryCode, request.curriculumKey, request.gradeLevel, request.teachingMethod, request.difficultyBand].some((value) => !value.trim() || /^(unknown|local curriculum)$/i.test(value.trim()))
+      && candidate.exerciseFamily === request.exerciseFamily
       && candidate.gradeLevel === request.gradeLevel
       && candidate.countryCode === request.countryCode
       && candidate.curriculumKey === request.curriculumKey
@@ -66,14 +127,11 @@ export function isReusableExampleSuitable(
 }
 
 function evaluateEquation(value: string) {
-  const match = value.replace(/[×xX]/g, '*').replace(/[÷]/g, '/').match(/^\s*([+-]?\d+(?:[.,]\d+)?)\s*([+\-*/])\s*([+-]?\d+(?:[.,]\d+)?)\s*=\s*([+-]?\d+(?:[.,]\d+)?)\s*$/);
-  if (!match) return false;
-  const left = finiteNumber(match[1]);
-  const right = finiteNumber(match[3]);
-  const expected = finiteNumber(match[4]);
-  if (left === null || right === null || expected === null || (match[2] === '/' && right === 0)) return false;
-  const actual = match[2] === '+' ? left + right : match[2] === '-' ? left - right : match[2] === '*' ? left * right : left / right;
-  return Math.abs(actual - expected) < 1e-9;
+  const [expression, expectedText] = value.split('=');
+  if (!expectedText || value.indexOf('=') !== value.lastIndexOf('=')) return false;
+  const actual = parseArithmetic(expression);
+  const expected = parseNumeric(expectedText.trim());
+  return Boolean(actual && expected && fractionKey(actual.result) === fractionKey(expected));
 }
 
 export function sanitizeReusableArtifact(artifact: GroupedRetryPractice): GroupedRetryPractice {
@@ -112,6 +170,22 @@ export function validateReusableArtifact(artifact: GroupedRetryPractice, request
   const check = sanitized.understandingCheck;
   if (!check || check.choices.length !== 3 || new Set(check.choices).size !== 3 || !check.choices.includes(check.correctChoice) || !check.question.trim() || !check.explanation.trim()) {
     return { valid: false, reason: 'invalid understanding check' };
+  }
+  const original = request.sourceSignature ? parseArithmetic(request.sourceSignature) : null;
+  const artifactText = JSON.stringify(sanitized);
+  const numericTokens = artifactText.match(/[+-]?\d+(?:[.,]\d+)?/g) ?? [];
+  if (original && numericTokens.some((token) => {
+    const value = parseNumeric(token);
+    return value !== null && fractionKey(value) === fractionKey(original.result);
+  })) return { valid: false, reason: 'artifact reveals the original homework answer' };
+  const example = parseArithmetic(sanitized.similarProblem);
+  const checkExpression = parseArithmetic(check.question);
+  const checkAnswer = parseNumeric(check.correctChoice);
+  if (!example || !checkExpression || !checkAnswer || checkExpression.operation !== example.operation || fractionKey(checkExpression.result) !== fractionKey(checkAnswer)) {
+    return { valid: false, reason: 'understanding check is mathematically inconsistent' };
+  }
+  if (checkExpression.signature === exampleSignature || hasOriginalHomeworkCollision(request.sourceSignature, checkExpression.signature)) {
+    return { valid: false, reason: 'understanding check repeats the worked example or original homework' };
   }
   return { valid: true, sanitized, exampleSignature };
 }
