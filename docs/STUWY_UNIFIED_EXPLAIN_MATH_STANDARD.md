@@ -89,18 +89,25 @@ geometry at 1440/1280px and 447/390/375px, with no horizontal scrolling or
 answer leakage at checkpoints. No database, Tutor workflow, AI provider or
 production deployment is involved in this prototype phase.
 
-## Phase 2.1 spacing correction
+## Potence digit alignment
 
-The potence operation is a compact, content-sized mathematical block. The
-dividend cells, a fixed separator gap of `0.4rem`, and the right-side divisor /
-quotient cells share one grid; the desktop container must not stretch the gap.
-The measured separator gap is 19px at the tested font size, approximately
-0.48 of a digit cell and within the required 0.3–0.5 range. Longer operands
-increase only the required number of cells. Intermediate work rows reuse the
-dividend grid, so products, subtractions and brought-down digits remain aligned
-with place value.
+The centered operation has three explicit tracks. The left track has a small
+subtraction-sign gutter and one cell per original dividend digit. The vertical
+rule starts at the end of that track and spans the divisor and quotient rows.
+The right track reserves the greater of the divisor and full quotient digit
+counts. The horizontal rule meets the right edge of the vertical rule and
+extends across the right track. Each visible quotient digit stays in its cell
+as later digits appear.
 
-The outer board allows only genuine content overflow, while the surrounding
-prototype columns use `min-width: 0` so narrow layouts do not create page-level
-horizontal scrolling. The initial event renders only the operation setup; it
-does not reveal future products, quotient digits or remainders.
+Work rows share the dividend's cell widths and origin. Each partial dividend,
+product and remainder ends in the original dividend column for its engine
+step. Bring-down markers use the column of the source digit. Step highlighting
+adds no padding or shift. Digits use tabular widths and the cell size can shrink
+with the board's available inline space. The operation retains its width and
+separator position while the explanation advances.
+
+Browser regression covers 84 ÷ 7, 347 ÷ 6, 1256 ÷ 12, 1005 ÷ 5, 804 ÷ 4 and
+12345 ÷ 123 at 1440, 1280, 447, 390 and 375px. Inspect initial, intermediate and
+completed frames for rule contact, place-value alignment, digit fit and
+horizontal overflow. Verify that unrevealed quotient digits stay out of the
+rendered board.
