@@ -111,3 +111,22 @@ Browser regression covers 84 ÷ 7, 347 ÷ 6, 1256 ÷ 12, 1005 ÷ 5, 804 ÷ 4 and
 completed frames for rule contact, place-value alignment, digit fit and
 horizontal overflow. Verify that unrevealed quotient digits stay out of the
 rendered board.
+
+## Continuous handwritten potence
+
+The dividend, connected rules and all written calculations share one grid.
+The first product goes immediately below the dividend digits it uses. Each
+subtraction line sits above its remainder. The next source digit appears
+beside that remainder in its original dividend column. The final remainder
+sits under the last subtraction line. A zero remainder gives way to the
+brought-down digit when the next partial dividend starts.
+
+The vertical rule spans the entire calculation. The quotient stays below
+the divisor and reserves a slot for each digit. Explanatory board notes and
+the completion equation sit below the grid. Temporary highlights apply to
+digits. The synchronized teacher panel remains the source of guidance.
+
+The browser regression walks every frame of 84 ÷ 7, 347 ÷ 6 and 1256 ÷ 12
+at 1440, 1280, 447, 390 and 375px. It verifies continuous rule geometry,
+the shared digit tracks, note placement, stable quotient slots and hidden
+checkpoint answers.

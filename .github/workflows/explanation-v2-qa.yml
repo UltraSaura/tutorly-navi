@@ -78,6 +78,7 @@ jobs:
           done
           node qa/explanation-v2-browser.mjs
           node qa/explanation-v2-player-browser.mjs
+          node qa/potence-division-browser.mjs
           node qa/staging-preview-browser.mjs
       - name: Verify standalone demo in production preview server
         run: |
