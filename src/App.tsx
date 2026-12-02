@@ -15,6 +15,7 @@ import { OverlayProvider } from "./context/OverlayContext";
 import { AdminPreviewProvider } from "./contexts/AdminPreviewContext";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { SimpleLanguageProvider } from "./context/SimpleLanguageContext";
+import { isExplanationDemoHost } from "./features/explanation-v2/previewAccess";
 
 // Layouts
 import MainLayout from "./components/layout/MainLayout";
@@ -112,6 +113,10 @@ const TeacherStudentDetail = lazy(() => import("./pages/teacher/TeacherStudentDe
 const TeacherTopicDetail = lazy(() => import("./pages/teacher/TeacherTopicDetail"));
 
 const isDev = import.meta.env.DEV;
+const canAccessUnifiedExplainPrototype = isExplanationDemoHost(
+  typeof window === 'undefined' ? '' : window.location.hostname,
+  isDev,
+);
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL ?? '';
 const isLocalSupabase = /^(https?:\/\/)?(127\.0\.0\.1|localhost)(:|\/|$)/i.test(supabaseUrl);
 const isStagingSupabase = supabaseUrl === 'https://sibprjxhbxahouejygeu.supabase.co';
@@ -283,7 +288,7 @@ const App = () => {
                         {isDev && (
                           <Route path="/dev/solid-gallery" element={<SolidVisualGalleryPage />} />
                         )}
-                        {isDev && (
+                        {canAccessUnifiedExplainPrototype && (
                           <Route path="/dev/stuwy-explain-unified" element={<UnifiedExplainPrototypePage />} />
                         )}
                         
