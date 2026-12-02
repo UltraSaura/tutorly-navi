@@ -8,7 +8,7 @@ SET request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
 SET request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}';
 SET test.permissions = 'content.read,content.write';
 DO $$
-DECLARE artifact jsonb;
+DECLARE artifact jsonb; row_status text; row_count integer;
 BEGIN
   artifact := jsonb_build_object(
     'schemaVersion','stuwy.unified-teaching.v1','artifactId','pg-fixture-33x4','authoredWith','ChatGPT',
@@ -26,14 +26,17 @@ BEGIN
   VALUES ('33*4','multiplication','place-value-column','fr','Cycle 3','MENE2504620A','CM1','fr','4cf5868c-d080-4ce0-8417-d2bd840297a0',
     'Poser et effectuer des multiplications de deux nombres entiers','two-digit-by-one-digit','French written multiplication with place-value columns and carries',
     'stuwy.unified-teaching.v1','unified_teaching',artifact,'technical_validated');
-  IF (SELECT validation_status FROM public.pedagogical_example_library WHERE example_signature='33*4') <> 'technical_validated' THEN RAISE EXCEPTION 'import status incorrect'; END IF;
-  IF EXISTS (SELECT 1 FROM public.pedagogical_example_library WHERE validation_status='approved') THEN RAISE EXCEPTION 'import auto-approved content'; END IF;
+  SELECT validation_status INTO row_status FROM public.pedagogical_example_library WHERE example_signature='33*4';
+  IF row_status <> 'technical_validated' THEN RAISE EXCEPTION 'import status incorrect'; END IF;
+  SELECT count(*) INTO row_count FROM public.pedagogical_example_library WHERE validation_status='approved';
+  IF row_count <> 0 THEN RAISE EXCEPTION 'import auto-approved content'; END IF;
   INSERT INTO public.pedagogical_example_library(example_signature,exercise_family,teaching_method,country_code,curriculum_key,curriculum_version,grade_level,language,
     learning_objective_id,learning_objective,difficulty_band,mathematical_convention,artifact_schema_version,artifact_kind,artifact,validation_status)
   SELECT example_signature,exercise_family,teaching_method,country_code,curriculum_key,curriculum_version,grade_level,language,learning_objective_id,learning_objective,difficulty_band,
     mathematical_convention,artifact_schema_version,artifact_kind,artifact,'technical_validated' FROM public.pedagogical_example_library WHERE example_signature='33*4'
     ON CONFLICT ON CONSTRAINT pedagogical_example_library_compatible_unique DO NOTHING;
-  IF (SELECT count(*) FROM public.pedagogical_example_library WHERE example_signature='33*4') <> 1 THEN RAISE EXCEPTION 'duplicate family was inserted'; END IF;
+  SELECT count(*) INTO row_count FROM public.pedagogical_example_library WHERE example_signature='33*4';
+  IF row_count <> 1 THEN RAISE EXCEPTION 'duplicate family was inserted'; END IF;
   BEGIN
     INSERT INTO public.pedagogical_example_library(example_signature,exercise_family,teaching_method,country_code,curriculum_key,curriculum_version,grade_level,language,
       learning_objective_id,learning_objective,difficulty_band,mathematical_convention,artifact_schema_version,artifact_kind,artifact,validation_status,pedagogical_approved_at,pedagogical_approved_by)
@@ -66,29 +69,32 @@ END $$;
 -- Publishing is separate and records the actual reviewer identity.
 SET test.permissions = 'content.read,content.write,content.publish';
 UPDATE public.pedagogical_example_library SET validation_status='approved',pedagogical_approved_at=now(),pedagogical_approved_by=auth.uid() WHERE example_signature='33*4';
-DO $$ BEGIN
-  IF (SELECT validation_status FROM public.pedagogical_example_library WHERE example_signature='33*4') <> 'approved' THEN RAISE EXCEPTION 'approval failed'; END IF;
+DO $$ DECLARE row_status text; BEGIN
+  SELECT validation_status INTO row_status FROM public.pedagogical_example_library WHERE example_signature='33*4';
+  IF row_status <> 'approved' THEN RAISE EXCEPTION 'approval failed'; END IF;
 END $$;
 
 -- Content edits invalidate approval; an editor cannot leave it approved.
 SET test.permissions = 'content.read,content.write';
 UPDATE public.pedagogical_example_library SET artifact=jsonb_set(artifact,'{artifactId}','"pg-fixture-edited"'),validation_status='technical_validated' WHERE example_signature='33*4';
-DO $$ BEGIN
-  IF (SELECT validation_status FROM public.pedagogical_example_library WHERE example_signature='33*4') <> 'technical_validated'
-    OR (SELECT pedagogical_approved_at FROM public.pedagogical_example_library WHERE example_signature='33*4') IS NOT NULL THEN RAISE EXCEPTION 'approval was not invalidated'; END IF;
+DO $$ DECLARE row_status text; approval_time timestamptz; BEGIN
+  SELECT validation_status,pedagogical_approved_at INTO row_status,approval_time FROM public.pedagogical_example_library WHERE example_signature='33*4';
+  IF row_status <> 'technical_validated' OR approval_time IS NOT NULL THEN RAISE EXCEPTION 'approval was not invalidated'; END IF;
 END $$;
 
 -- RLS hides content from a signed-in user without content.read/write permissions.
 RESET test.permissions;
-DO $$ BEGIN
-  IF (SELECT count(*) FROM public.pedagogical_example_library) <> 0 THEN RAISE EXCEPTION 'unauthorized read was allowed'; END IF;
+DO $$ DECLARE row_count integer; BEGIN
+  SELECT count(*) INTO row_count FROM public.pedagogical_example_library;
+  IF row_count <> 0 THEN RAISE EXCEPTION 'unauthorized read was allowed'; END IF;
   UPDATE public.pedagogical_example_library SET usage_count=usage_count+1 WHERE example_signature='33*4';
   IF FOUND THEN RAISE EXCEPTION 'unauthorized direct update was allowed'; END IF;
 END $$;
 RESET ROLE;
 
 -- The library family uniqueness constraint arbitrates concurrent duplicate imports.
-DO $$ BEGIN
-  IF (SELECT count(*) FROM pg_constraint WHERE conname='pedagogical_example_library_compatible_unique' AND contype='u') <> 1 THEN RAISE EXCEPTION 'compatible uniqueness constraint missing'; END IF;
+DO $$ DECLARE constraint_count integer; BEGIN
+  SELECT count(*) INTO constraint_count FROM pg_constraint WHERE conname='pedagogical_example_library_compatible_unique' AND contype='u';
+  IF constraint_count <> 1 THEN RAISE EXCEPTION 'compatible uniqueness constraint missing'; END IF;
 END $$;
 SELECT 'reusable library PostgreSQL acceptance passed' AS result;
