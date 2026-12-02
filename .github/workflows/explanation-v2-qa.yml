@@ -57,6 +57,10 @@ jobs:
           psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261202100000_reusable_pedagogical_example_library.sql
           psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261202100000_reusable_pedagogical_example_library.sql
           psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f qa/reusable-library-postgres-acceptance.sql
+          psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f qa/curriculum-applicability-postgres-bootstrap.sql
+          psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261202205643_curriculum_cycle3_2026_2027_applicability.sql
+          psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261202205643_curriculum_cycle3_2026_2027_applicability.sql
+          psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f qa/curriculum-applicability-postgres-acceptance.sql
   unit-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
