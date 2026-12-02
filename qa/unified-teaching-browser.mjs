@@ -93,6 +93,8 @@ try {
           assert(question?.trim(), `${expression}: checkpoint has no mathematical task`);
           assert.doesNotMatch(question, /resultat de cette étape|résultat de cette étape/i);
           const answer = answerFor(question);
+          const answerDisclosure = new RegExp(`(?:=\\s*${answer}\\b|(?:écris|inscris|note|réponse est)\\s+(?:(?:le|la)\\s+)?${answer}\\b)`, 'i');
+          assert.doesNotMatch(explanation, answerDisclosure, `${expression}: checkpoint answer leaked in teacher narration`);
           await submit(page, answer);
           assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
           await page.getByRole('button', { name: 'Suivant', exact: true }).click();
