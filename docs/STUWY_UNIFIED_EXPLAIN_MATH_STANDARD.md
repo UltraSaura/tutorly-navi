@@ -88,3 +88,19 @@ the potence separator, quotient alignment, intermediate product and remainder
 geometry at 1440/1280px and 447/390/375px, with no horizontal scrolling or
 answer leakage at checkpoints. No database, Tutor workflow, AI provider or
 production deployment is involved in this prototype phase.
+
+## Phase 2.1 spacing correction
+
+The potence operation is a compact, content-sized mathematical block. The
+dividend cells, a fixed separator gap of `0.4rem`, and the right-side divisor /
+quotient cells share one grid; the desktop container must not stretch the gap.
+The measured separator gap is 19px at the tested font size, approximately
+0.48 of a digit cell and within the required 0.3–0.5 range. Longer operands
+increase only the required number of cells. Intermediate work rows reuse the
+dividend grid, so products, subtractions and brought-down digits remain aligned
+with place value.
+
+The outer board allows only genuine content overflow, while the surrounding
+prototype columns use `min-width: 0` so narrow layouts do not create page-level
+horizontal scrolling. The initial event renders only the operation setup; it
+does not reveal future products, quotient digits or remainders.

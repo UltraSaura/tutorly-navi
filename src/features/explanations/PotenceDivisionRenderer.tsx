@@ -22,26 +22,32 @@ export function PotenceDivisionRenderer({ engine, stepIndex, stage, convention =
   const visibleSteps = engine.steps.filter(step => step.index < stepIndex || (step.index === stepIndex && includesCurrent));
   const quotientDigits = visibleSteps.filter(step => !step.omittedLeadingZero).map(step => step.quotientDigit);
   const quotient = quotientDigits.length ? quotientDigits.join('') : '';
+  const rightDigits = Math.max(String(engine.right).length, String(engine.quotient).length, 1);
   const workColumns = { gridTemplateColumns: `repeat(${dividendDigits.length}, minmax(1.8rem, 2.5rem))` };
+  const operationColumns = { gridTemplateColumns: `repeat(${dividendDigits.length}, minmax(1.8rem, 2.5rem)) 0.4rem repeat(${rightDigits}, minmax(1.8rem, 2.5rem))` };
+  const rightColumns = { gridTemplateColumns: `repeat(${rightDigits}, minmax(1.8rem, 2.5rem))` };
   const currentPartialDigits = current ? String(current.partialDividend).split('').map(Number) : [];
+  const rightAlignedDigits = (value: string) => Array.from({ length: rightDigits }, (_, index) => value[index - (rightDigits - value.length)] ?? '');
 
   return <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 shadow-inner dark:border-sky-900 dark:bg-sky-950/30" data-testid="potence-division-board" data-convention={convention}>
     <div className="mb-3 flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200"><span>Division posée · {convention}</span><span>{engine.left} ÷ {engine.right}</span></div>
-    <div className="mx-auto max-w-md overflow-hidden rounded-xl bg-white px-3 py-5 font-mono text-xl dark:bg-slate-950 sm:px-5">
-      <div className="grid grid-cols-[minmax(0,1fr)_2px_minmax(5rem,0.42fr)] items-end" data-testid="potence-structure">
+    <div className="mx-auto max-w-full overflow-x-auto rounded-xl bg-white px-3 py-5 font-mono text-xl dark:bg-slate-950 sm:px-5">
+      <div className="mx-auto w-max">
+      <div className="grid items-end" style={operationColumns} data-testid="potence-structure">
         <div className="grid min-w-0" style={workColumns} data-testid="potence-dividend-row">{dividendDigits.map((digit, index) => <span key={index} className={cn('flex min-h-10 items-center justify-center', current?.sourceDigit === digit && current.index === stepIndex && index >= dividendDigits.length - currentPartialDigits.length && 'rounded-lg bg-amber-100 text-amber-950')}>{digit}</span>)}</div>
-        <div className="h-12 border-l-2 border-slate-500" data-testid="potence-vertical-separator" />
-        <div className="flex min-h-10 items-center justify-center font-bold" data-testid="potence-divisor">{engine.right}</div>
+        <div className="h-12 w-0.5 justify-self-center border-l-2 border-slate-500" data-testid="potence-vertical-separator" />
+        <div className="grid min-h-10 items-center font-bold" style={rightColumns} data-testid="potence-divisor">{rightAlignedDigits(String(engine.right)).map((digit, index) => <span key={index} className="text-center">{digit}</span>)}</div>
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)_2px_minmax(5rem,0.42fr)]" data-testid="potence-quotient-row">
+      <div className="grid" style={operationColumns} data-testid="potence-quotient-row">
         <div />
-        <div className="h-12 border-l-2 border-slate-500" />
-        <div className="border-t-2 border-slate-500 pt-2 text-center font-bold" data-testid="potence-quotient">{quotient}</div>
+        <div className="h-12 w-0.5 justify-self-center border-l-2 border-slate-500" />
+        <div className="grid border-t-2 border-slate-500 pt-2 font-bold" style={rightColumns} data-testid="potence-quotient">{rightAlignedDigits(quotient).map((digit, index) => <span key={index} className="text-center">{digit}</span>)}</div>
       </div>
       <div className="mt-1 space-y-2" data-testid="potence-work-area">
         {visibleSteps.map(step => <DivisionWorkStep key={step.index} step={step} current={step.index === stepIndex} stage={step.index === stepIndex ? stage : 'subtract'} columns={dividendDigits.length} />)}
       </div>
       {stage === 'complete' && <p className="mt-4 text-center text-sm font-sans font-semibold text-emerald-700" data-testid="potence-completion">{engine.left} = {engine.right} × {engine.quotient} + {engine.remainder}</p>}
+      </div>
     </div>
   </div>;
 }
