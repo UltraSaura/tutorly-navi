@@ -5,13 +5,14 @@ import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
 import {
   buildUnifiedArtifactDraft,
   retrieveApprovedUnifiedTeachingArtifact,
+  resolveLibraryFirstExample,
   unifiedArtifactRowMatches,
   validateImportedUnifiedTeachingArtifact,
   type UnifiedArtifactLibraryRow,
 } from './unifiedTeachingArtifactLibrary';
 
 const authored = fixture as unknown as UnifiedTeachingArtifact;
-const metadata = authored.metadata;
+const metadata = { ...authored.metadata, objectiveId: '4cf5868c-d080-4ce0-8417-d2bd840297a0' };
 const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
 
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { functions: { invoke: invokeMock } } }));
@@ -56,16 +57,18 @@ describe('UnifiedTeachingArtifact library lifecycle without providers', () => {
 
   it('retrieves the approved stored artifact for another learner without an AI-provider call', async () => {
     const stored = makeRow('approved');
-    invokeMock.mockResolvedValue({ data: { artifact: stored.artifact, metadata: stored, id: stored.id, qualityScore: 0, usageCount: 2, providerCalls: 0 }, error: null });
+    invokeMock.mockResolvedValue({ data: { artifact: stored.artifact, metadata: stored, resolvedMetadata: metadata, id: stored.id, qualityScore: 0, usageCount: 2, providerCalls: 0 }, error: null });
     const [first, second] = await Promise.all([
-      retrieveApprovedUnifiedTeachingArtifact({ learnerId: 'learner-a', originalExpression: '44 × 9', metadata }),
-      retrieveApprovedUnifiedTeachingArtifact({ learnerId: 'learner-b', originalExpression: '44 × 9', metadata }),
+      retrieveApprovedUnifiedTeachingArtifact({ learnerId: 'learner-a', originalExpression: '44 × 9', language: 'fr', topicId: 'topic-id', objectiveId: metadata.objectiveId! }),
+      retrieveApprovedUnifiedTeachingArtifact({ learnerId: 'learner-b', originalExpression: '44 × 9', language: 'fr', topicId: 'topic-id', objectiveId: metadata.objectiveId! }),
     ]);
-    expect(first).toEqual(authored);
-    expect(second).toEqual(authored);
+    expect(first?.artifact).toEqual(authored);
+    expect(second?.artifact).toEqual(authored);
+    expect(second?.metadata).toEqual(metadata);
+    expect(resolveLibraryFirstExample(second, '44 × 3')).toBe('33 × 4');
     const unitsEventRef = multiplicationDigitEventRef(buildMultiplicationEngine(33, 4).digitSteps[0]);
-    expect(getUnifiedTeachingArtifactEvent(second!, unitsEventRef)).toEqual(authored.events.find(event => event.eventRef === unitsEventRef));
-    expect(getUnifiedTeachingArtifactEvent(second!, unitsEventRef)).toMatchObject({
+    expect(getUnifiedTeachingArtifactEvent(second!.artifact, unitsEventRef)).toEqual(authored.events.find(event => event.eventRef === unitsEventRef));
+    expect(getUnifiedTeachingArtifactEvent(second!.artifact, unitsEventRef)).toMatchObject({
       question: 'Combien font 3 × 4 ?',
       hints: authored.events[1].hints,
       visualAid: authored.events[1].visualAid,
@@ -76,6 +79,20 @@ describe('UnifiedTeachingArtifact library lifecycle without providers', () => {
       ['ai-chat', 'unifiedTeachingArtifactLookup', 'learner-a'],
       ['ai-chat', 'unifiedTeachingArtifactLookup', 'learner-b'],
     ]);
+    expect(invokeMock.mock.calls.map(([, request]) => request.body)).toEqual([
+      { requestMode: 'unifiedTeachingArtifactLookup', language: 'fr', learnerId: 'learner-a', originalExpression: '44 × 9', topicId: 'topic-id', objectiveId: metadata.objectiveId },
+      { requestMode: 'unifiedTeachingArtifactLookup', language: 'fr', learnerId: 'learner-b', originalExpression: '44 × 9', topicId: 'topic-id', objectiveId: metadata.objectiveId },
+    ]);
     expect(invokeMock.mock.results.every(result => result.type === 'return')).toBe(true);
+  });
+
+  it('fails safely when storage is not activated and never requests a provider fallback', async () => {
+    invokeMock.mockClear();
+    invokeMock.mockResolvedValue({ data: { unifiedTeachingArtifactUnavailable: true, reason: 'library_unavailable', providerCalls: 0 }, error: null });
+    await expect(retrieveApprovedUnifiedTeachingArtifact({ learnerId: 'learner-a', originalExpression: '44 × 9', language: 'fr', topicId: 'topic-id', objectiveId: metadata.objectiveId! })).resolves.toBeNull();
+    expect(invokeMock).toHaveBeenCalledTimes(1);
+    expect(invokeMock.mock.calls[0][1].body.requestMode).toBe('unifiedTeachingArtifactLookup');
+    expect(invokeMock.mock.calls[0][1].body).not.toHaveProperty('modelId');
+    expect(resolveLibraryFirstExample(null, '44 × 3')).toBe('44 × 3');
   });
 });

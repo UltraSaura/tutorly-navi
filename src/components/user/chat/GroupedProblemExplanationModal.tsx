@@ -261,6 +261,7 @@ const GroupedProblemExplanationModal = ({
     grade: gradeSource === 'student_profile' ? activeLevel : profile?.levelCode,
     language,
     objectiveId: primarySkillMatch?.objectiveId,
+    topicId: primarySkillMatch?.topicId,
     subject: detectedSubjectSlug || undefined,
   });
   const useUnifiedTutor = isUnifiedTutorExplainEnabled() && supportsUnifiedTutorLanguage(language) && Boolean(unifiedExpression && hasMinimumUnifiedStudentContext(unifiedStudentContext));

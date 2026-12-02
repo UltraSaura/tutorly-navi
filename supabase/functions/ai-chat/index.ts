@@ -231,6 +231,8 @@ serve(async (req) => {
       learnerId,
       originalExpression,
       artifactMetadata,
+      topicId,
+      objectiveId,
       maxTokens = 800  // Default to 800 for backward compatibility
     } = parsedBody;
 
@@ -238,11 +240,14 @@ serve(async (req) => {
     // initiated by the privileged admin/teacher generator and must use the
     // corresponding privileged contract instead of pretending to be a child.
     let authenticatedLearnerId: string | null = null;
+    let authenticatedLearnerClient: any = null;
     if (requestMode === 'lessonGeneration') {
       await requireLessonGenerationAccess(req);
     } else if (requestMode === 'unifiedTeachingArtifactLookup') {
       try {
-        authenticatedLearnerId = (await requireLearner(req, typeof learnerId === 'string' ? learnerId : undefined)).learnerId;
+        const learnerAccess = await requireLearner(req, typeof learnerId === 'string' ? learnerId : undefined);
+        authenticatedLearnerId = learnerAccess.learnerId;
+        authenticatedLearnerClient = learnerAccess.client;
       } catch {
         return new Response(JSON.stringify({ error: 'Authenticated learner context required' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
@@ -285,31 +290,88 @@ serve(async (req) => {
     }
 
     if (requestMode === 'unifiedTeachingArtifactLookup') {
-      const requiredMetadata = ['countryCode', 'curriculum', 'curriculumVersion', 'schoolLevel', 'language', 'learningObjective', 'teachingMethod', 'mathematicalConvention', 'difficultyBand'];
-      if (!authenticatedLearnerId || typeof originalExpression !== 'string' || !artifactMetadata || typeof artifactMetadata !== 'object'
-        || requiredMetadata.some((field) => typeof artifactMetadata[field] !== 'string' || !artifactMetadata[field].trim())
-        || !['fr', 'en'].includes(artifactMetadata.language)) {
-        return new Response(JSON.stringify({ unifiedTeachingArtifactUnavailable: true, reason: 'incomplete_curriculum_context' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
-      }
+      const unavailable = (reason: string) => new Response(JSON.stringify({ unifiedTeachingArtifactUnavailable: true, reason }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      if (!authenticatedLearnerId || !authenticatedLearnerClient || typeof originalExpression !== 'string'
+        || typeof topicId !== 'string' || !/^[0-9a-f-]{36}$/i.test(topicId)
+        || typeof objectiveId !== 'string' || !/^[0-9a-f-]{36}$/i.test(objectiveId)
+        || !['fr', 'en'].includes(language)) return unavailable('incomplete_curriculum_context');
+      const expressionMatch = originalExpression.trim().match(/^(\d+)\s*(?:×|\*|[xX])\s*(\d+)$/);
+      if (!expressionMatch) return unavailable('unsupported_original_expression');
       const source = reusableExpressionValue(originalExpression);
-      if (!source) return new Response(JSON.stringify({ unifiedTeachingArtifactUnavailable: true, reason: 'unsupported_original_expression' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      if (!source || source.operation !== '*') return unavailable('unsupported_original_expression');
+      const left = Number(expressionMatch[1]);
+      const right = Number(expressionMatch[2]);
+      if (!Number.isSafeInteger(left) || !Number.isSafeInteger(right) || !Number.isSafeInteger(left * right)) return unavailable('unsupported_original_expression');
+      // Resolve curriculum exclusively from the authenticated learner profile and linked curriculum records.
+      const { data: learnerProfile, error: profileError } = await authenticatedLearnerClient.from('users')
+        .select('curriculum_country_code,curriculum_level_code').eq('id', authenticatedLearnerId).maybeSingle();
+      if (profileError || !learnerProfile?.curriculum_country_code || !learnerProfile?.curriculum_level_code) return unavailable('learner_curriculum_unavailable');
+      const countryCode = String(learnerProfile.curriculum_country_code).toLowerCase();
+      const gradeCode = String(learnerProfile.curriculum_level_code).toLowerCase();
+      if (countryCode !== 'fr') return unavailable('unsupported_curriculum');
+      const { data: topic, error: topicError } = await authenticatedLearnerClient.from('topics')
+        .select('id,curriculum_country_code,curriculum_level_code,curriculum_subject_id_uuid').eq('id', topicId).maybeSingle();
+      if (topicError || !topic || String(topic.curriculum_country_code || '').toLowerCase() !== countryCode
+        || String(topic.curriculum_level_code || '').toLowerCase() !== gradeCode) return unavailable('topic_not_compatible');
+      const { data: link, error: linkError } = await authenticatedLearnerClient.from('topic_objective_links')
+        .select('objective_id,objective_id_uuid').eq('topic_id', topicId).or(`objective_id.eq.${objectiveId},objective_id_uuid.eq.${objectiveId}`).maybeSingle();
+      if (linkError || !link) return unavailable('objective_not_linked_to_topic');
+      const linkedId = link.objective_id_uuid || link.objective_id;
+      const { data: objective, error: objectiveError } = await authenticatedLearnerClient.from('objectives')
+        .select('id,id_new,text,level,subject_id_uuid').or(`id.eq.${linkedId},id_new.eq.${linkedId}`).maybeSingle();
+      if (objectiveError || !objective || String(objective.level).toLowerCase() !== gradeCode
+        || !topic.curriculum_subject_id_uuid || objective.subject_id_uuid !== topic.curriculum_subject_id_uuid
+        || !/(multipli|produit)/i.test(objective.text || '')) return unavailable('objective_not_compatible');
+      const { data: subject, error: subjectError } = await authenticatedLearnerClient.from('subjects')
+        .select('id,slug,country_code').eq('id', objective.subject_id_uuid).maybeSingle();
+      if (subjectError || !subject || !['mathematiques', 'math'].includes(String(subject.slug).toLowerCase())
+        || String(subject.country_code || countryCode).toLowerCase() !== countryCode) return unavailable('subject_not_compatible');
+      const now = new Date();
+      const schoolYearStart = now.getUTCMonth() >= 8 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+      const schoolYear = `${schoolYearStart}-${schoolYearStart + 1}`;
+      const today = now.toISOString().slice(0, 10);
+      const { data: applicability, error: applicabilityError } = await authenticatedLearnerClient.from('curriculum_applicability')
+        .select('edition_id,status,school_year,valid_from,valid_until,level,subject').eq('level', gradeCode.toUpperCase()).eq('school_year', schoolYear)
+        .eq('status', 'en_vigueur').eq('subject', 'mathematiques').lte('valid_from', today);
+      if (applicabilityError || !applicability?.length) return unavailable('no_current_curriculum_applicability');
+      const currentApplicability = applicability.filter((row: any) => !row.valid_until || row.valid_until > today);
+      const editionIds = [...new Set(currentApplicability.map((row: any) => row.edition_id))];
+      if (editionIds.length !== 1) return unavailable('no_unique_current_curriculum_applicability');
+      const { data: edition, error: editionError } = await authenticatedLearnerClient.from('curriculum_edition')
+        .select('id,cycle,bo_url,status,subject_id').eq('id', editionIds[0]).maybeSingle();
+      if (editionError || !edition || edition.status !== 'active' || edition.subject_id !== subject.id) return unavailable('curriculum_edition_unavailable');
+      let curriculumVersion = '';
+      try { const officialRef = new URL(edition.bo_url || '').pathname.split('/').filter(Boolean).at(-1) || ''; if (/^MENE\d{7}[A-Z]$/i.test(officialRef)) curriculumVersion = officialRef.toUpperCase(); } catch { /* Missing official source version fails closed. */ }
+      const cycleMatch = String(edition.cycle).match(/^cycle\s+(\d+)$/i);
+      if (!curriculumVersion || !cycleMatch) return unavailable('official_curriculum_version_unavailable');
+      const leftDigits = String(left).length;
+      const rightDigits = String(right).length;
+      const digitLabel = (count: number) => ({ 1: 'one', 2: 'two', 3: 'three', 4: 'four', 5: 'five' } as Record<number, string>)[count] || String(count);
+      const resolvedMetadata = {
+        countryCode, curriculum: `Cycle ${cycleMatch[1]}`, curriculumVersion,
+        schoolLevel: gradeCode.toUpperCase(), language,
+        objectiveId: objective.id, learningObjective: String(objective.text).trim(),
+        teachingMethod: 'place-value-column',
+        mathematicalConvention: 'French written multiplication with place-value columns and carries',
+        difficultyBand: `${digitLabel(Math.max(leftDigits, rightDigits))}-digit-by-${digitLabel(Math.min(leftDigits, rightDigits))}-digit`,
+      };
       const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-      if (!serviceRoleKey) return new Response(JSON.stringify({ unifiedTeachingArtifactUnavailable: true, reason: 'library_unavailable' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      if (!serviceRoleKey) return unavailable('library_unavailable');
       const library = createClient(Deno.env.get('SUPABASE_URL')!, serviceRoleKey);
       const { data: rows, error: lookupError } = await library.from('pedagogical_example_library')
         .select('id, example_signature, country_code, curriculum_key, curriculum_version, grade_level, language, learning_objective_id, learning_objective, teaching_method, mathematical_convention, difficulty_band, artifact_schema_version, artifact_kind, artifact, quality_score, usage_count')
         .eq('artifact_kind', 'unified_teaching')
         .eq('validation_status', 'approved')
-        .eq('country_code', artifactMetadata.countryCode)
-        .eq('curriculum_key', artifactMetadata.curriculum)
-        .eq('curriculum_version', artifactMetadata.curriculumVersion)
-        .eq('grade_level', artifactMetadata.schoolLevel)
-        .eq('language', artifactMetadata.language)
-        .eq('learning_objective_id', artifactMetadata.objectiveId ?? '')
-        .eq('learning_objective', artifactMetadata.learningObjective)
-        .eq('teaching_method', artifactMetadata.teachingMethod)
-        .eq('mathematical_convention', artifactMetadata.mathematicalConvention)
-        .eq('difficulty_band', artifactMetadata.difficultyBand)
+        .eq('country_code', resolvedMetadata.countryCode)
+        .eq('curriculum_key', resolvedMetadata.curriculum)
+        .eq('curriculum_version', resolvedMetadata.curriculumVersion)
+        .eq('grade_level', resolvedMetadata.schoolLevel)
+        .eq('language', resolvedMetadata.language)
+        .eq('learning_objective_id', resolvedMetadata.objectiveId)
+        .eq('learning_objective', resolvedMetadata.learningObjective)
+        .eq('teaching_method', resolvedMetadata.teachingMethod)
+        .eq('mathematical_convention', resolvedMetadata.mathematicalConvention)
+        .eq('difficulty_band', resolvedMetadata.difficultyBand)
         .eq('artifact_schema_version', 'stuwy.unified-teaching.v1')
         .order('quality_score', { ascending: false }).order('usage_count', { ascending: false }).limit(24);
       if (lookupError) {
@@ -337,6 +399,7 @@ serve(async (req) => {
       return new Response(JSON.stringify({
         artifact: artifactRow.artifact,
         metadata: artifactRow,
+        resolvedMetadata,
         id: artifactRow.id,
         qualityScore: artifactRow.quality_score,
         usageCount: artifactRow.usage_count,

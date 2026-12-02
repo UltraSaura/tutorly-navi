@@ -133,19 +133,23 @@ export function unifiedArtifactRowMatches(row: UnifiedArtifactLibraryRow, metada
 export async function retrieveApprovedUnifiedTeachingArtifact(input: {
   learnerId: string;
   originalExpression: string;
-  metadata: UnifiedArtifactLibraryMetadata;
-}): Promise<UnifiedTeachingArtifact | null> {
+  language: 'fr' | 'en';
+  topicId?: string;
+  objectiveId?: string;
+}): Promise<{ artifact: UnifiedTeachingArtifact; metadata: UnifiedArtifactLibraryMetadata } | null> {
   const { data, error } = await supabase.functions.invoke('ai-chat', {
     body: {
       requestMode: 'unifiedTeachingArtifactLookup',
-      modelId: 'stored-artifact-lookup',
-      language: input.metadata.language,
+      language: input.language,
       learnerId: input.learnerId,
       originalExpression: input.originalExpression,
-      artifactMetadata: input.metadata,
+      topicId: input.topicId,
+      objectiveId: input.objectiveId,
     },
   });
   if (error || !data || data.unifiedTeachingArtifactUnavailable) return null;
+  const resolvedMetadata = data.resolvedMetadata as UnifiedArtifactLibraryMetadata | undefined;
+  if (!resolvedMetadata || resolvedMetadata.language !== input.language) return null;
   const checked = validateImportedUnifiedTeachingArtifact(data.artifact);
   if (!checked.artifact || checked.issues.length || !unifiedArtifactRowMatches({
     ...data.metadata,
@@ -155,8 +159,15 @@ export async function retrieveApprovedUnifiedTeachingArtifact(input: {
     validation_status: 'approved',
     quality_score: data.qualityScore ?? 0,
     usage_count: data.usageCount ?? 0,
-  } as UnifiedArtifactLibraryRow, input.metadata, input.originalExpression)) return null;
-  return checked.artifact;
+  } as UnifiedArtifactLibraryRow, resolvedMetadata, input.originalExpression)) return null;
+  return { artifact: checked.artifact, metadata: resolvedMetadata };
+}
+
+export function resolveLibraryFirstExample(
+  hit: { artifact: UnifiedTeachingArtifact } | null,
+  safeFallbackExpression: string,
+) {
+  return hit?.artifact.canonicalExample.expression ?? safeFallbackExpression;
 }
 
 export function metadataForUnifiedArtifact(artifact: UnifiedTeachingArtifact): UnifiedArtifactLibraryMetadata {

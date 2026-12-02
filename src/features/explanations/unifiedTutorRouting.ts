@@ -75,6 +75,7 @@ export function buildUnifiedStudentContext(input: {
   subject?: string;
   objective?: string;
   objectiveId?: string;
+  topicId?: string;
   learningObjective?: string;
   teachingMethod?: string;
   mathematicalConvention?: string;
@@ -92,6 +93,7 @@ export function buildUnifiedStudentContext(input: {
     subject: input.subject,
     objective: input.objective,
     objectiveId: input.objectiveId,
+    topicId: input.topicId,
     learningObjective: input.learningObjective,
     teachingMethod: input.teachingMethod,
     mathematicalConvention: input.mathematicalConvention,

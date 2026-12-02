@@ -9,7 +9,7 @@ import { PotenceDivisionRenderer, type PotenceStage } from '@/features/explanati
 import externalMultiplicationArtifactJson from '@/features/explanations/fixtures/multiplication-33x4.chatgpt.json';
 import { divisionFeedback, divisionHints, divisionSupport, previewDivisionContext, teachDivision } from '@/features/explanations/divisionPedagogy';
 import { getUnifiedTeachingArtifactEvent, multiplicationDigitEventRef, validateUnifiedTeachingArtifact, type UnifiedTeachingArtifact, type UnifiedTeachingArtifactEvent } from '@/features/explanations/unifiedTeachingArtifact';
-import { retrieveApprovedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
+import { resolveLibraryFirstExample, retrieveApprovedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum, type StepNarration } from '@/features/explanations/unifiedTeachingNarration';
 
@@ -29,6 +29,7 @@ export interface UnifiedExplainStudentContext {
   subject?: string;
   objective?: string;
   objectiveId?: string;
+  topicId?: string;
   learningObjective?: string;
   teachingMethod?: string;
   mathematicalConvention?: string;
@@ -113,7 +114,7 @@ function UnifiedMathBoard({ engine, event, expression, revealCheckpoint }: { eng
   </div></div>;
 }
 
-export function UnifiedExplainSession({ initialExpression = '33 × 4', studentContext, originalHomeworkText, onRetryOriginal }: UnifiedExplainSessionProps = {}) {
+function UnifiedExplainSessionCore({ initialExpression = '33 × 4', studentContext, originalHomeworkText, onRetryOriginal, preloadedArtifact, resolvedArtifactMetadata }: UnifiedExplainSessionProps & { preloadedArtifact?: UnifiedTeachingArtifact | null; resolvedArtifactMetadata?: UnifiedArtifactLibraryMetadata | null }) {
   const demoMode = !studentContext;
   const [selectedExpression, setSelectedExpression] = useState<string>(initialExpression);
   const [eventIndex, setEventIndex] = useState(0);
@@ -127,7 +128,6 @@ export function UnifiedExplainSession({ initialExpression = '33 × 4', studentCo
   const [divisionGrade, setDivisionGrade] = useState<'CM1' | 'CM2'>(studentContext?.grade === 'CM1' ? 'CM1' : 'CM2');
   const [independent, setIndependent] = useState(false);
   const [methodHelp, setMethodHelp] = useState(false);
-  const [storedTeachingArtifact, setStoredTeachingArtifact] = useState<UnifiedTeachingArtifact | null>(null);
   const parsed = parsePrototypeExpression(selectedExpression);
   const engine = useMemo(() => buildPrototypeEngine(parsed.operation, parsed.left, parsed.right), [parsed.operation, parsed.left, parsed.right]);
   const events = useMemo(() => buildEvents(engine), [engine]);
@@ -157,31 +157,9 @@ export function UnifiedExplainSession({ initialExpression = '33 × 4', studentCo
   const expected = divisionStep?.quotientDigit ?? multiplicationStep?.intermediate ?? columnStep?.intermediate ?? 0;
   const canAdvance = !paused && (!checkpoint || checkpointRevealed);
   const divisionStage = event.kind === 'calculation' ? event.divisionStage : undefined;
-  const learnerArtifactMetadata: UnifiedArtifactLibraryMetadata | null = useMemo(() => studentContext?.countryCode && studentContext.curriculum && studentContext.curriculumVersion && studentContext.grade && studentContext.learningObjective && studentContext.teachingMethod && studentContext.mathematicalConvention && studentContext.difficultyBand
-    ? {
-      countryCode: studentContext.countryCode,
-      curriculum: studentContext.curriculum,
-      curriculumVersion: studentContext.curriculumVersion,
-      schoolLevel: studentContext.grade,
-      language: studentContext.language,
-      learningObjective: studentContext.learningObjective,
-      objectiveId: studentContext.objectiveId ?? null,
-      teachingMethod: studentContext.teachingMethod,
-      mathematicalConvention: studentContext.mathematicalConvention,
-      difficultyBand: studentContext.difficultyBand,
-    }
-    : null, [studentContext?.countryCode, studentContext?.curriculum, studentContext?.curriculumVersion, studentContext?.grade, studentContext?.language, studentContext?.learningObjective, studentContext?.objectiveId, studentContext?.teachingMethod, studentContext?.mathematicalConvention, studentContext?.difficultyBand]);
+  const learnerArtifactMetadata = resolvedArtifactMetadata ?? null;
   const originalExpression = originalHomeworkText ? extractExpressionFromText(originalHomeworkText) : null;
-  const studentLearnerId = studentContext?.learnerId;
-  useEffect(() => {
-    let active = true;
-    setStoredTeachingArtifact(null);
-    if (!studentLearnerId || !learnerArtifactMetadata || !originalExpression || !multiplicationEngine) return () => { active = false; };
-    void retrieveApprovedUnifiedTeachingArtifact({ learnerId: studentLearnerId, originalExpression, metadata: learnerArtifactMetadata })
-      .then(artifact => { if (active) setStoredTeachingArtifact(artifact); });
-    return () => { active = false; };
-  }, [studentLearnerId, learnerArtifactMetadata, originalExpression, selectedExpression, multiplicationEngine]);
-  const candidateArtifact = !studentContext ? externalMultiplicationArtifact : storedTeachingArtifact;
+  const candidateArtifact = !studentContext ? externalMultiplicationArtifact : preloadedArtifact ?? null;
   const artifactIssues = multiplicationEngine && candidateArtifact && selectedExpression === candidateArtifact.canonicalExample.expression
     ? validateUnifiedTeachingArtifact(candidateArtifact, multiplicationEngine, selectedExpression)
     : [];
@@ -263,6 +241,33 @@ export function UnifiedExplainSession({ initialExpression = '33 × 4', studentCo
   return <main className={demoMode ? "min-h-screen bg-[#F7F8FC] px-4 pb-24 pt-6 text-[#17213C] dark:bg-slate-950 dark:text-slate-100" : "min-h-0 bg-transparent text-foreground"}><PageMeta title="Stuwy Explain · Prototype unifié" description="Prototype Stuwy Explain avec explication et animation synchronisées." />{demoMode && <div className="mx-auto max-w-5xl"><header className="mb-5"><p className="text-sm font-bold text-[#087F68]">Prototype phase 2 · Stuwy Explain</p><h1 className="mt-1 text-2xl font-extrabold sm:text-3xl">Une seule explication, du calcul à l’essai</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[#667085] dark:text-slate-300">Nous travaillons avec un exemple différent : <strong>{selectedExpression}</strong>. Le tableau, l’explication et tes questions avancent ensemble.</p></header></div>}<div className={demoMode ? "mx-auto max-w-5xl" : "w-full"}><section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6" data-testid={demoMode ? "unified-explain-prototype" : "unified-explain-tutor-session"}><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{demoMode ? `Exemple similaire · ${isDivision ? divisionGrade : metadata.grade} · ${metadata.language.toUpperCase()}` : `Exemple similaire · ${studentContext?.grade ?? ""} · ${studentContext?.language.toUpperCase()}`}</p><h2 className="mt-1 text-xl font-bold">{title}</h2></div><span className="rounded-full bg-teal-50 px-3 py-1 text-sm font-semibold text-teal-800 dark:bg-teal-950/40 dark:text-teal-200">Étape {eventIndex} / {events.length - 1}</span></div>{demoMode && <div className="mb-5 flex flex-wrap gap-2" aria-label="Choisir un exemple">{examples.map(expression => <Button key={expression} type="button" size="sm" variant={selectedExpression === expression ? 'default' : 'outline'} onClick={() => selectExpression(expression)}>{expression}</Button>)}</div>}{demoMode && isDivision && <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><label htmlFor="division-preview-grade">Profil de démonstration</label><select id="division-preview-grade" className="rounded border bg-background px-2 py-1" value={divisionGrade} onChange={event => setDivisionGrade(event.target.value === 'CM1' ? 'CM1' : 'CM2')}><option value="CM1" disabled={selectedExpression === '1256 ÷ 12'}>France · CM1</option><option value="CM2">France · CM2</option></select>{selectedExpression === '1256 ÷ 12' && <span>Approfondissement · diviseur à deux chiffres</span>}</div>}<div className="mb-5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuemin={0} aria-valuemax={events.length - 1} aria-valuenow={eventIndex}><div className="h-full rounded-full bg-teal-500 transition-all" style={{ width: `${(eventIndex / Math.max(1, events.length - 1)) * 100}%` }} /></div><div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start"><div className="order-2 min-w-0 space-y-4 lg:order-1"><div className="rounded-xl border border-teal-100 bg-teal-50 p-4 dark:border-teal-900 dark:bg-teal-950/30"><p className="text-xs font-bold uppercase tracking-wide text-teal-800 dark:text-teal-200" data-testid="teaching-content-provenance">{artifactUsable ? 'Explication du professeur · contenu externe validé' : 'Explication du professeur'}</p><p className="mt-2 text-base leading-7 text-slate-800 dark:text-slate-100" data-testid="unified-teacher-text" data-content-source={artifactUsable ? 'external-validated' : 'engine-derived'}>{explanation}</p>{authoredEvent?.visualAid && <p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300" data-testid="authored-visual-aid">{authoredEvent.visualAid.description}</p>}</div>{checkpoint && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/30" data-testid="unified-checkpoint"><p className="text-xs font-bold uppercase tracking-wide text-amber-800 dark:text-amber-200">À toi</p><h3 className="mt-2 font-bold" data-testid="unified-checkpoint-question">{checkpointQuestion}</h3><form className="mt-3 flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); submitAnswer(); }}><input aria-label="Ta réponse" inputMode="numeric" value={answer} onChange={event => setAnswer(event.target.value)} className="h-11 min-w-0 flex-1 rounded-md border border-amber-300 bg-white px-3 text-slate-900" placeholder="Ta réponse" /><Button type="submit" disabled={!answer.trim()}>Valider</Button></form>{feedback && <p role="status" className={cn('mt-3 text-sm font-medium', feedback.startsWith('Correct') ? 'text-emerald-700' : 'text-rose-700')} data-testid="unified-feedback">{feedback}</p>}<div className="mt-3 flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={() => setHintLevel(level => Math.min(2, level + 1))}><Lightbulb className="mr-1 h-4 w-4" />Indice {hintLevel > 0 ? `(${hintLevel}/2)` : ''}</Button>{guided && <span className="rounded-md bg-white px-3 py-2 text-sm text-slate-700 shadow-sm dark:bg-slate-900 dark:text-slate-200" data-testid="guided-demonstration">{authoredEvent?.remediation?.afterRepeatedErrors ?? (divisionStep && engine.operation === 'division' ? divisionSupport(divisionStep, engine.right) : `Démonstration guidée : ${checkpointQuestion} ${expected}.`)}</span>}</div>{hintLevel > 0 && <p className="mt-2 text-sm text-amber-900 dark:text-amber-100" data-testid="unified-hint">{hints[hintLevel - 1]}</p>}{divisionStep && engine.operation === 'division' && (checkpointRevealed
     ? <Button className="mt-3" type="button" size="sm" variant="outline" onClick={() => { moveTo(eventIndex + 1); setIndependent(true); }}>Poursuivre en autonomie</Button>
     : <DivisionCheckpointHelp key={eventIndex} divisor={engine.right} step={divisionStep} showMethod={methodHelp} onShowMethod={() => setMethodHelp(true)} canDemonstrate={attempts >= 2} onDemonstrate={() => setGuided(true)} />)}</div>}{event.kind === 'complete' && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30" data-testid="unified-complete"><div className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-5 w-5 text-emerald-700" /><div><h3 className="font-bold">Méthode terminée</h3><p className="mt-1 text-sm leading-6">Tu peux maintenant retourner à ton exercice original et essayer seul.</p></div></div><Button type="button" className="mt-4 w-full" onClick={() => onRetryOriginal ? onRetryOriginal() : window.history.back()}>Retourner à mon exercice original</Button></div>}</div><div className="order-1 min-w-0 lg:order-2"><UnifiedMathBoard engine={engine} event={event} expression={selectedExpression} revealCheckpoint={checkpointRevealed} /><div className="mt-4 flex flex-wrap items-center justify-center gap-2" aria-label="Contrôles de l’explication"><Button type="button" variant="outline" size="sm" onClick={() => { setIndependent(false); moveTo(0); }}><RotateCcw className="mr-1 h-4 w-4" />Rejouer</Button><Button type="button" variant="outline" size="sm" disabled={eventIndex === 0} onClick={() => moveTo(eventIndex - 1)}><ChevronLeft className="mr-1 h-4 w-4" />Précédent</Button><Button type="button" variant="outline" size="sm" onClick={() => { setAutoPlaying(value => !value); setPaused(false); }}>{autoPlaying ? <Pause className="mr-1 h-4 w-4" /> : <Play className="mr-1 h-4 w-4" />}{autoPlaying ? 'Arrêter la lecture' : 'Lecture automatique'}</Button><Button type="button" variant="outline" size="sm" onClick={() => setPaused(value => !value)}>{paused ? <Play className="mr-1 h-4 w-4" /> : <Pause className="mr-1 h-4 w-4" />}{paused ? 'Reprendre' : 'Pause'}</Button><Button type="button" size="sm" disabled={!canAdvance || eventIndex === events.length - 1} onClick={() => moveTo(eventIndex + 1)}>Suivant<ChevronRight className="ml-1 h-4 w-4" /></Button></div><p className="mt-2 text-center text-xs text-slate-500" aria-live="polite">{paused ? 'Séquence en pause' : autoPlaying ? 'Lecture automatique synchronisée' : 'Séquence en pause manuelle'}</p></div></div></section></div></main>;
+}
+
+/** Resolve a compatible approved library artifact before mounting the interactive session. */
+export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
+  const { initialExpression = '33 × 4', studentContext, originalHomeworkText } = props;
+  const originalExpression = originalHomeworkText ? extractExpressionFromText(originalHomeworkText) : null;
+  const learnerId = studentContext?.learnerId;
+  const language = studentContext?.language ?? 'fr';
+  const topicId = studentContext?.topicId;
+  const objectiveId = studentContext?.objectiveId;
+  const hasStudentContext = Boolean(studentContext);
+  const [resolution, setResolution] = useState<{ key: string; expression: string; artifact: UnifiedTeachingArtifact | null; metadata: UnifiedArtifactLibraryMetadata | null } | null>(null);
+  const key = `${learnerId ?? 'demo'}:${originalExpression ?? initialExpression}:${topicId ?? ''}:${objectiveId ?? ''}:${language}`;
+  useEffect(() => {
+    let active = true;
+    if (!hasStudentContext || !originalExpression || !learnerId) {
+      setResolution({ key, expression: initialExpression, artifact: null, metadata: null });
+      return () => { active = false; };
+    }
+    setResolution(null);
+    void retrieveApprovedUnifiedTeachingArtifact({ learnerId, originalExpression, language, topicId, objectiveId })
+      .then((hit) => { if (active) setResolution({ key, expression: resolveLibraryFirstExample(hit, initialExpression), artifact: hit?.artifact ?? null, metadata: hit?.metadata ?? null }); })
+      .catch(() => { if (active) setResolution({ key, expression: initialExpression, artifact: null, metadata: null }); });
+    return () => { active = false; };
+  }, [key, hasStudentContext, learnerId, language, topicId, objectiveId, originalExpression, initialExpression]);
+  if (!resolution || resolution.key !== key) return <div className="p-4 text-sm" role="status">{studentContext?.language === 'fr' ? 'Recherche d’un exemple pédagogique…' : 'Looking for a teaching example…'}</div>;
+  return <UnifiedExplainSessionCore {...props} initialExpression={resolution.expression} preloadedArtifact={resolution.artifact} resolvedArtifactMetadata={resolution.metadata} />;
 }
 
 function DivisionCheckpointHelp({ divisor, step, showMethod, onShowMethod, canDemonstrate, onDemonstrate }: {

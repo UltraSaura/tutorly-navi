@@ -30,6 +30,33 @@ permissions:
   contents: read
 
 jobs:
+  reusable-library-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: stuwy_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d stuwy_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Replay library migration twice and verify database guards
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f qa/reusable-library-postgres-bootstrap.sql
+          psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261202100000_reusable_pedagogical_example_library.sql
+          psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261202100000_reusable_pedagogical_example_library.sql
+          psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f qa/reusable-library-postgres-acceptance.sql
   unit-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -44,7 +71,7 @@ jobs:
       - name: Exact math and lesson parser tests
         run: npx vitest run src/components/math/MathText.test.tsx src/features/explanation-v2/math.test.ts src/features/explanation-v2/lessonIntegration.test.ts src/features/explanation-v2/previewAccess.test.ts src/features/explanation-v2/pedagogicalQuestions.test.ts src/features/explanation-v2/MathDemonstration.test.ts src/features/explanation-v2/equationSolver.test.ts src/features/explanation-v2/equationTermVisual.test.ts src/features/explanation-v2/equationStepInstruction.test.ts src/types/lesson-generator.test.ts src/types/lesson-v21-contract.test.ts src/types/interactive-lesson-contract.integration.test.ts src/services/lessonVersionWorkflow.test.ts src/services/lessonVersionWorkflow.timeTopic.test.ts src/pages/admin/StagingLessonWorkflowPage.test.ts src/components/learning/LessonV2Player.test.ts
       - name: Unified arithmetic and teaching tests
-        run: npx vitest run src/features/explanations/unifiedTeachingArtifact.test.ts src/features/explanations/unifiedTeachingArtifactLibrary.integration.test.ts src/features/explanations/unifiedTutorRouting.test.ts src/features/explanations/unifiedTeachingNarration.test.ts src/features/explanations/divisionPedagogy.test.ts src/utils/unifiedArithmeticEngine.test.ts src/utils/unifiedMultiplicationEngine.test.ts
+        run: npx vitest run src/features/explanations/unifiedTeachingArtifact.test.ts src/features/explanations/unifiedTeachingArtifactLibrary.integration.test.ts src/features/explanations/unifiedArtifactCurriculum.test.ts src/features/explanations/unifiedTutorRouting.test.ts src/features/explanations/unifiedTeachingNarration.test.ts src/features/explanations/divisionPedagogy.test.ts src/utils/unifiedArithmeticEngine.test.ts src/utils/unifiedMultiplicationEngine.test.ts
       - name: TypeScript check
         run: npx tsc --noEmit
       - name: Focused lint

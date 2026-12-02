@@ -11,8 +11,8 @@
     "mathematicalConvention": "French written multiplication with place-value columns and carries",
     "teachingMethod": "place-value-column",
     "difficultyBand": "two-digit-by-one-digit",
-    "objectiveId": null,
-    "learningObjective": "Multiply a two-digit number by a one-digit number using place value"
+    "objectiveId": "4cf5868c-d080-4ce0-8417-d2bd840297a0",
+    "learningObjective": "Poser et effectuer des multiplications de deux nombres entiers"
   },
   "canonicalExample": {
     "operation": "multiplication",
