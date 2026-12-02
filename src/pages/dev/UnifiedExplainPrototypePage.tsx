@@ -9,6 +9,8 @@ import { PotenceDivisionRenderer, type PotenceStage } from '@/features/explanati
 import externalMultiplicationArtifactJson from '@/features/explanations/fixtures/multiplication-33x4.chatgpt.json';
 import { divisionFeedback, divisionHints, divisionSupport, previewDivisionContext, teachDivision } from '@/features/explanations/divisionPedagogy';
 import { getUnifiedTeachingArtifactEvent, multiplicationDigitEventRef, validateUnifiedTeachingArtifact, type UnifiedTeachingArtifact, type UnifiedTeachingArtifactEvent } from '@/features/explanations/unifiedTeachingArtifact';
+import { retrieveApprovedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
+import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum, type StepNarration } from '@/features/explanations/unifiedTeachingNarration';
 
 type PrototypeEvent = { kind: 'intro' } | { kind: 'calculation'; stepIndex: number; divisionStage?: PotenceStage } | { kind: 'sum'; stepIndex: number } | { kind: 'complete' };
@@ -27,6 +29,10 @@ export interface UnifiedExplainStudentContext {
   subject?: string;
   objective?: string;
   objectiveId?: string;
+  learningObjective?: string;
+  teachingMethod?: string;
+  mathematicalConvention?: string;
+  difficultyBand?: string;
   prerequisites?: string[];
   previousAttempts?: number[];
 }
@@ -34,6 +40,7 @@ export interface UnifiedExplainStudentContext {
 export interface UnifiedExplainSessionProps {
   initialExpression?: string;
   studentContext?: UnifiedExplainStudentContext;
+  originalHomeworkText?: string;
   onRetryOriginal?: () => void;
 }
 
@@ -106,7 +113,7 @@ function UnifiedMathBoard({ engine, event, expression, revealCheckpoint }: { eng
   </div></div>;
 }
 
-export function UnifiedExplainSession({ initialExpression = '33 × 4', studentContext, onRetryOriginal }: UnifiedExplainSessionProps = {}) {
+export function UnifiedExplainSession({ initialExpression = '33 × 4', studentContext, originalHomeworkText, onRetryOriginal }: UnifiedExplainSessionProps = {}) {
   const demoMode = !studentContext;
   const [selectedExpression, setSelectedExpression] = useState<string>(initialExpression);
   const [eventIndex, setEventIndex] = useState(0);
@@ -120,6 +127,7 @@ export function UnifiedExplainSession({ initialExpression = '33 × 4', studentCo
   const [divisionGrade, setDivisionGrade] = useState<'CM1' | 'CM2'>(studentContext?.grade === 'CM1' ? 'CM1' : 'CM2');
   const [independent, setIndependent] = useState(false);
   const [methodHelp, setMethodHelp] = useState(false);
+  const [storedTeachingArtifact, setStoredTeachingArtifact] = useState<UnifiedTeachingArtifact | null>(null);
   const parsed = parsePrototypeExpression(selectedExpression);
   const engine = useMemo(() => buildPrototypeEngine(parsed.operation, parsed.left, parsed.right), [parsed.operation, parsed.left, parsed.right]);
   const events = useMemo(() => buildEvents(engine), [engine]);
@@ -149,21 +157,53 @@ export function UnifiedExplainSession({ initialExpression = '33 × 4', studentCo
   const expected = divisionStep?.quotientDigit ?? multiplicationStep?.intermediate ?? columnStep?.intermediate ?? 0;
   const canAdvance = !paused && (!checkpoint || checkpointRevealed);
   const divisionStage = event.kind === 'calculation' ? event.divisionStage : undefined;
-  const artifactIssues = multiplicationEngine && selectedExpression === externalMultiplicationArtifact.canonicalExample.expression
-    ? validateUnifiedTeachingArtifact(externalMultiplicationArtifact, multiplicationEngine, selectedExpression)
+  const learnerArtifactMetadata: UnifiedArtifactLibraryMetadata | null = useMemo(() => studentContext?.countryCode && studentContext.curriculum && studentContext.curriculumVersion && studentContext.grade && studentContext.learningObjective && studentContext.teachingMethod && studentContext.mathematicalConvention && studentContext.difficultyBand
+    ? {
+      countryCode: studentContext.countryCode,
+      curriculum: studentContext.curriculum,
+      curriculumVersion: studentContext.curriculumVersion,
+      schoolLevel: studentContext.grade,
+      language: studentContext.language,
+      learningObjective: studentContext.learningObjective,
+      objectiveId: studentContext.objectiveId ?? null,
+      teachingMethod: studentContext.teachingMethod,
+      mathematicalConvention: studentContext.mathematicalConvention,
+      difficultyBand: studentContext.difficultyBand,
+    }
+    : null, [studentContext?.countryCode, studentContext?.curriculum, studentContext?.curriculumVersion, studentContext?.grade, studentContext?.language, studentContext?.learningObjective, studentContext?.objectiveId, studentContext?.teachingMethod, studentContext?.mathematicalConvention, studentContext?.difficultyBand]);
+  const originalExpression = originalHomeworkText ? extractExpressionFromText(originalHomeworkText) : null;
+  const studentLearnerId = studentContext?.learnerId;
+  useEffect(() => {
+    let active = true;
+    setStoredTeachingArtifact(null);
+    if (!studentLearnerId || !learnerArtifactMetadata || !originalExpression || !multiplicationEngine) return () => { active = false; };
+    void retrieveApprovedUnifiedTeachingArtifact({ learnerId: studentLearnerId, originalExpression, metadata: learnerArtifactMetadata })
+      .then(artifact => { if (active) setStoredTeachingArtifact(artifact); });
+    return () => { active = false; };
+  }, [studentLearnerId, learnerArtifactMetadata, originalExpression, selectedExpression, multiplicationEngine]);
+  const candidateArtifact = !studentContext ? externalMultiplicationArtifact : storedTeachingArtifact;
+  const artifactIssues = multiplicationEngine && candidateArtifact && selectedExpression === candidateArtifact.canonicalExample.expression
+    ? validateUnifiedTeachingArtifact(candidateArtifact, multiplicationEngine, selectedExpression)
     : [];
-  const artifactMatchesLearner = demoMode || (
-    studentContext?.countryCode?.toLowerCase() === externalMultiplicationArtifact.metadata.countryCode.toLowerCase() &&
-    studentContext?.grade?.toLowerCase() === externalMultiplicationArtifact.metadata.schoolLevel.toLowerCase() &&
-    studentContext?.language === externalMultiplicationArtifact.metadata.language
+  const artifactMatchesLearner = demoMode || Boolean(learnerArtifactMetadata && candidateArtifact &&
+    learnerArtifactMetadata.countryCode === candidateArtifact.metadata.countryCode &&
+    learnerArtifactMetadata.curriculum === candidateArtifact.metadata.curriculum &&
+    learnerArtifactMetadata.curriculumVersion === candidateArtifact.metadata.curriculumVersion &&
+    learnerArtifactMetadata.schoolLevel === candidateArtifact.metadata.schoolLevel &&
+    learnerArtifactMetadata.language === candidateArtifact.metadata.language &&
+    learnerArtifactMetadata.learningObjective === candidateArtifact.metadata.learningObjective &&
+    learnerArtifactMetadata.teachingMethod === candidateArtifact.metadata.teachingMethod &&
+    learnerArtifactMetadata.mathematicalConvention === candidateArtifact.metadata.mathematicalConvention &&
+    learnerArtifactMetadata.difficultyBand === candidateArtifact.metadata.difficultyBand &&
+    (learnerArtifactMetadata.objectiveId ?? '') === (candidateArtifact.metadata.objectiveId ?? '')
   );
-  const artifactUsable = multiplicationEngine !== null && selectedExpression === externalMultiplicationArtifact.canonicalExample.expression && artifactIssues.length === 0 && artifactMatchesLearner;
+  const artifactUsable = multiplicationEngine !== null && Boolean(candidateArtifact) && selectedExpression === candidateArtifact?.canonicalExample.expression && artifactIssues.length === 0 && artifactMatchesLearner;
   const authoredEventRef = event.kind === 'calculation' && multiplicationStep
     ? multiplicationDigitEventRef(multiplicationStep)
     : event.kind === 'sum' && engine.operation === 'multiplication'
       ? `multiplication:sum:column${engine.multiplication.additionSteps[event.stepIndex]?.column}`
       : event.kind;
-  const authoredEvent = artifactUsable ? getUnifiedTeachingArtifactEvent(externalMultiplicationArtifact, authoredEventRef) : null;
+  const authoredEvent = artifactUsable && candidateArtifact ? getUnifiedTeachingArtifactEvent(candidateArtifact, authoredEventRef) : null;
   let stepNarration: StepNarration | null = null;
   if (multiplicationStep) stepNarration = narrateMultiplicationDigit(multiplicationStep);
   else if (event.kind === 'sum' && engine.operation === 'multiplication') {

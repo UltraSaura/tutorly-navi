@@ -270,6 +270,7 @@ const GroupedProblemExplanationModal = ({
           key={`${learnerId}:${problem?.submissionId || problem?.id}:${rowId || 'all'}`}
           initialExpression={unifiedExpression}
           studentContext={unifiedStudentContext}
+          originalHomeworkText={originalExercise}
           onRetryOriginal={onRetry}
         />
       </React.Suspense>

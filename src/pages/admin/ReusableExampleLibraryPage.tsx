@@ -8,11 +8,13 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuth } from '@/context/AuthContext';
-import { validateReusableArtifact } from '@/services/reusableExampleLibrary';
+import { __reusableExampleLibraryTest, validateReusableArtifact } from '@/services/reusableExampleLibrary';
 import type { GroupedRetryPractice } from '@/types/chat';
 import type { OperationType } from '@/utils/operationTypeDetector';
+import { buildUnifiedArtifactDraft, validateImportedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
+import type { UnifiedTeachingArtifact } from '@/features/explanations/unifiedTeachingArtifact';
 
-type ExampleRow = {
+type ExampleRowBase = {
   id: string;
   example_signature: string;
   exercise_family: string;
@@ -22,12 +24,20 @@ type ExampleRow = {
   grade_level: string;
   language: string;
   difficulty_band: string;
-  artifact: GroupedRetryPractice;
+  curriculum_version: string;
+  learning_objective_id: string;
+  learning_objective: string;
+  mathematical_convention: string;
+  artifact_schema_version: string;
   validation_status: string;
   quality_score: number;
   usage_count: number;
   pedagogical_approved_at: string | null;
 };
+type ExampleRow = ExampleRowBase & (
+  { artifact_kind: 'grouped_retry_practice'; artifact: GroupedRetryPractice }
+  | { artifact_kind: 'unified_teaching'; artifact: UnifiedTeachingArtifact }
+);
 
 export default function ReusableExampleLibraryPage() {
   const { hasPermission } = useAdminAuth();
@@ -43,6 +53,9 @@ export default function ReusableExampleLibraryPage() {
   const [difficulty, setDifficulty] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editJson, setEditJson] = useState('');
+  const [importJson, setImportJson] = useState('');
+  const [importArtifact, setImportArtifact] = useState<UnifiedTeachingArtifact | null>(null);
+  const [importIssues, setImportIssues] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [libraryState, setLibraryState] = useState<'loading' | 'ready' | 'not_activated' | 'error'>('loading');
 
@@ -98,9 +111,37 @@ export default function ReusableExampleLibraryPage() {
 
   const saveEdit = async (row: ExampleRow) => {
     setError(null);
-    let artifact: GroupedRetryPractice;
+    let artifact: GroupedRetryPractice | UnifiedTeachingArtifact;
     try { artifact = JSON.parse(editJson) as GroupedRetryPractice; }
     catch { setError('The teaching artifact is not valid JSON.'); return; }
+    if (row.artifact_kind === 'unified_teaching') {
+      const checked = validateImportedUnifiedTeachingArtifact(artifact);
+      if (!checked.artifact || checked.issues.length) { setError(`Technical validation failed: ${checked.issues.join('; ')}`); return; }
+      const metadata = checked.artifact.metadata;
+      // Migration-generated types are not present until the owner authorizes schema activation.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { error: saveError } = await (supabase as any).from('pedagogical_example_library').update({
+        artifact: checked.artifact,
+        example_signature: __reusableExampleLibraryTest.normalizeMathematicalSignature(checked.artifact.canonicalExample.expression),
+        country_code: metadata.countryCode,
+        curriculum_key: metadata.curriculum,
+        curriculum_version: metadata.curriculumVersion,
+        grade_level: metadata.schoolLevel,
+        language: metadata.language,
+        learning_objective_id: metadata.objectiveId ?? '',
+        learning_objective: metadata.learningObjective,
+        teaching_method: metadata.teachingMethod,
+        mathematical_convention: metadata.mathematicalConvention,
+        difficulty_band: metadata.difficultyBand,
+        artifact_schema_version: checked.artifact.schemaVersion,
+        validation_status: 'technical_validated',
+        pedagogical_approved_at: null,
+        pedagogical_approved_by: null,
+      }).eq('id', row.id);
+      if (saveError) setError(saveError.message);
+      else { setEditingId(null); setEditJson(''); await refresh(); }
+      return;
+    }
     const validation = validateReusableArtifact(artifact, {
       sourceSignature: null,
       exerciseFamily: row.exercise_family as OperationType,
@@ -127,9 +168,56 @@ export default function ReusableExampleLibraryPage() {
     else { setEditingId(null); setEditJson(''); await refresh(); }
   };
 
+  const previewImport = async () => {
+    setError(null);
+    try {
+      const parsed: unknown = JSON.parse(importJson);
+      const checked = validateImportedUnifiedTeachingArtifact(parsed);
+      const issues = [...checked.issues];
+      if (checked.artifact?.metadata.objectiveId) {
+        const { data: objective, error: objectiveError } = await supabase.from('objectives').select('id').eq('id', checked.artifact.metadata.objectiveId).maybeSingle();
+        if (objectiveError) issues.push('The curriculum objective could not be verified against the existing catalogue.');
+        else if (!objective) issues.push('The supplied objective ID does not exist in the curriculum catalogue.');
+      }
+      setImportArtifact(checked.artifact);
+      setImportIssues(issues);
+    } catch (parseError) {
+      setImportArtifact(null);
+      setImportIssues([parseError instanceof Error ? parseError.message : 'Invalid JSON']);
+    }
+  };
+
+  const importValidatedArtifact = async () => {
+    if (!importArtifact || importIssues.length) return;
+    const metadata: UnifiedArtifactLibraryMetadata = importArtifact.metadata;
+    const prepared = buildUnifiedArtifactDraft(importArtifact);
+    if (!prepared.draft || prepared.issues.length) { setError(prepared.issues.join('; ') || 'The artifact failed validation.'); return; }
+    const signature = prepared.draft.example_signature;
+    const duplicate = rows.some((row) => row.artifact_kind === 'unified_teaching'
+      && row.example_signature === signature
+      && row.country_code === metadata.countryCode
+      && row.curriculum_key === metadata.curriculum
+      && row.curriculum_version === metadata.curriculumVersion
+      && row.grade_level === metadata.schoolLevel
+      && row.language === metadata.language
+      && row.learning_objective_id === (metadata.objectiveId ?? '')
+      && row.learning_objective === metadata.learningObjective
+      && row.teaching_method === metadata.teachingMethod
+      && row.mathematical_convention === metadata.mathematicalConvention
+      && row.difficulty_band === metadata.difficultyBand
+      && row.artifact_schema_version === importArtifact.schemaVersion);
+    if (duplicate) { setError('An artifact with this expression and complete educational metadata already exists.'); return; }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { error: insertError } = await (supabase as any).from('pedagogical_example_library').insert(prepared.draft);
+    if (insertError) setError(insertError.message);
+    else { setImportJson(''); setImportArtifact(null); setImportIssues([]); await refresh(); }
+  };
+
   return <div className="space-y-6">
     <PageMeta title="Reusable pedagogical examples" description="Review reusable, privacy-safe Stuwy teaching examples." />
     <div><h1 className="text-3xl font-bold">Reusable pedagogical examples</h1><p className="text-muted-foreground">Technical validation and human approval are separate. Original homework is never stored in this library.</p></div>
+    {hasPermission('content.write') && <Card><CardHeader><CardTitle>Import a ChatGPT UnifiedTeachingArtifact</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">Paste the complete versioned JSON or select a .json file. The authored teaching text is preserved verbatim; import creates a technical-validation draft only.</p><input aria-label="Upload teaching artifact JSON" type="file" accept="application/json,.json" onChange={async event => { const file = event.target.files?.[0]; if (file) { const text = await file.text(); setImportJson(text); setImportArtifact(null); setImportIssues([]); } }} /><Textarea aria-label="Paste UnifiedTeachingArtifact JSON" className="min-h-56 font-mono text-xs" value={importJson} onChange={event => { setImportJson(event.target.value); setImportArtifact(null); setImportIssues([]); }} placeholder="Paste the full artifact JSON" /><div className="flex gap-2"><Button type="button" variant="outline" onClick={previewImport} disabled={!importJson.trim()}>Preview and validate</Button>{importArtifact && importIssues.length === 0 && <Button type="button" onClick={() => void importValidatedArtifact()}>Store technical draft</Button>}</div>{importIssues.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-destructive" role="alert">{importIssues.map(issue => <li key={issue}>{issue}</li>)}</ul>}{importArtifact && importIssues.length === 0 && <div className="rounded border p-3 text-sm" data-testid="unified-artifact-import-preview"><p className="font-semibold">{importArtifact.canonicalExample.expression} · {importArtifact.metadata.countryCode} · {importArtifact.metadata.curriculum} / {importArtifact.metadata.curriculumVersion} · {importArtifact.metadata.schoolLevel} · {importArtifact.metadata.language}</p><p>{importArtifact.metadata.learningObjective} · {importArtifact.metadata.teachingMethod} · {importArtifact.metadata.mathematicalConvention} · {importArtifact.metadata.difficultyBand}</p><div className="mt-3 space-y-2">{importArtifact.events.map(event => <div key={event.eventRef} className="rounded bg-muted/40 p-2"><p className="font-medium">{event.eventRef}</p><p>{event.explanation}</p>{event.question && <p className="mt-1">Question: {event.question}</p>}{event.hints?.map((hint, index) => <p key={`${event.eventRef}-hint-${index}`}>Hint: {hint}</p>)}{event.visualAid && <p>Visual: {event.visualAid.description}</p>}{event.remediation && <p>Remediation: {event.remediation.incorrect}</p>}</div>)}</div><Badge variant="outline">Technically valid · awaits pedagogical review</Badge></div>}</CardContent></Card>}
+    {error && libraryState !== 'error' && <p role="alert" className="rounded border border-destructive p-3 text-destructive">{error}</p>}
     <Card><CardHeader><CardTitle>Filters</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-4">
       <select aria-label="Validation status" value={status} onChange={(event) => setStatus(event.target.value)} className="rounded border bg-background px-3 py-2"><option value="all">All statuses</option><option value="technical_validated">Technically validated</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="inactive">Inactive</option></select>
       <select aria-label="Language" value={language} onChange={(event) => setLanguage(event.target.value)} className="rounded border bg-background px-3 py-2"><option value="all">All languages</option><option value="fr">French</option><option value="en">English</option></select>
@@ -144,10 +232,10 @@ export default function ReusableExampleLibraryPage() {
     {libraryState === 'error' && <p role="alert" className="rounded border border-destructive p-3 text-destructive">The reusable-example library could not be read. Check the database connection and content-review permissions. {error}</p>}
     {libraryState === 'ready' && <p className="text-sm text-muted-foreground">{rows.length} stored example{rows.length === 1 ? '' : 's'}; {filtered.length} match the current filters.</p>}
     <div className="space-y-3">{filtered.map((row) => <Card key={row.id}><CardContent className="space-y-3 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{row.artifact?.similarProblem || row.example_signature}</p><p className="text-sm text-muted-foreground">{row.artifact?.concept || '—'}</p></div><Badge>{row.validation_status}</Badge></div>
-      <div className="flex flex-wrap gap-2 text-xs text-muted-foreground"><span>{row.exercise_family}</span><span>{row.grade_level}</span><span>{row.language}</span><span>{row.curriculum_key}</span><span>Used {row.usage_count}</span></div>
-      <div className="text-xs text-muted-foreground">{row.country_code} · {row.teaching_method} · {row.difficulty_band}{row.pedagogical_approved_at ? ` · Approved ${new Date(row.pedagogical_approved_at).toLocaleDateString()}` : ''}</div>
-      <details className="rounded border p-3"><summary className="cursor-pointer text-sm font-medium">Preview complete teaching artifact</summary><div className="mt-3 space-y-3 text-sm"><p>{row.artifact?.concept}</p>{row.artifact?.animationSteps?.map((step, index) => <div key={`${row.id}-step-${index}`} className="rounded bg-muted/40 p-2"><p className="font-medium">{step.title} · {step.equation}</p><p>{step.explanation}</p></div>)}{row.artifact?.understandingCheck && <div className="rounded bg-muted/40 p-2"><p className="font-medium">{row.artifact.understandingCheck.question}</p><p>{row.artifact.understandingCheck.choices.join(' · ')}</p></div>}</div></details>
+      <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">{row.artifact_kind === 'unified_teaching' ? row.artifact.canonicalExample.expression : row.artifact.similarProblem || row.example_signature}</p><p className="text-sm text-muted-foreground">{row.artifact_kind === 'unified_teaching' ? row.learning_objective : row.artifact.concept || '—'}</p></div><Badge>{row.validation_status}</Badge></div>
+      <div className="flex flex-wrap gap-2 text-xs text-muted-foreground"><span>{row.exercise_family}</span><span>{row.grade_level}</span><span>{row.language}</span><span>{row.curriculum_key} · {row.curriculum_version}</span><span>Used {row.usage_count}</span></div>
+      <div className="text-xs text-muted-foreground">{row.country_code} · {row.teaching_method} · {row.mathematical_convention} · {row.difficulty_band}{row.pedagogical_approved_at ? ` · Approved ${new Date(row.pedagogical_approved_at).toLocaleDateString()}` : ''}</div>
+      <details className="rounded border p-3"><summary className="cursor-pointer text-sm font-medium">Preview complete teaching artifact</summary><div className="mt-3 space-y-3 text-sm">{row.artifact_kind === 'unified_teaching' ? row.artifact.events.map(event => <div key={`${row.id}-${event.eventRef}`} className="rounded bg-muted/40 p-2"><p className="font-medium">{event.eventRef}</p><p>{event.explanation}</p>{event.question && <p>Question: {event.question}</p>}{event.hints?.map((hint, index) => <p key={index}>Hint: {hint}</p>)}{event.visualAid && <p>Visual: {event.visualAid.description}</p>}{event.remediation && <p>Remediation: {event.remediation.incorrect}</p>}</div>) : <><p>{row.artifact.concept}</p>{row.artifact.animationSteps?.map((step, index) => <div key={`${row.id}-step-${index}`} className="rounded bg-muted/40 p-2"><p className="font-medium">{step.title} · {step.equation}</p><p>{step.explanation}</p></div>)}{row.artifact.understandingCheck && <div className="rounded bg-muted/40 p-2"><p className="font-medium">{row.artifact.understandingCheck.question}</p><p>{row.artifact.understandingCheck.choices.join(' · ')}</p></div>}</>}</div></details>
       {hasPermission('content.write') && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => editingId === row.id ? (setEditingId(null), setEditJson('')) : beginEdit(row)}>{editingId === row.id ? 'Cancel edit' : 'Edit artifact'}</Button><Button size="sm" variant="outline" onClick={() => updateStatus(row.id, 'rejected')}>Reject</Button><Button size="sm" variant="outline" onClick={() => updateStatus(row.id, 'inactive')}>Deactivate</Button>{hasPermission('content.publish') && <Button size="sm" onClick={() => updateStatus(row.id, 'approved')} disabled={row.validation_status === 'approved' || !row.artifact}>Approve pedagogy</Button>}</div>}
       {editingId === row.id && hasPermission('content.write') && <div className="space-y-2"><Textarea aria-label={`Edit artifact ${row.artifact?.similarProblem || row.example_signature}`} className="min-h-72 font-mono text-xs" value={editJson} onChange={(event) => setEditJson(event.target.value)} /><Button size="sm" onClick={() => void saveEdit(row)}>Validate and save; clear prior approval</Button></div>}
     </CardContent></Card>)}</div>

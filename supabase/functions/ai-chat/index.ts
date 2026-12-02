@@ -228,14 +228,24 @@ serve(async (req) => {
       requestMode,
       problemContext,
       reusableExample,
+      learnerId,
+      originalExpression,
+      artifactMetadata,
       maxTokens = 800  // Default to 800 for backward compatibility
     } = parsedBody;
 
     // Normal learner chat requires a learner profile. Lesson generation is
     // initiated by the privileged admin/teacher generator and must use the
     // corresponding privileged contract instead of pretending to be a child.
+    let authenticatedLearnerId: string | null = null;
     if (requestMode === 'lessonGeneration') {
       await requireLessonGenerationAccess(req);
+    } else if (requestMode === 'unifiedTeachingArtifactLookup') {
+      try {
+        authenticatedLearnerId = (await requireLearner(req, typeof learnerId === 'string' ? learnerId : undefined)).learnerId;
+      } catch {
+        return new Response(JSON.stringify({ error: 'Authenticated learner context required' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
     } else {
       await requireLearner(req);
     }
@@ -256,7 +266,7 @@ serve(async (req) => {
     });
 
     // Validate required parameters - allow empty message for grading requests
-    if ((!message && !isGradingRequest) || !modelId) {
+    if (requestMode !== 'unifiedTeachingArtifactLookup' && ((!message && !isGradingRequest) || !modelId)) {
       console.error('❌ Missing required parameters', { 
         hasMessage: !!message, 
         hasModelId: !!modelId, 
@@ -272,6 +282,66 @@ serve(async (req) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' } 
         }
       );
+    }
+
+    if (requestMode === 'unifiedTeachingArtifactLookup') {
+      const requiredMetadata = ['countryCode', 'curriculum', 'curriculumVersion', 'schoolLevel', 'language', 'learningObjective', 'teachingMethod', 'mathematicalConvention', 'difficultyBand'];
+      if (!authenticatedLearnerId || typeof originalExpression !== 'string' || !artifactMetadata || typeof artifactMetadata !== 'object'
+        || requiredMetadata.some((field) => typeof artifactMetadata[field] !== 'string' || !artifactMetadata[field].trim())
+        || !['fr', 'en'].includes(artifactMetadata.language)) {
+        return new Response(JSON.stringify({ unifiedTeachingArtifactUnavailable: true, reason: 'incomplete_curriculum_context' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+      const source = reusableExpressionValue(originalExpression);
+      if (!source) return new Response(JSON.stringify({ unifiedTeachingArtifactUnavailable: true, reason: 'unsupported_original_expression' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+      if (!serviceRoleKey) return new Response(JSON.stringify({ unifiedTeachingArtifactUnavailable: true, reason: 'library_unavailable' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      const library = createClient(Deno.env.get('SUPABASE_URL')!, serviceRoleKey);
+      const { data: rows, error: lookupError } = await library.from('pedagogical_example_library')
+        .select('id, example_signature, country_code, curriculum_key, curriculum_version, grade_level, language, learning_objective_id, learning_objective, teaching_method, mathematical_convention, difficulty_band, artifact_schema_version, artifact_kind, artifact, quality_score, usage_count')
+        .eq('artifact_kind', 'unified_teaching')
+        .eq('validation_status', 'approved')
+        .eq('country_code', artifactMetadata.countryCode)
+        .eq('curriculum_key', artifactMetadata.curriculum)
+        .eq('curriculum_version', artifactMetadata.curriculumVersion)
+        .eq('grade_level', artifactMetadata.schoolLevel)
+        .eq('language', artifactMetadata.language)
+        .eq('learning_objective_id', artifactMetadata.objectiveId ?? '')
+        .eq('learning_objective', artifactMetadata.learningObjective)
+        .eq('teaching_method', artifactMetadata.teachingMethod)
+        .eq('mathematical_convention', artifactMetadata.mathematicalConvention)
+        .eq('difficulty_band', artifactMetadata.difficultyBand)
+        .eq('artifact_schema_version', 'stuwy.unified-teaching.v1')
+        .order('quality_score', { ascending: false }).order('usage_count', { ascending: false }).limit(24);
+      if (lookupError) {
+        console.error('Unified teaching artifact lookup failed', { code: lookupError.code });
+        return new Response(JSON.stringify({ unifiedTeachingArtifactUnavailable: true, reason: 'library_unavailable' }), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+      const artifactRow = (rows || []).find((row: any) => {
+        const artifact = row.artifact;
+        if (!artifact || artifact.schemaVersion !== row.artifact_schema_version || artifact.authoredWith !== 'ChatGPT'
+          || artifact.canonicalExample?.operation !== source.operation || typeof artifact.canonicalExample?.left !== 'number'
+          || typeof artifact.canonicalExample?.right !== 'number' || typeof artifact.canonicalExample?.expression !== 'string') return false;
+        if (reusableExpressionSignature(artifact.canonicalExample.expression) !== row.example_signature
+          || row.example_signature === source.signature) return false;
+        if (source.operation === '*' && artifact.canonicalExample.left * artifact.canonicalExample.right === source.result) return false;
+        const meta = artifact.metadata;
+        return meta?.countryCode === row.country_code && meta?.curriculum === row.curriculum_key
+          && meta?.curriculumVersion === row.curriculum_version && meta?.schoolLevel === row.grade_level
+          && meta?.language === row.language && (meta?.objectiveId ?? '') === row.learning_objective_id
+          && meta?.learningObjective === row.learning_objective && meta?.teachingMethod === row.teaching_method
+          && meta?.mathematicalConvention === row.mathematical_convention && meta?.difficultyBand === row.difficulty_band
+          && Array.isArray(artifact.events) && artifact.events.length >= 2
+          && artifact.events.every((event: any) => typeof event.eventRef === 'string' && typeof event.explanation === 'string' && event.explanation.trim());
+      });
+      if (!artifactRow) return new Response(JSON.stringify({ unifiedTeachingArtifactUnavailable: true, reason: 'no_approved_compatible_artifact' }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      return new Response(JSON.stringify({
+        artifact: artifactRow.artifact,
+        metadata: artifactRow,
+        id: artifactRow.id,
+        qualityScore: artifactRow.quality_score,
+        usageCount: artifactRow.usage_count,
+        providerCalls: 0,
+      }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
     }
 
     // Shared-library lookup happens inside the existing authenticated edge
@@ -312,6 +382,7 @@ serve(async (req) => {
           .eq('language', reusableExample.language)
           .eq('teaching_method', reusableExample.teachingMethod)
           .eq('difficulty_band', reusableExample.difficultyBand)
+          .eq('artifact_kind', 'grouped_retry_practice')
           .in('validation_status', ['technical_validated', 'approved'])
           .order('quality_score', { ascending: false })
           .order('usage_count', { ascending: false })
@@ -364,6 +435,7 @@ serve(async (req) => {
               .eq('language', reusableExample.language)
               .eq('teaching_method', reusableExample.teachingMethod)
               .eq('difficulty_band', reusableExample.difficultyBand)
+              .eq('artifact_kind', 'grouped_retry_practice')
               .in('validation_status', ['technical_validated', 'approved'])
               .limit(24);
             const ready: any = (readyRows || []).find((row: any) => row.example_signature && row.example_signature !== reusableExample.sourceSignature && reusableArtifactIsValid(row.artifact, reusableExample.sourceSignature));
@@ -680,14 +752,20 @@ JSON shape:
             teaching_method: reusableExample.teachingMethod,
             country_code: reusableExample.countryCode,
             curriculum_key: reusableExample.curriculumKey,
+            curriculum_version: 'legacy-unknown',
             grade_level: reusableExample.gradeLevel,
             language: reusableExample.language,
+            learning_objective_id: '',
+            learning_objective: 'legacy-unknown',
             difficulty_band: reusableExample.difficultyBand,
+            mathematical_convention: 'legacy-unknown',
+            artifact_schema_version: 'grouped-retry-practice.v1',
+            artifact_kind: 'grouped_retry_practice',
             artifact: safeArtifact,
             validation_status: 'technical_validated',
             quality_score: 0,
             usage_count: 1,
-          }, { onConflict: 'example_signature,exercise_family,teaching_method,country_code,curriculum_key,grade_level,language,difficulty_band', ignoreDuplicates: true });
+          }, { onConflict: 'example_signature,artifact_kind,artifact_schema_version,exercise_family,teaching_method,country_code,curriculum_key,curriculum_version,grade_level,language,learning_objective_id,learning_objective,mathematical_convention,difficulty_band', ignoreDuplicates: true });
         if (saveError) console.error('❌ Failed to save reusable pedagogical example:', saveError);
       } else {
         console.warn('⚠️ Generated example was unsupported or collided with the original; it was not saved.');

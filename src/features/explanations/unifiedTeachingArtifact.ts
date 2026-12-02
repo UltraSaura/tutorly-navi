@@ -7,6 +7,8 @@ export interface UnifiedTeachingArtifactMetadata {
   schoolLevel: string;
   language: 'fr' | 'en';
   mathematicalConvention: string;
+  teachingMethod: string;
+  difficultyBand: string;
   objectiveId?: string | null;
   learningObjective: string;
 }

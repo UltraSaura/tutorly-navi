@@ -9,6 +9,8 @@
     "schoolLevel": "CM1",
     "language": "fr",
     "mathematicalConvention": "French written multiplication with place-value columns and carries",
+    "teachingMethod": "place-value-column",
+    "difficultyBand": "two-digit-by-one-digit",
     "objectiveId": null,
     "learningObjective": "Multiply a two-digit number by a one-digit number using place value"
   },

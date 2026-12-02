@@ -75,6 +75,10 @@ export function buildUnifiedStudentContext(input: {
   subject?: string;
   objective?: string;
   objectiveId?: string;
+  learningObjective?: string;
+  teachingMethod?: string;
+  mathematicalConvention?: string;
+  difficultyBand?: string;
   previousAttempts?: number[];
 }): UnifiedExplainStudentContext | null {
   if (!input.learnerId) return null;
@@ -88,6 +92,10 @@ export function buildUnifiedStudentContext(input: {
     subject: input.subject,
     objective: input.objective,
     objectiveId: input.objectiveId,
+    learningObjective: input.learningObjective,
+    teachingMethod: input.teachingMethod,
+    mathematicalConvention: input.mathematicalConvention,
+    difficultyBand: input.difficultyBand,
     prerequisites: input.prerequisites,
     previousAttempts: input.previousAttempts,
   };

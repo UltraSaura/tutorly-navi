@@ -168,6 +168,7 @@ export function ExplanationModal({
                       key={`${studentContext.learnerId}:${homeworkSourceId || homeworkTitle || originalExercise}`}
                       initialExpression={safeExpression}
                       studentContext={studentContext}
+                      originalHomeworkText={originalExercise}
                       onRetryOriginal={onRetryOriginal || handleTryAgain}
                     />
                   </React.Suspense>;
