@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 import type { DivisionStep, PrototypeEngine } from '@/utils/unifiedArithmeticEngine';
+import './potenceBringDown.css';
 
 export type DivisionConvention = 'potence' | 'anglo_bracket' | 'horizontal_equation' | 'partial_quotients';
 export type PotenceStage = 'consider' | 'checkpoint' | 'quotient' | 'product' | 'subtract' | 'bring-down' | 'complete';
@@ -63,6 +64,9 @@ export function PotenceDivisionRenderer({ engine, stepIndex, stage, convention =
   } as CSSProperties;
   const activeStart = stepIndex + 1 - String(current?.partialDividend ?? '').length;
   const highlightDividend = stage !== 'complete' && (visibleSteps.length > 0 || stage === 'checkpoint');
+  const destination = stage === 'bring-down'
+    ? workRows.findIndex(row => row.kind === 'remainder' && row.step.index === stepIndex - 1)
+    : -1;
 
   return (
     <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 shadow-inner dark:border-sky-900 dark:bg-sky-950/30" data-testid="potence-division-board" data-convention={convention}>
@@ -106,13 +110,29 @@ export function PotenceDivisionRenderer({ engine, stepIndex, stage, convention =
                   )}
                   {lowered && (
                     <span style={{ gridColumn: lowered.index + 2 }} data-column={lowered.index} data-testid="bring-down-digit"
-                      className={cn('text-slate-900 dark:text-slate-100', animate && 'rounded bg-amber-100 text-amber-950 motion-safe:animate-bounce')}>
+                      className={cn('text-slate-900 dark:text-slate-100', animate && 'potence-arriving-digit rounded bg-amber-100 text-amber-950')}>
                       {lowered.sourceDigit}
                     </span>
                   )}
                 </div>
               );
             })}
+            {destination >= 0 && current && (
+              <div aria-hidden="true" className="pointer-events-none relative z-10 mb-3 min-h-0 text-amber-700"
+                style={{ gridColumn: stepIndex + 2, gridRow: `2 / ${destination + 3}` }} data-testid="bring-down-arrow">
+                <svg className="absolute left-0 top-0 h-[calc(100%-0.5rem)] w-full overflow-visible" viewBox="0 0 28 100" preserveAspectRatio="none">
+                  <line x1="14" y1="0" x2="14" y2="94" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                  <path d="M 10,91 L 14,100 L 18,91" fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+                </svg>
+                <svg className="absolute inset-0 h-full w-full overflow-visible motion-reduce:hidden">
+                  <text x="50%" y="0%" textAnchor="middle" fill="currentColor" fontSize="16" dominantBaseline="middle" opacity="0">
+                    {current.sourceDigit}
+                    <animate attributeName="y" from="0%" to="100%" dur="650ms" fill="freeze" />
+                    <animate attributeName="opacity" values="0;1;1;0" keyTimes="0;0.12;0.8;1" dur="650ms" fill="freeze" />
+                  </text>
+                </svg>
+              </div>
+            )}
           </div>
         </div>
         {notes.map(step => (

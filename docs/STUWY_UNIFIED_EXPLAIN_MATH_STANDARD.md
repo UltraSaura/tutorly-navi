@@ -130,3 +130,10 @@ The browser regression walks every frame of 84 ÷ 7, 347 ÷ 6 and 1256 ÷ 12
 at 1440, 1280, 447, 390 and 375px. It verifies continuous rule geometry,
 the shared digit tracks, note placement, stable quotient slots and hidden
 checkpoint answers.
+
+During a bring-down event with a destination in the work area, the arrow uses
+the source digit's column and spans from below the dividend to the receiving
+remainder row. The same source digit animates along that column. The overlay
+disappears as the timeline advances. With reduced motion, the arrow and
+destination remain visible without digit movement. An initial prefix regrouping
+has no preceding remainder row and is indicated on the dividend itself.

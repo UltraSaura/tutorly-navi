@@ -37,6 +37,8 @@ jobs:
         run: npm ci
       - name: Exact math and lesson parser tests
         run: npx vitest run src/components/math/MathText.test.tsx src/features/explanation-v2/math.test.ts src/features/explanation-v2/lessonIntegration.test.ts src/features/explanation-v2/previewAccess.test.ts src/features/explanation-v2/pedagogicalQuestions.test.ts src/features/explanation-v2/MathDemonstration.test.ts src/features/explanation-v2/equationSolver.test.ts src/features/explanation-v2/equationTermVisual.test.ts src/features/explanation-v2/equationStepInstruction.test.ts src/types/lesson-generator.test.ts src/types/lesson-v21-contract.test.ts src/types/interactive-lesson-contract.integration.test.ts src/services/lessonVersionWorkflow.test.ts src/services/lessonVersionWorkflow.timeTopic.test.ts src/pages/admin/StagingLessonWorkflowPage.test.ts src/components/learning/LessonV2Player.test.ts
+      - name: Unified arithmetic and teaching tests
+        run: npx vitest run src/features/explanations/divisionPedagogy.test.ts src/utils/unifiedArithmeticEngine.test.ts src/utils/unifiedMultiplicationEngine.test.ts
       - name: TypeScript check
         run: npx tsc --noEmit
       - name: Focused lint
@@ -79,6 +81,7 @@ jobs:
           node qa/explanation-v2-browser.mjs
           node qa/explanation-v2-player-browser.mjs
           node qa/potence-division-browser.mjs
+          node qa/natural-division-browser.mjs
           node qa/staging-preview-browser.mjs
       - name: Verify standalone demo in production preview server
         run: |

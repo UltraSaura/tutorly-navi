@@ -1,0 +1,9 @@
+@media (prefers-reduced-motion: no-preference) {
+  .potence-arriving-digit {
+    animation: potence-reveal-digit 650ms steps(1, end) both;
+  }
+}
+
+@keyframes potence-reveal-digit {
+  from { color: transparent; }
+}

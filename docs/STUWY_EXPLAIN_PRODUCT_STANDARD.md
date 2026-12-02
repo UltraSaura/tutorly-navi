@@ -99,3 +99,17 @@ On 2026-12-01, the product owner approved the phase-1 unified Explain visual des
 The approved prototype now advances from the deterministic multiplication engine event-by-event. Each individual digit calculation and carry is rendered, completed partial products remain visible, multi-digit examples animate their final addition carries, and the teacher copy describes the same engine event as the board. The approved visual layout is unchanged; future changes require explicit owner approval.
 
 This approval applies to the development prototype route `/dev/stuwy-explain-unified` only. It does not authorize replacing the Tutor flow. Tutor integration remains blocked until the completed prototype is accepted through the required signed-in product workflow.
+
+## Natural, curriculum-aware teaching
+
+The owner approved natural, curriculum-aware teaching as the permanent pedagogical standard. The [core teaching prompt](STUWY_CORE_TEACHING_PROMPT.md) governs future teaching content for Unified Explain. The teacher chooses questions and support according to their value for the learner. The mathematical engine owns the calculation and the visual renderer displays its validated state. Unified Explain coordinates narration, animation and interaction.
+
+### Audit and prototype boundaries
+
+- The existing `ai-chat/utils/systemPrompts.ts` selects custom or active admin prompts. `useTwoCardTeaching.ts` contains structured section requirements and its own explanation cache. These are separate from the development route. The existing `interactiveTutorSession` and `pedagogicalCorrection` provide guided progression and remediation for their current consumers.
+- The division prototype had inline narration for each event, a generic wrong-answer response and a second hint that stated the answer. The current division policy uses event-specific reasoning, directional feedback, equal-group manipulatives, optional multiplication tables and a deliberate guided demonstration. After a successful check, the learner can continue independently through the remaining board events.
+- The prototype reads jurisdiction, level and subject identifiers from the existing curriculum bundle and uses explicit French CM1 and CM2 demonstration profiles. The program reference is [MENE2504620A](https://www.education.gouv.fr/bo/2025/Hebdo16/MENE2504620A). The two-digit divisor is an extension example. Demo success criteria and prerequisites are teaching descriptors. They are distinct from hosted objective records.
+- The teaching input keeps country, program, version, grade, language, convention, objective and learner evidence separate. Unknown curriculum context receives general guidance. The demo has no authenticated learner evidence, and its context type can receive age, proficiency, attempts and a stated difficulty when authorized inputs are available through the existing learner services.
+- `reusableExampleLibrary` and the existing Edge lookup already match canonical example signatures and teaching metadata and validate reuse against the original homework. The prototype uses authored local content. Event-bound narrative artifacts need a compatibility and review check before they can be stored or read through that library.
+
+The existing student and curriculum sources remain `useLearner`, `useUserCurriculumProfile`, `useStudentCurriculum` and the curriculum bundle. Browser evidence is required for the proposed division pedagogy. Product-owner approval is required before Tutor rollout.
