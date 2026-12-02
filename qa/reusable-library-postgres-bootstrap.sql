@@ -12,5 +12,9 @@ GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO anon, authenticated, service_ro
 CREATE TABLE IF NOT EXISTS public.users(id uuid PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS public.objectives(id text PRIMARY KEY);
 CREATE OR REPLACE FUNCTION public.has_admin_permission(p_user uuid, p_permission text) RETURNS boolean
-LANGUAGE sql STABLE AS $$ SELECT p_user = auth.uid() AND ((',' || COALESCE(current_setting('test.permissions', true), '') || ',') LIKE ('%,' || p_permission || ',%')) $$;
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+  IF p_user IS DISTINCT FROM auth.uid() THEN RETURN false; END IF;
+  RETURN ((',' || COALESCE(current_setting('test.permissions', true), '') || ',') LIKE ('%,' || p_permission || ',%'));
+END $$;
 CREATE OR REPLACE FUNCTION public.update_updated_at_column() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.updated_at = now(); RETURN NEW; END $$;
