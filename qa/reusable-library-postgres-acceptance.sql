@@ -8,9 +8,9 @@ SET request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
 SET request.jwt.claims = '{"sub":"11111111-1111-4111-8111-111111111111","role":"authenticated"}';
 SET test.permissions = 'content.read,content.write';
 DO $$
-DECLARE artifact jsonb; row_status text; row_count integer;
+DECLARE artifact_doc jsonb; row_status text; row_count integer;
 BEGIN
-  artifact := jsonb_build_object(
+  artifact_doc := jsonb_build_object(
     'schemaVersion','stuwy.unified-teaching.v1','artifactId','pg-fixture-33x4','authoredWith','ChatGPT',
     'metadata',jsonb_build_object('countryCode','fr','curriculum','Cycle 3','curriculumVersion','MENE2504620A','schoolLevel','CM1','language','fr',
       'objectiveId','4cf5868c-d080-4ce0-8417-d2bd840297a0','learningObjective','Poser et effectuer des multiplications de deux nombres entiers',
@@ -25,7 +25,7 @@ BEGIN
     learning_objective_id,learning_objective,difficulty_band,mathematical_convention,artifact_schema_version,artifact_kind,artifact,validation_status)
   VALUES ('33*4','multiplication','place-value-column','fr','Cycle 3','MENE2504620A','CM1','fr','4cf5868c-d080-4ce0-8417-d2bd840297a0',
     'Poser et effectuer des multiplications de deux nombres entiers','two-digit-by-one-digit','French written multiplication with place-value columns and carries',
-    'stuwy.unified-teaching.v1','unified_teaching',artifact,'technical_validated');
+    'stuwy.unified-teaching.v1','unified_teaching',artifact_doc,'technical_validated');
   SELECT validation_status INTO row_status FROM public.pedagogical_example_library WHERE example_signature='33*4';
   IF row_status <> 'technical_validated' THEN RAISE EXCEPTION 'import status incorrect'; END IF;
   SELECT count(*) INTO row_count FROM public.pedagogical_example_library WHERE validation_status='approved';
