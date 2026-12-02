@@ -73,8 +73,19 @@ try {
     assert.match(await page.getByTestId('unified-feedback').textContent(), /Correct : 12/);
     assert.equal((await page.locator('[data-testid="partial-product-0"]').textContent()).includes('2'), true);
     await page.getByRole('button', { name: 'Suivant', exact: true }).click();
-    assert.match(await teacher.textContent(), /3 × 4 \+ 1 retenue = 13 dizaines/);
-    assert.match(await teacher.textContent(), /reporte 1 centaine/);
+    const carryNarration = await teacher.textContent();
+    const carryStatements = [
+      '3 × 4 = 12 dizaines',
+      '12 + 1 = 13 dizaines',
+      'Écris 3 dizaines',
+      'reporte 1 centaine',
+    ];
+    let previousStatementIndex = -1;
+    for (const statement of carryStatements) {
+      const statementIndex = carryNarration.indexOf(statement);
+      assert(statementIndex > previousStatementIndex, `carry explanation must present the multiplication, incoming carry, written digit, and outgoing carry in order; missing or out of order: ${statement}`);
+      previousStatementIndex = statementIndex;
+    }
     if (width === 1280) await page.screenshot({ path: `${dir}/unified-external-33x4-carry-desktop.png`, fullPage: true });
     else await page.screenshot({ path: `${dir}/unified-external-33x4-carry-mobile.png`, fullPage: true });
 

@@ -379,6 +379,10 @@ async function runAtWidth(width) {
       assert.equal(await page.getByTestId('equation-transform').getByText('Membre gauche').count(), 0);
       assert.equal(await page.getByTestId('equation-transform').getByText('Membre droit').count(), 0);
       assert.equal(await page.getByRole('button', { name: 'Comprendre' }).getAttribute('aria-pressed'), 'true');
+      await page.waitForFunction(() => {
+        const progress = document.querySelector('[data-testid="activity-progress"]')?.textContent;
+        return !!progress && JSON.parse(progress).learningEvidence?.exposure === true;
+      });
       const exposureOnly = JSON.parse(await page.getByTestId('activity-progress').innerText()).learningEvidence;
       assert.equal(exposureOnly.exposure, true);
       assert.equal(exposureOnly.guidedCompleted, false);
