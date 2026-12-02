@@ -26,6 +26,7 @@ export interface UnifiedExplainStudentContext {
   language: 'fr' | 'en';
   subject?: string;
   objective?: string;
+  objectiveId?: string;
   prerequisites?: string[];
   previousAttempts?: number[];
 }

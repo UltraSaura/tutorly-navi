@@ -74,6 +74,7 @@ export function buildUnifiedStudentContext(input: {
   language: string;
   subject?: string;
   objective?: string;
+  objectiveId?: string;
   previousAttempts?: number[];
 }): UnifiedExplainStudentContext | null {
   if (!input.learnerId) return null;
@@ -86,7 +87,8 @@ export function buildUnifiedStudentContext(input: {
     language: input.language === 'en' ? 'en' : 'fr',
     subject: input.subject,
     objective: input.objective,
-    prerequisites: [],
+    objectiveId: input.objectiveId,
+    prerequisites: input.prerequisites,
     previousAttempts: input.previousAttempts,
   };
 }

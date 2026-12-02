@@ -258,10 +258,9 @@ const GroupedProblemExplanationModal = ({
   const unifiedStudentContext = buildUnifiedStudentContext({
     learnerId,
     countryCode: profile?.countryCode,
-    curriculum: primarySkillMatch?.curriculum,
     grade: gradeSource === 'student_profile' ? activeLevel : profile?.levelCode,
     language,
-    objective: primarySkillMatch?.objectiveId,
+    objectiveId: primarySkillMatch?.objectiveId,
     subject: detectedSubjectSlug || undefined,
   });
   const useUnifiedTutor = isUnifiedTutorExplainEnabled() && supportsUnifiedTutorLanguage(language) && Boolean(unifiedExpression && hasMinimumUnifiedStudentContext(unifiedStudentContext));

@@ -29,8 +29,8 @@ describe('unified Tutor routing', () => {
   it('requires an authenticated learner and preserves only known curriculum context', () => {
     expect(buildUnifiedStudentContext({ language: 'fr' })).toBeNull();
     expect(buildUnifiedStudentContext({ learnerId: 'learner-a', countryCode: 'fr', grade: 'CM1', language: 'fr' })).toEqual({
-      learnerId: 'learner-a', countryCode: 'fr', grade: 'CM1', language: 'fr', prerequisites: [],
-      curriculum: undefined, curriculumVersion: undefined, subject: undefined, objective: undefined, previousAttempts: undefined,
+      learnerId: 'learner-a', countryCode: 'fr', grade: 'CM1', language: 'fr',
+      curriculum: undefined, curriculumVersion: undefined, subject: undefined, objective: undefined, objectiveId: undefined, prerequisites: undefined, previousAttempts: undefined,
     });
     expect(hasMinimumUnifiedStudentContext(buildUnifiedStudentContext({ learnerId: 'learner-a', countryCode: 'fr', grade: 'CM1', language: 'fr' }))).toBe(true);
     expect(hasMinimumUnifiedStudentContext(buildUnifiedStudentContext({ learnerId: 'learner-a', language: 'fr' }))).toBe(false);
