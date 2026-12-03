@@ -151,9 +151,16 @@ export function getUnifiedTeachingArtifactEvent(artifact: UnifiedTeachingArtifac
 }
 
 export function validateUnifiedFractionTeachingArtifact(artifact: UnifiedFractionTeachingArtifact, input?: FractionAdditionInput): string[] {
+  if (!artifact || typeof artifact !== 'object') return ['invalid versioned fraction artifact'];
   const issues: string[] = [];
-  if (artifact.schemaVersion !== 'stuwy.unified-teaching.v2' || artifact.authoredWith !== 'ChatGPT' || !artifact.artifactId.trim()) {
+  if (artifact.schemaVersion !== 'stuwy.unified-teaching.v2' || artifact.authoredWith !== 'ChatGPT' || typeof artifact.artifactId !== 'string' || !artifact.artifactId.trim()) {
     issues.push('invalid versioned fraction artifact header');
+  }
+  if (!artifact.metadata || typeof artifact.metadata !== 'object') return [...issues, 'fraction artifact metadata is missing'];
+  if (!artifact.canonicalExample || typeof artifact.canonicalExample !== 'object') return [...issues, 'fraction canonical example is missing'];
+  if (!Array.isArray(artifact.events)) return [...issues, 'fraction artifact events are missing'];
+  if (artifact.events.some(event => !event || typeof event !== 'object' || typeof event.eventRef !== 'string' || typeof event.explanation !== 'string')) {
+    return [...issues, 'fraction artifact contains a malformed event'];
   }
   const canonical = artifact.canonicalExample;
   for (const [field, value] of Object.entries(artifact.metadata ?? {})) {

@@ -39,4 +39,11 @@ describe('Phase 6A deterministic fraction example', () => {
     expect(parseFractionAdditionExpression('1/7 + 1/5')).toBeNull();
     expect(parseFractionAdditionExpression('1/0 + 1/2')).toBeNull();
   });
+
+  it('returns validation errors for malformed artifacts instead of throwing', () => {
+    expect(validateUnifiedFractionTeachingArtifact(null as unknown as UnifiedFractionTeachingArtifact)).toContain('invalid versioned fraction artifact');
+    const malformed = structuredClone(artifact) as unknown as { events: unknown[] };
+    malformed.events[1] = null;
+    expect(validateUnifiedFractionTeachingArtifact(malformed as unknown as UnifiedFractionTeachingArtifact)).toContain('fraction artifact contains a malformed event');
+  });
 });
