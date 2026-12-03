@@ -9,6 +9,7 @@ import { PotenceDivisionRenderer, type PotenceStage } from '@/features/explanati
 import externalMultiplicationArtifactJson from '@/features/explanations/fixtures/multiplication-33x4.chatgpt.json';
 import { divisionFeedback, divisionHints, divisionSupport, previewDivisionContext, teachDivision } from '@/features/explanations/divisionPedagogy';
 import { getUnifiedTeachingArtifactEvent, multiplicationDigitEventRef, validateUnifiedTeachingArtifact, type UnifiedTeachingArtifact, type UnifiedTeachingArtifactEvent } from '@/features/explanations/unifiedTeachingArtifact';
+import { isFractionExplainExpression, UnifiedFractionExplainSession } from '@/features/explanations/UnifiedFractionExplainSession';
 import { resolveLibraryFirstExample, retrieveApprovedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum, type StepNarration } from '@/features/explanations/unifiedTeachingNarration';
@@ -244,7 +245,7 @@ function UnifiedExplainSessionCore({ initialExpression = '33 × 4', studentConte
 }
 
 /** Resolve a compatible approved library artifact before mounting the interactive session. */
-export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
+function UnifiedArithmeticExplainSession(props: UnifiedExplainSessionProps = {}) {
   const { initialExpression = '33 × 4', studentContext, originalHomeworkText } = props;
   const originalExpression = originalHomeworkText ? extractExpressionFromText(originalHomeworkText) : null;
   const learnerId = studentContext?.learnerId;
@@ -268,6 +269,22 @@ export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
   }, [key, hasStudentContext, learnerId, language, topicId, objectiveId, originalExpression, initialExpression]);
   if (!resolution || resolution.key !== key) return <div className="p-4 text-sm" role="status">{studentContext?.language === 'fr' ? 'Recherche d’un exemple pédagogique…' : 'Looking for a teaching example…'}</div>;
   return <UnifiedExplainSessionCore {...props} initialExpression={resolution.expression} preloadedArtifact={resolution.artifact} resolvedArtifactMetadata={resolution.metadata} />;
+}
+
+/** Route supported fraction tasks through the same unified explanation entry point. */
+export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
+  if (isFractionExplainExpression(props.initialExpression ?? '')) {
+    if (props.studentContext) {
+      const french = props.studentContext.language === 'fr';
+      return <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-slate-900" data-testid="fraction-artifact-unavailable">
+        <h2 className="font-bold">{french ? 'Aucun exemple de fractions approuvé n’est disponible pour cet élève.' : 'No approved fraction example is available for this learner.'}</h2>
+        <p className="mt-2 text-sm leading-6">{french ? 'Le prototype utilise un contenu de démonstration local. Il ne sera proposé à un élève qu’après validation pédagogique et compatibilité avec son curriculum dans la bibliothèque existante.' : 'This prototype uses local demonstration content. It will only be offered to learners after pedagogical approval and curriculum compatibility in the existing library.'}</p>
+        {props.onRetryOriginal && <Button type="button" className="mt-3" onClick={props.onRetryOriginal}>{french ? 'Retourner à l’exercice original' : 'Return to the original exercise'}</Button>}
+      </section>;
+    }
+    return <UnifiedFractionExplainSession {...props} />;
+  }
+  return <UnifiedArithmeticExplainSession {...props} />;
 }
 
 function DivisionCheckpointHelp({ divisor, step, showMethod, onShowMethod, canDemonstrate, onDemonstrate }: {
@@ -307,4 +324,13 @@ function DivisionCheckpointHelp({ divisor, step, showMethod, onShowMethod, canDe
   );
 }
 
-export default function UnifiedExplainPrototypePage() { return <UnifiedExplainSession />; }
+export default function UnifiedExplainPrototypePage() {
+  const [example, setExample] = useState('33 × 4');
+  return <div>
+    <nav className="mx-auto flex max-w-5xl flex-wrap gap-2 px-4 pt-12 sm:pt-4" aria-label="Sélection du prototype pédagogique">
+      <Button type="button" size="sm" variant={example === '33 × 4' ? 'default' : 'outline'} onClick={() => setExample('33 × 4')}>Opérations · 33 × 4</Button>
+      <Button type="button" size="sm" variant={example === '3/4 + 1/2' ? 'default' : 'outline'} onClick={() => setExample('3/4 + 1/2')}>Fractions · 3/4 + 1/2</Button>
+    </nav>
+    <UnifiedExplainSession key={example} initialExpression={example} />
+  </div>;
+}

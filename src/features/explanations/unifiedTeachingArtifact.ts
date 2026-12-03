@@ -1,4 +1,5 @@
 import type { MultiplicationEngineResult, MultiplicationDigitStep } from '@/utils/unifiedMultiplicationEngine';
+import { buildFractionAdditionEngine, fractionExpression, type FractionAdditionInput, type FractionOperand } from './unifiedFractionEngine';
 
 export interface UnifiedTeachingArtifactMetadata {
   countryCode: string;
@@ -35,6 +36,24 @@ export interface UnifiedTeachingArtifact {
   canonicalExample: { operation: 'multiplication'; expression: string; left: number; right: number };
   events: UnifiedTeachingArtifactEvent[];
 }
+
+/** Additive v2 shape for fraction lessons; v1 multiplication artifacts remain unchanged. */
+export interface UnifiedFractionTeachingArtifact {
+  schemaVersion: 'stuwy.unified-teaching.v2';
+  artifactId: string;
+  authoredWith: 'ChatGPT';
+  metadata: UnifiedTeachingArtifactMetadata;
+  canonicalExample: {
+    operation: 'fraction-addition';
+    expression: string;
+    left: FractionOperand;
+    right: FractionOperand;
+    targetDenominator: number;
+  };
+  events: UnifiedTeachingArtifactEvent[];
+}
+
+export type VersionedUnifiedTeachingArtifact = UnifiedTeachingArtifact | UnifiedFractionTeachingArtifact;
 
 const unresolvedText = /\b(?:undefined|null|NaN)\b|\{\{[^}]+\}\}|\$\{[^}]+\}|<\s*(?:[^>]+)\s*>/i;
 
@@ -129,4 +148,57 @@ export function validateUnifiedTeachingArtifact(
 
 export function getUnifiedTeachingArtifactEvent(artifact: UnifiedTeachingArtifact, eventRef: string) {
   return artifact.events.find((event) => event.eventRef === eventRef) ?? null;
+}
+
+export function validateUnifiedFractionTeachingArtifact(artifact: UnifiedFractionTeachingArtifact, input?: FractionAdditionInput): string[] {
+  const issues: string[] = [];
+  if (artifact.schemaVersion !== 'stuwy.unified-teaching.v2' || artifact.authoredWith !== 'ChatGPT' || !artifact.artifactId.trim()) {
+    issues.push('invalid versioned fraction artifact header');
+  }
+  const canonical = artifact.canonicalExample;
+  for (const [field, value] of Object.entries(artifact.metadata ?? {})) {
+    if (field === 'objectiveId' && value == null) continue;
+    if (typeof value !== 'string' || value.trim().length === 0) issues.push(`missing metadata: ${field}`);
+  }
+  if (!artifact.metadata?.objectiveId) issues.push('fraction artifact requires an authoritative curriculum objective ID');
+  const canonicalInput = { left: canonical.left, right: canonical.right, targetDenominator: canonical.targetDenominator };
+  let engine;
+  try { engine = buildFractionAdditionEngine(canonicalInput); } catch { return [...issues, 'fraction example is outside deterministic support']; }
+  const expectedExpression = fractionExpression(canonicalInput);
+  if (canonical.operation !== 'fraction-addition' || canonical.expression !== expectedExpression) {
+    issues.push('fraction expression does not match canonical operands');
+  }
+  if (input && fractionExpression(input) !== expectedExpression) issues.push('fraction artifact does not match the selected similar example');
+  const expectedRefs = engine.steps.map(step => step.ref);
+  const refs = artifact.events.map(event => event.eventRef);
+  if (new Set(refs).size !== refs.length) issues.push('duplicate fraction event reference');
+  if (expectedRefs.some(ref => !refs.includes(ref)) || refs.some(ref => !expectedRefs.includes(ref))) {
+    issues.push('fraction artifact must cover the deterministic event sequence exactly');
+  }
+  const expectedNumbers: Record<string, string[]> = {
+    'fraction:intro': [canonical.left.numerator + '/' + canonical.left.denominator, canonical.right.numerator + '/' + canonical.right.denominator],
+    'fraction:equivalence': [canonical.right.numerator + '/' + canonical.right.denominator],
+    'fraction:addition': [engine.leftEquivalent.numerator + '/' + engine.leftEquivalent.denominator, engine.rightEquivalent.numerator + '/' + engine.rightEquivalent.denominator],
+    'fraction:complete': [engine.resultExpression],
+  };
+  for (const event of artifact.events) {
+    if (!event.explanation.trim()) issues.push(`${event.eventRef}: missing teacher explanation`);
+    if (textFields(event).some(text => unresolvedText.test(text))) issues.push(`${event.eventRef}: unresolved explanation value`);
+    const numbers = expectedNumbers[event.eventRef] ?? [];
+    const combined = textFields(event).join(' ');
+    if (numbers.some(value => !combined.includes(value))) issues.push(`${event.eventRef}: explanation is not bound to the deterministic fraction values`);
+    if (event.eventRef === 'fraction:equivalence' && !event.question) issues.push('fraction equivalence checkpoint question is required');
+    if (event.eventRef === 'fraction:addition' && !event.question) issues.push('fraction addition checkpoint question is required');
+    if (event.eventRef === 'fraction:equivalence') {
+      const preAnswerContent = [event.explanation, event.question, event.visualAid?.description ?? '', event.remediation?.incorrect ?? ''].join(' ');
+      const answer = engine.rightEquivalent.numerator;
+      const answerLeak = new RegExp(`(?:\\b${answer}\\s*\\/\\s*${engine.rightEquivalent.denominator}\\b|\\b${answer}\\s+(?:quarts?|parts?|quarters?)\\b)`, 'i');
+      if (answerLeak.test(preAnswerContent)) issues.push('fraction equivalence checkpoint answer is disclosed before a response');
+    }
+  }
+  return [...new Set(issues)];
+}
+
+export function getVersionedUnifiedTeachingArtifactEvent(artifact: VersionedUnifiedTeachingArtifact, eventRef: string) {
+  return artifact.events.find(event => event.eventRef === eventRef) ?? null;
 }

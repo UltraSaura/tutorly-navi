@@ -26,10 +26,10 @@ type Props = {
   onExposure?: () => void;
 };
 
-function FractionStrip({ n, d, label }: { n: number; d: number; label: string }) {
+export function FractionStrip({ n, d, label, showFractionLabel = true }: { n: number; d: number; label: string; showFractionLabel?: boolean }) {
   const rows = Math.max(1, Math.ceil(n / d));
   return <MathTextTree><div className="space-y-1.5">
-    <p className="text-sm font-semibold">{label} : {n}/{d}</p>
+    <p className="text-sm font-semibold">{label}{showFractionLabel ? ` : ${n}/${d}` : ''}</p>
     {Array.from({ length: rows }, (_, row) => <div key={row} className="grid gap-1" style={{ gridTemplateColumns: 'repeat(' + d + ', minmax(0, 1fr))' }}>
       {Array.from({ length: d }, (_, i) => <div key={i}
         className={'h-10 rounded-md border border-teal-700 motion-safe:transition-colors motion-safe:duration-300 ' + (row * d + i < n ? 'bg-teal-400' : 'bg-white')}

@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v2",
+  "artifactId": "chatgpt-fr-cm2-fraction-addition-3-4-plus-1-2-v1",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Cycle 3",
+    "curriculumVersion": "MENE2504620A",
+    "schoolLevel": "CM2",
+    "language": "fr",
+    "mathematicalConvention": "French fraction bars with equal partitions and equivalent fractions",
+    "teachingMethod": "fraction-bar-equivalence",
+    "difficultyBand": "different-denominators-with-integer-equivalence",
+    "objectiveId": "b12669fb-75f4-4b4b-a095-eca64e1391bc",
+    "learningObjective": "Additionner et soustraire des fractions"
+  },
+  "canonicalExample": {
+    "operation": "fraction-addition",
+    "expression": "3/4 + 1/2",
+    "left": { "numerator": 3, "denominator": 4 },
+    "right": { "numerator": 1, "denominator": 2 },
+    "targetDenominator": 4
+  },
+  "events": [
+    {
+      "eventRef": "fraction:intro",
+      "explanation": "Nous allons additionner 3/4 et 1/2. Les barres ont des parts de tailles différentes : il faut d'abord les partager de la même façon.",
+      "visualAid": { "kind": "description", "description": "La première barre montre trois quarts; la seconde montre une moitié." }
+    },
+    {
+      "eventRef": "fraction:equivalence",
+      "explanation": "Observe la moitié coloriée et les quarts égaux de la première barre. On peut redécouper la moitié sans changer la quantité. Combien de quarts la couvrent ?",
+      "question": "Combien de quarts représentent la moitié 1/2 ?",
+      "hints": [
+        "Découpe chacune des deux moitiés en deux parts égales.",
+        "Une moitié couvre deux des quatre quarts de la barre."
+      ],
+      "visualAid": { "kind": "place-value", "description": "Compare la longueur de la partie coloriée aux cases de la première barre." },
+      "remediation": {
+        "incorrect": "Compare la longueur de la moitié coloriée aux quarts de la première barre.",
+        "tooLow": "Tu as compté trop peu de quarts pour couvrir une moitié.",
+        "tooHigh": "Vérifie que la partie coloriée ne dépasse pas une moitié.",
+        "afterRepeatedErrors": "Partage chaque moitié en deux. La moitié coloriée occupe les deux morceaux obtenus."
+      }
+    },
+    {
+      "eventRef": "fraction:addition",
+      "explanation": "Les parts sont maintenant des quarts égaux : on réunit 3/4 et 2/4. On peut additionner leurs numérateurs sans changer la taille des parts.",
+      "question": "Combien font 3 quarts plus 2 quarts ?",
+      "hints": [
+        "Les parts ont la même taille : compte les parts coloriées.",
+        "Ajoute les numérateurs 3 et 2; garde les quarts comme unité."
+      ],
+      "visualAid": { "kind": "array", "description": "Les barres colorient trois puis deux parts de même taille." },
+      "remediation": {
+        "incorrect": "Les dénominateurs sont identiques; recompte seulement les parts coloriées.",
+        "tooLow": "Il y a déjà trois quarts dans la première barre; ajoute les parts coloriées de la seconde.",
+        "tooHigh": "Compte les trois parts du haut et les deux parts du bas sans ajouter de part supplémentaire.",
+        "afterRepeatedErrors": "Place les trois parts de la première barre puis les deux de la seconde sur une même barre graduée en quarts."
+      }
+    },
+    {
+      "eventRef": "fraction:complete",
+      "explanation": "Les cinq quarts obtenus valent 5/4, soit 1 + 1/4. Nous avons conservé la quantité en remplaçant une moitié par deux quarts.",
+      "visualAid": { "kind": "description", "description": "Cinq quarts remplissent une barre entière et un quart d'une seconde barre." }
+    }
+  ]
+}
