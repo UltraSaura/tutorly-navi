@@ -14,7 +14,7 @@ import { UnifiedNumberExplainSession } from '@/features/explanations/UnifiedNumb
 import { UnifiedFractionOperationsSession } from '@/features/explanations/UnifiedFractionOperationsSession';
 import { isAdvancedFractionExpression } from '@/features/explanations/unifiedFractionOperations';
 import { UnifiedPhase7ArtifactSession } from '@/features/explanations/UnifiedPhase7ArtifactSession';
-import { isPhase7ExplanationExpression } from '@/features/explanations/unifiedPhase7Routing';
+import { shouldUsePhase7ArtifactSession } from '@/features/explanations/unifiedPhase7Routing';
 import { existingMathActivityExamples } from '@/features/explanations/unifiedExistingMathActivity';
 import { isUnifiedNumberExpression } from '@/features/explanations/unifiedNumberEngine';
 import { resolveLibraryFirstExample, retrieveApprovedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
@@ -298,7 +298,10 @@ function UnifiedArithmeticExplainSession(props: UnifiedExplainSessionProps = {})
 
 /** Route supported fraction tasks through the same unified explanation entry point. */
 export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
-  if (isPhase7ExplanationExpression(props.initialExpression ?? '')) return <UnifiedPhase7ArtifactSession key={props.initialExpression} {...props} />;
+  const expression = props.initialExpression?.trim() ?? '';
+  // Keep the mature development demonstrations available for non-fixture tasks.
+  // Real learners always use the authenticated approved-library lookup.
+  if (shouldUsePhase7ArtifactSession(expression, Boolean(props.studentContext))) return <UnifiedPhase7ArtifactSession key={props.initialExpression} {...props} />;
   if (isAdvancedFractionExpression(props.initialExpression ?? '')) return <UnifiedFractionOperationsSession key={props.initialExpression} {...props} />;
   if (isFractionExplainExpression(props.initialExpression ?? '')) {
     if (props.studentContext) {

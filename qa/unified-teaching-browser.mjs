@@ -312,6 +312,10 @@ try {
       await page.getByRole('button',{name:'Vérifier'}).click();
       assert.equal(await page.getByTestId('algebra-transformation-complete').count(),1,`${selector} should validate the exact transformation`);
     }
+    await page.getByRole('button',{name:/algebra:expand:\(x\+2\)\(x\+3\)/}).click();
+    await page.getByTestId('phase7-authored-intro').waitFor();
+    assert.match(await page.getByTestId('phase7-authored-intro').textContent(),/La multiplication se distribue/);
+    await page.getByTestId('algebra-transformation-activity').waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     const relationCases = [
       ['equation:variables:2(x+3)=x+10','4'],

@@ -3,6 +3,7 @@ import { phase7TeachingFixtures } from './phase7TeachingFixtures';
 import { validateImportedUnifiedTeachingArtifact, buildUnifiedArtifactDraft, retrieveApprovedUnifiedPhase7TeachingArtifact, unifiedArtifactRowMatches, type UnifiedArtifactLibraryRow } from './unifiedTeachingArtifactLibrary';
 import { isCompatibleApprovedPhase7Row, phase7ArtifactMatchesOriginal, phase7Compatibility, phase7ExpectedResult } from './unifiedPhase7Artifact';
 import type { UnifiedPhase7TeachingArtifact } from './unifiedTeachingArtifact';
+import { shouldUsePhase7ArtifactSession } from './unifiedPhase7Routing';
 
 const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn() }));
 vi.mock('@/integrations/supabase/client', () => ({ supabase: { functions: { invoke: invokeMock } } }));
@@ -15,6 +16,12 @@ const supportedSources:Record<string,string>={
 };
 
 describe('UnifiedTeachingArtifact v5 Phase 7 family lifecycle',()=>{
+  it('routes learner requests to approved-library lookup while preserving non-fixture development demonstrations',()=>{
+    expect(shouldUsePhase7ArtifactSession('algebra:tiles',false)).toBe(false);
+    expect(shouldUsePhase7ArtifactSession('algebra:tiles',true)).toBe(true);
+    expect(shouldUsePhase7ArtifactSession('algebra:expand:(x+2)(x+3)',false)).toBe(true);
+  });
+
   it('validates provider-free, curriculum-bound artifacts for all eight mathematical families',()=>{
     expect(artifacts).toHaveLength(8);
     for(const artifact of artifacts){
