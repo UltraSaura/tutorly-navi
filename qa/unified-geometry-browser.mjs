@@ -19,7 +19,7 @@ try {
     const answer = page.getByLabel('Ta réponse');
     await answer.fill('0');
     await page.getByRole('button', { name: 'Vérifier' }).click();
-    assert.match(await page.getByTestId('geometry-interaction-activity').getByRole('status').innerText(), /Vérifie|Propriété/);
+    assert.match(await page.getByTestId('geometry-interaction-activity').getByRole('status').innerText(), /Compare le carré de la longueur avec la somme des carrés des deux écarts/);
     await page.getByRole('button', { name: /Indice/ }).click();
     assert.match(await page.getByTestId('geometry-interaction-activity').getByRole('status').innerText(), /écarts perpendiculaires/);
     await answer.fill('5');
