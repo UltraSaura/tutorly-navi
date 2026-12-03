@@ -11,6 +11,7 @@ import { UserDetails } from './users/UserDetails';
 import { AddChildDialog } from './users/AddChildDialog';
 import { UserSearch } from './users/UserSearch';
 import { PageMeta } from '@/components/seo/PageMeta';
+import { TeacherAccessManagement } from './TeacherAccessManagement';
 
 const defaultActivity = [
   { day: 'Mon', minutes: 45 },
@@ -103,8 +104,12 @@ const UserManagement = () => {
           
           if (relationships && relationships.length > 0) {
             const childUserIds = relationships
-              .map(rel => (rel.children as any)?.user_id)
-              .filter(Boolean);
+              .map(rel => {
+                const linkedChildren = rel.children as { user_id?: unknown } | { user_id?: unknown }[] | null;
+                const childUserId = Array.isArray(linkedChildren) ? linkedChildren[0]?.user_id : linkedChildren?.user_id;
+                return typeof childUserId === 'string' ? childUserId : null;
+              })
+              .filter((childUserId): childUserId is string => childUserId !== null);
             
             if (childUserIds.length > 0) {
               // Get all children user data
@@ -212,7 +217,7 @@ const UserManagement = () => {
     
     try {
       // First, ensure the parent has a guardian profile
-      let guardianProfile = await supabase
+      const guardianProfile = await supabase
         .from('guardians')
         .select('id')
         .eq('user_id', selectedUser.id)
@@ -363,7 +368,7 @@ const UserManagement = () => {
       <div>
         <h1 className="text-3xl font-bold tracking-tight">{ui("User Management")}</h1>
         <p className="text-muted-foreground mt-1">
-          {ui("View and manage student and parent accounts")}
+          {ui("Manage user accounts, approvals, and teacher portal access")}
         </p>
         {users.some(user => user.approval_status === 'pending') && (
           <p className="mt-2 text-sm font-medium text-amber-700">
@@ -371,6 +376,8 @@ const UserManagement = () => {
           </p>
         )}
       </div>
+
+      <TeacherAccessManagement />
       
       <div className="flex flex-col md:flex-row gap-4">
         <div className="w-full md:w-2/3 space-y-6">

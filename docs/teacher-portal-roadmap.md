@@ -17,7 +17,7 @@ Give teachers one practical place to organize classes, assign curriculum-aligned
 |---|---|---|
 | A. Classes and enrollment | **Implemented; reported checks passed** | Teacher-owned classes, invitation code/link, rotation/revocation, roster management, student joining, and linked guardian enrollment are present. |
 | B. Homework loop | **Implemented; reported checks passed; live acceptance pending** | Draft, preview, publish, attempt, server-side closed-answer grading, teacher review/return/retry, and guardian read-only returned work are present. |
-| C. Signed-in Supabase acceptance | **Blocked: test environment not yet available** | The active Supabase project is not confirmed as non-production; creating an isolated Supabase development branch was rejected because branching requires the Pro plan. No migration or test data was applied. |
+| C. Signed-in Supabase acceptance | **Partially prepared; signed-in workflow acceptance pending** | The selected StudyWiz staging project has the homework and admin teacher-access migrations. Synthetic student/guardian accounts and complete signed-in homework acceptance remain pending. |
 | D. Course planning | **Planned** | Turn curriculum objectives into an editable course sequence and schedule. |
 | E. Homework creation support | **Planned** | Make curriculum-aligned assignment creation faster, starting with existing quiz banks and safe draft generation. |
 | F. Communication | **Planned** | Add class announcements and structured teacher–student communication with role-appropriate guardian visibility. |
@@ -57,7 +57,7 @@ Give teachers one practical place to organize classes, assign curriculum-aligned
 
 **Exit goal:** prove the complete class-to-homework cycle works with real authentication, database policies/RPCs, and representative quiz data in a non-production environment.
 
-1. Prepare an isolated/staging Supabase project and apply the additive migration `20261203135901_teacher_homework.sql`. Do not use production for this acceptance run.
+1. Use the selected staging Supabase project `sibprjxhbxahouejygeu` (StudyWiz); do not use production for this acceptance run. The homework migration is recorded remotely as `20261203182149`, and the admin teacher-access migration as `20261203195226`.
 2. Create synthetic accounts: teacher, enrolled student, non-enrolled student, linked guardian, and unrelated guardian.
 3. Seed representative compatible quiz banks, including single-choice and multi-choice questions, plus a bank the homework flow should reject.
 4. Sign in as teacher: create class, invite student, draft and preview homework, publish to all students, then publish another assignment to selected students.
@@ -140,17 +140,16 @@ Give teachers one practical place to organize classes, assign curriculum-aligned
 
 ## Acceptance attempt update — 3 December 2026
 
-Stage C was started but could not proceed safely:
+Stage C setup and the admin-access slice have progressed; the complete signed-in homework cycle is still open:
 
-- The GitHub integration confirms the teacher portal baseline is on `teacher` at `7a7c699715e49ec7f364c59612b82ce424c24899`; the roadmap is committed to that branch.
-- The connected Supabase account lists `StudyWiz` (`sibprjxhbxahouejygeu`, active) and `tutorly-prod` (`urskkwizwutodikgznas`, inactive). The intended non-production target is not identified from the available project metadata.
-- Read-only migration inventory for `StudyWiz` does not include `20261203135901_teacher_homework`.
-- Creating an isolated Supabase development branch from `StudyWiz` was attempted and rejected: branching is supported only on the Pro plan or above.
-- The Codex workspace for this session contains no checked-out Git repository, so live app flows cannot be launched here.
-- No migration, test account, or test data was applied or created; no production mutation occurred.
+- The selected project is `StudyWiz` (`sibprjxhbxahouejygeu`), and the app labels this endpoint as staging. `tutorly-prod` (`urskkwizwutodikgznas`) is a separate project and was not modified.
+- The homework migration is present remotely as `20261203182149`; the new admin teacher-access migration is present remotely as `20261203195226`.
+- A local branch checkout is available for this work. No synthetic student/guardian accounts or homework test data were created.
+- The admin screen now includes teacher access grant/revoke controls. Revocation removes the teacher role while preserving the teacher profile, classes, and homework records. Family routing permits admin access only while the parent profile is unlocked; child profiles remain blocked.
+- Production was not contacted or changed. Signed-in UI acceptance with the active admin account and the synthetic homework workflows remains to be run.
 
-**Unblock Stage C:** provide a confirmed non-production Supabase project with the teacher-portal migration already applied (or an isolated staging environment where it can be applied), plus a runnable app checkout and synthetic test accounts. Alternatively, use an eligible Supabase plan to create a disposable development branch; this may incur charges and requires cost review before proceeding.
+**Next for Stage C:** publish the `teacher` branch preview, then verify the admin screen with the signed-in administrator. Create synthetic teacher/student/guardian accounts only if the full homework workflow is to be accepted; do not use real student data.
 
 ## Immediate next action
 
-Run Stage C against an isolated/staging Supabase project with synthetic accounts. Before running it, confirm that the correct staging project and test credentials are available in the user’s Codex/local environment; never paste secrets into this document or chat.
+Run the signed-in administrator check against the `teacher` branch preview. Then create synthetic accounts for the complete class-to-homework acceptance; never paste secrets into this document or chat.
