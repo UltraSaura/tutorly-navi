@@ -58,5 +58,5 @@ Phase 7 deterministic engines and demo activities are source-integrated, but Tas
 
 - Provider-free unit tests: 53 tests across seven focused suites passed (algebra transformations, linear relations, quadratic functions, equation solver, v4 fractions, v3 numbers, and library lifecycle).
 - Browser: local Playwright passed at 1280px and 390px, covering existing arithmetic/fraction/numeric flow, algebra transformations, equations/inequalities/systems, live affine table/intersection rendering, quadratic parameter manipulation, checkpoint/hint paths, and horizontal overflow. Screenshots are in `/private/tmp/stuwy-phase7-final`.
-- TypeScript and production build passed. Deno checking initially exposed a missing `validation_status` field in the v4 lookup selection; it was added. Final Edge check is pending rerun after this correction.
-- Hosted CI for this change is pending. Hosted authenticated acceptance is not run; hosted migrations/Edge deployment remain unauthorized.
+- TypeScript, focused lint, production build and `deno check --cached-only supabase/functions/ai-chat/index.ts` passed. Focused lint emitted only existing Fast Refresh warnings.
+- Hosted CI has not run for this commit (no workflow run is associated with the pushed commit). Hosted authenticated acceptance is not run; hosted migrations/Edge deployment remain unauthorized.
