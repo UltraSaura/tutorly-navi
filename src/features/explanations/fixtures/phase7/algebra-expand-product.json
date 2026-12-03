@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v5",
+  "artifactId": "phase7-algebra-expand-product-v1",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Lycée",
+    "curriculumVersion": "MENE2602914A",
+    "schoolLevel": "2nde",
+    "language": "fr",
+    "objectiveId": "2ac8c696-a135-5027-b0d6-8c3fb64bad51",
+    "learningObjective": "Développer, factoriser, réduire une expression algébrique simple",
+    "teachingMethod": "polynomial-term-transformation",
+    "mathematicalConvention": "polynomial-integer-coefficients-degree-at-most-two",
+    "difficultyBand": "polynomial-expand"
+  },
+  "canonicalExample": {
+    "family": "algebra",
+    "expression": "(x + 2)(x + 3)",
+    "expectedResult": "x² + 5x + 6",
+    "activity": {
+      "schemaVersion": 1,
+      "id": "phase7-fixture-algebra-transformation",
+      "kind": "algebra-transformation",
+      "title": "Développer puis réduire",
+      "prompt": "Chaque terme du premier facteur multiplie chaque terme du second.",
+      "schoolLevel": "2nde",
+      "mode": "expand",
+      "expression": "(x + 2)(x + 3)"
+    }
+  },
+  "events": [
+    {
+      "eventRef": "phase7:algebra:intro",
+      "explanation": "La multiplication se distribue à chacun des termes : x multiplie x puis 3, et 2 multiplie x puis 3. Ensuite, seuls les termes de même degré se regroupent.",
+      "visualAid": {
+        "kind": "description",
+        "description": "Le support reprend la représentation de (x + 2)(x + 3) sans modifier les données."
+      }
+    },
+    {
+      "eventRef": "phase7:algebra:checkpoint",
+      "explanation": "Appliquons cette idée aux données exactes de l’exemple, sans changer l’expression ni la représentation.",
+      "question": "Dans le produit (x + 2)(x + 3), quel produit fournit le terme en x² ?",
+      "hints": [
+        "La puissance la plus élevée vient du produit des deux termes en x.",
+        "Calcule séparément x × x, x × 3, 2 × x et 2 × 3; regroupe ensuite les termes en x."
+      ],
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation interactive reste liée à (x + 2)(x + 3)."
+      },
+      "remediation": {
+        "incorrect": "Reprends la structure mathématique indiquée et vérifie chaque terme avant de répondre.",
+        "afterRepeatedErrors": "Suis les étapes de l’activité guidée, puis cache la démonstration et refais la transformation avec les mêmes données."
+      }
+    },
+    {
+      "eventRef": "phase7:algebra:completion",
+      "explanation": "Vérifie la méthode en revenant aux éléments de (x + 2)(x + 3); la réponse n’est validée qu’après ton action dans la représentation.",
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation finale montre les éléments validés par l’activité interactive."
+      }
+    }
+  ]
+}

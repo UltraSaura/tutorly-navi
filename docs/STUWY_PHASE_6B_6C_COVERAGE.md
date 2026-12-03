@@ -50,9 +50,22 @@ Historical Phase 6B–6C inventory is retained below. The dated Phase 6D / Phase
 - Collision safety rejects the same expression and same-result examples. Missing rows, schema/table errors and incompatible objective/grade/curriculum fail closed.
 - v1–v4 and curriculum migrations replayed twice in an isolated local PostgreSQL cluster; RLS/library acceptance and v2/v3/v4 artifact validation SQL passed. No hosted database changes were made.
 
-### Phase 7 source integration limitation
+### Phase 7 source integration update (2026-12-03)
 
-Phase 7 deterministic engines and demo activities are source-integrated, but Task E is **not complete**. The shared external artifact contract, `/admin/reusable-examples` import/validation/approval support, server-side curriculum-bound retrieval and authored-event rendering are not yet extended for algebra, relations, affine/fit, and quadratic families. Those activities are intentionally unavailable when a real learner context is present; development fixtures are not student-approved content. Phase 7 cannot be called development-complete, and geometry work remains paused until this shared artifact pipeline is implemented and tested.
+Task E adds a backward-compatible v5 artifact family to the existing shared library. It supports the eight families below; v1–v4 remain supported. Local fixtures are synthetic and are not approved or enabled for learners. Hosted migration and Edge Function activation remain pending explicit activation authorization, and authenticated hosted learner acceptance remains a release requirement.
+
+| Phase 7 family | Deterministic engine | Existing interactive activity | v5 authoring fixture / shared admin lifecycle | Server-side learner lookup source | Hosted acceptance |
+| --- | --- | --- | --- | --- | --- |
+| Algebra | Exact bounded polynomial engine | Existing algebra tile/activity host | Fixture; existing import, validate, review, approve lifecycle accepts v5 | Implemented, pending migration/Edge deployment | Not run |
+| Equations | Exact rational linear equation engine | Existing equation transformation activity | Fixture; shared v5 lifecycle | Implemented, pending activation | Not run |
+| Inequalities | Exact rational inequalities with sign reversal | Existing inequality activity | Fixture; shared v5 lifecycle | Implemented, pending activation | Not run |
+| Systems | Exact linear system solver/classifier | Existing systems activity | Fixture; shared v5 lifecycle | Implemented, pending activation | Not run |
+| Coordinates | Existing coordinate engine | Existing coordinate activity | Fixture; shared v5 lifecycle | Implemented, pending activation | Not run |
+| Linear functions | Existing affine engine | Existing table/graph activity | Fixture; shared v5 lifecycle | Implemented, pending activation | Not run |
+| Graph fitting | Existing fit engine | Existing fitting activity | Fixture; shared v5 lifecycle | Implemented, pending activation | Not run |
+| Quadratic functions | Existing supported exact vertex/root engine | Existing quadratic graph activity | Fixture; shared v5 lifecycle | Implemented, pending activation | Not run |
+
+The v5 student session uses the existing `InteractiveActivityHost`, preserves authored text and remediation, and returns to the original homework. Server lookup resolves the signed-in learner, curriculum edition, grade, linked objective and family compatibility from authoritative records; it returns approved artifacts only and makes no provider calls. If storage is unavailable or no compatible approved artifact exists, learner delivery fails closed. Local browser observation confirmed authored fixture text, activity rendering and targeted incorrect-answer feedback. Mobile browser acceptance and authenticated hosted acceptance remain not run.
 
 ### Verification boundary
 

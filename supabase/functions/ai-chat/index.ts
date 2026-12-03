@@ -1,9 +1,27 @@
 import { requireLearner, requirePrivilegedFamily } from '../_shared/family-access.ts';
 import { buildUnifiedFractionTask, parseUnifiedFractionExpression } from '../../../src/features/explanations/unifiedFractionOperations.ts';
 import { isCompatibleApprovedAdvancedFractionRow, type ApprovedAdvancedFractionRow } from '../../../src/features/explanations/unifiedAdvancedFractionLookup.ts';
+import { isCompatibleApprovedPhase7Row, phase7Compatibility } from '../../../src/features/explanations/unifiedPhase7Artifact.ts';
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+
+function phase7FamilyFromObjective(text:string): string | null {
+  if(/inéquation|inequality/i.test(text))return 'inequalities';
+  if(/système|intersection de deux droites|deux équations/i.test(text))return 'systems';
+  if(/coordonnées.*point|coordinates?.*point/i.test(text))return 'coordinates';
+  if(/fonction affine|affine.*droite|slope.intercept/i.test(text))return 'linear-functions';
+  if(/nuage de points|commenter des graphiques|graph fitting/i.test(text))return 'graph-fitting';
+  if(/x²|x\^2|fonction carré|quadratic|square function/i.test(text))return 'quadratic-functions';
+  if(/algébri|développer|factoriser|réduire une expression|algebraic/i.test(text))return 'algebra';
+  if(/équation.*premier degré|linear equation/i.test(text))return 'equations';
+  return null;
+}
+function phase7Grade(value:unknown):string|null {
+  const raw=String(value??'').trim().toLowerCase().replace(/ème|eme/g,'e');
+  const levels:Record<string,string>={cp:'CP',ce1:'CE1',ce2:'CE2',cm1:'CM1',cm2:'CM2','6e':'6e','5e':'5e','4e':'4e','3e':'3e','2nde':'2nde','1re':'1re',terminale:'terminale'};
+  return levels[raw]??null;
+}
 
 function reusableExpressionSignature(value: string): string | null {
   const normalized = value.replace(/[×xX]/g, '*').replace(/[÷]/g, '/');
@@ -284,7 +302,7 @@ serve(async (req) => {
     let authenticatedLearnerClient: any = null;
     if (requestMode === 'lessonGeneration') {
       await requireLessonGenerationAccess(req);
-    } else if (requestMode === 'unifiedTeachingArtifactLookup' || requestMode === 'unifiedNumericTeachingArtifactLookup' || requestMode === 'unifiedAdvancedFractionTeachingArtifactLookup') {
+    } else if (requestMode === 'unifiedTeachingArtifactLookup' || requestMode === 'unifiedNumericTeachingArtifactLookup' || requestMode === 'unifiedAdvancedFractionTeachingArtifactLookup' || requestMode === 'unifiedPhase7TeachingArtifactLookup') {
       try {
         const learnerAccess = await requireLearner(req, typeof learnerId === 'string' ? learnerId : undefined);
         authenticatedLearnerId = learnerAccess.learnerId;
@@ -312,7 +330,7 @@ serve(async (req) => {
     });
 
     // Validate required parameters - allow empty message for grading requests
-    if (requestMode !== 'unifiedTeachingArtifactLookup' && requestMode !== 'unifiedNumericTeachingArtifactLookup' && requestMode !== 'unifiedAdvancedFractionTeachingArtifactLookup' && ((!message && !isGradingRequest) || !modelId)) {
+    if (requestMode !== 'unifiedTeachingArtifactLookup' && requestMode !== 'unifiedNumericTeachingArtifactLookup' && requestMode !== 'unifiedAdvancedFractionTeachingArtifactLookup' && requestMode !== 'unifiedPhase7TeachingArtifactLookup' && ((!message && !isGradingRequest) || !modelId)) {
       console.error('❌ Missing required parameters', { 
         hasMessage: !!message, 
         hasModelId: !!modelId, 
@@ -446,6 +464,46 @@ serve(async (req) => {
         usageCount: artifactRow.usage_count,
         providerCalls: 0,
       }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    if (requestMode === 'unifiedPhase7TeachingArtifactLookup') {
+      const unavailable=(reason:string)=>new Response(JSON.stringify({unifiedTeachingArtifactUnavailable:true,reason,providerCalls:0}),{status:200,headers:{...corsHeaders,'Content-Type':'application/json'}});
+      if(!authenticatedLearnerId||!authenticatedLearnerClient||typeof originalExpression!=='string'||typeof topicId!=='string'||!/^[0-9a-f-]{36}$/i.test(topicId)||typeof objectiveId!=='string'||!/^[0-9a-f-]{36}$/i.test(objectiveId)||!['fr','en'].includes(language))return unavailable('incomplete_curriculum_context');
+      const {data:profile,error:profileError}=await authenticatedLearnerClient.from('users').select('curriculum_country_code,curriculum_level_code').eq('id',authenticatedLearnerId).maybeSingle();
+      if(profileError||!profile?.curriculum_country_code||!profile?.curriculum_level_code)return unavailable('learner_curriculum_unavailable');
+      const countryCode=String(profile.curriculum_country_code).toLowerCase(),grade=phase7Grade(profile.curriculum_level_code);if(countryCode!=='fr'||!grade)return unavailable('unsupported_curriculum');
+      const {data:topic,error:topicError}=await authenticatedLearnerClient.from('topics').select('id,curriculum_country_code,curriculum_level_code,curriculum_subject_id_uuid').eq('id',topicId).maybeSingle();
+      if(topicError||!topic||String(topic.curriculum_country_code||'').toLowerCase()!==countryCode||phase7Grade(topic.curriculum_level_code)!==grade)return unavailable('topic_not_compatible');
+      const {data:links,error:linkError}=await authenticatedLearnerClient.from('topic_objective_links').select('objective_id,objective_id_uuid').eq('topic_id',topicId).or(`objective_id.eq.${objectiveId},objective_id_uuid.eq.${objectiveId}`);
+      if(linkError||!links?.length)return unavailable('objective_not_linked_to_topic');
+      const objectiveLinks=links as Array<{objective_id_uuid?:string|null;objective_id?:string|null}>;
+      const linkedIds:string[]=[...new Set(objectiveLinks.map(link=>String(link.objective_id_uuid||link.objective_id||'')).filter(Boolean))];
+      const objectiveResults=await Promise.all(linkedIds.map(id=>authenticatedLearnerClient.from('objectives').select('id,id_new,text,level,subject_id_uuid').or(`id.eq.${id},id_new.eq.${id}`).maybeSingle()));
+      if(objectiveResults.some((result:any)=>result.error))return unavailable('objective_lookup_failed');
+      const objectiveMatches=objectiveResults.map((result:any)=>result.data).filter((row:any)=>row&&String(row.id)===objectiveId||row&&String(row.id_new)===objectiveId);
+      if(objectiveMatches.length!==1)return unavailable(objectiveMatches.length?'ambiguous_objective':'objective_not_linked');
+      const objective=objectiveMatches[0],family=phase7FamilyFromObjective(String(objective.text||''));
+      if(!family||phase7Grade(objective.level)!==grade||!topic.curriculum_subject_id_uuid||objective.subject_id_uuid!==topic.curriculum_subject_id_uuid)return unavailable('objective_not_compatible_with_phase7_task');
+      const {data:subject,error:subjectError}=await authenticatedLearnerClient.from('subjects').select('id,slug,country_code').eq('id',objective.subject_id_uuid).maybeSingle();
+      if(subjectError||!subject||!['mathematiques','math'].includes(String(subject.slug).toLowerCase())||String(subject.country_code||countryCode).toLowerCase()!==countryCode)return unavailable('subject_not_compatible');
+      const now=new Date(),start=now.getUTCMonth()>=8?now.getUTCFullYear():now.getUTCFullYear()-1,schoolYear=`${start}-${start+1}`,today=now.toISOString().slice(0,10);
+      const {data:apps,error:appsError}=await authenticatedLearnerClient.from('curriculum_applicability').select('edition_id,valid_from,valid_until').eq('level',grade).eq('school_year',schoolYear).eq('status','en_vigueur').eq('subject','mathematiques').lte('valid_from',today);
+      if(appsError||!apps?.length)return unavailable('no_current_curriculum_applicability');const active=apps.filter((row:any)=>!row.valid_until||row.valid_until>today);const editionIds=[...new Set(active.map((row:any)=>row.edition_id))];if(editionIds.length!==1)return unavailable('no_unique_current_curriculum_applicability');
+      const {data:edition,error:editionError}=await authenticatedLearnerClient.from('curriculum_edition').select('id,cycle,bo_url,status,subject_id').eq('id',editionIds[0]).maybeSingle();if(editionError||!edition||edition.status!=='active'||edition.subject_id!==subject.id)return unavailable('curriculum_edition_unavailable');
+      let curriculumVersion='';try{const ref=new URL(edition.bo_url||'').pathname.split('/').filter(Boolean).at(-1)||'';if(/^MENE\d{7}[A-Z]$/i.test(ref))curriculumVersion=ref.toUpperCase();}catch{/*Fail closed without the official source version.*/}
+      const cycle=String(edition.cycle).match(/^cycle\s+(\d+)$/i);const curriculum=cycle?`Cycle ${cycle[1]}`:String(edition.cycle).toLowerCase()==='lycee'?'Lycée':'';if(!curriculumVersion||!curriculum)return unavailable('official_curriculum_version_unavailable');
+      // The requested identifier is accepted only after it has been linked to
+      // this topic and resolved to the authoritative objective row above. Keep
+      // id_new intact when the legacy text id is not the public curriculum ID.
+      const resolvedMetadata={countryCode,curriculum,curriculumVersion,schoolLevel:grade,language,objectiveId,learningObjective:String(objective.text).trim()};
+      const serviceRoleKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');if(!serviceRoleKey)return unavailable('library_unavailable');const library=createClient(Deno.env.get('SUPABASE_URL')!,serviceRoleKey);
+      const {data:rows,error:lookupError}=await library.from('pedagogical_example_library').select('id,example_signature,exercise_family,country_code,curriculum_key,curriculum_version,grade_level,language,learning_objective_id,learning_objective,teaching_method,mathematical_convention,difficulty_band,artifact_schema_version,artifact_kind,validation_status,artifact,quality_score,usage_count').eq('artifact_kind','unified_teaching').eq('artifact_schema_version','stuwy.unified-teaching.v5').eq('validation_status','approved').eq('exercise_family',family).eq('country_code',countryCode).eq('curriculum_key',curriculum).eq('curriculum_version',curriculumVersion).eq('grade_level',grade).eq('language',language).eq('learning_objective_id',String(objective.id)).eq('learning_objective',resolvedMetadata.learningObjective).order('quality_score',{ascending:false}).order('usage_count',{ascending:false}).limit(32);
+      if(lookupError){console.error('Unified Phase 7 artifact lookup failed',{code:lookupError.code});return unavailable('library_unavailable');}
+      const row=(rows||[]).find((candidate:any)=>isCompatibleApprovedPhase7Row(candidate,resolvedMetadata,originalExpression));
+      if(!row)return unavailable('no_approved_compatible_artifact');
+      const resolvedCompatibility=phase7Compatibility(row.artifact.canonicalExample.activity);
+      const completeResolvedMetadata={...resolvedMetadata,...resolvedCompatibility};
+      return new Response(JSON.stringify({artifact:row.artifact,metadata:row,resolvedMetadata:completeResolvedMetadata,id:row.id,qualityScore:row.quality_score,usageCount:row.usage_count,providerCalls:0}),{headers:{...corsHeaders,'Content-Type':'application/json'}});
     }
 
     if (requestMode === 'unifiedNumericTeachingArtifactLookup') {

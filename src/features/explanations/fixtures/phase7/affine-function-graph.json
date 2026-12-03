@@ -1,0 +1,77 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v5",
+  "artifactId": "phase7-affine-function-graph-v1",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Lycée",
+    "curriculumVersion": "MENE2602914A",
+    "schoolLevel": "2nde",
+    "language": "fr",
+    "objectiveId": "2d5f2a19-ba24-5d6f-bca8-689d2344beb2",
+    "learningObjective": "Reconnaître l'expression d'une fonction linéaire et d'une fonction affine, et savoir que leur représentation graphique est une droite",
+    "teachingMethod": "slope-intercept-graph-construction",
+    "mathematicalConvention": "affine-form-y-mx-plus-b",
+    "difficultyBand": "integer-affine-parameters"
+  },
+  "canonicalExample": {
+    "family": "linear-functions",
+    "expression": "f(x) = 2x + 1",
+    "expectedResult": "m=2;b=1",
+    "activity": {
+      "schemaVersion": 1,
+      "id": "phase7-fixture-linear-function",
+      "kind": "linear-function",
+      "title": "Construire une fonction affine",
+      "prompt": "Le coefficient directeur donne la variation; l’ordonnée à l’origine fixe le point de départ.",
+      "schoolLevel": "2nde",
+      "target": {
+        "m": 2,
+        "b": 1
+      },
+      "transfer": {
+        "m": -1,
+        "b": 2
+      },
+      "comparisonLine": {
+        "m": 0,
+        "b": 3
+      }
+    }
+  },
+  "events": [
+    {
+      "eventRef": "phase7:linear-functions:intro",
+      "explanation": "Dans f(x) = 2x + 1, le nombre 1 donne le point de départ sur l’axe vertical. Le coefficient 2 signifie qu’à chaque pas de 1 vers la droite, la hauteur augmente de 2.",
+      "visualAid": {
+        "kind": "description",
+        "description": "Le support reprend la représentation de f(x) = 2x + 1 sans modifier les données."
+      }
+    },
+    {
+      "eventRef": "phase7:linear-functions:checkpoint",
+      "explanation": "Appliquons cette idée aux données exactes de l’exemple, sans changer l’expression ni la représentation.",
+      "question": "Dans f(x) = 2x + 1, que vaut f(0), lorsque le terme en x s’annule ?",
+      "hints": [
+        "Remplace x par 0 dans les deux termes.",
+        "Le produit 2 × 0 vaut zéro; il reste l’ordonnée à l’origine."
+      ],
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation interactive reste liée à f(x) = 2x + 1."
+      },
+      "remediation": {
+        "incorrect": "Reprends la structure mathématique indiquée et vérifie chaque terme avant de répondre.",
+        "afterRepeatedErrors": "Suis les étapes de l’activité guidée, puis cache la démonstration et refais la transformation avec les mêmes données."
+      }
+    },
+    {
+      "eventRef": "phase7:linear-functions:completion",
+      "explanation": "Vérifie la méthode en revenant aux éléments de f(x) = 2x + 1; la réponse n’est validée qu’après ton action dans la représentation.",
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation finale montre les éléments validés par l’activité interactive."
+      }
+    }
+  ]
+}

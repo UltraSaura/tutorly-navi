@@ -1,0 +1,73 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v5",
+  "artifactId": "phase7-cartesian-coordinate-point-v1",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Lycée",
+    "curriculumVersion": "MENE2602914A",
+    "schoolLevel": "2nde",
+    "language": "fr",
+    "objectiveId": "0556851c-d56c-5e7c-9eb3-db01314da015",
+    "learningObjective": "Dans le plan muni d'un repère orthogonal, lire les coordonnées d'un point donné et placer un point de coordonnées données",
+    "teachingMethod": "ordered-pair-coordinate-plotting",
+    "mathematicalConvention": "cartesian-ordered-pair-x-then-y",
+    "difficultyBand": "integer-coordinate-pair"
+  },
+  "canonicalExample": {
+    "family": "coordinates",
+    "expression": "P(3 ; 2)",
+    "expectedResult": "3;2",
+    "activity": {
+      "schemaVersion": 1,
+      "id": "phase7-fixture-coordinate-plane",
+      "kind": "coordinate-plane",
+      "title": "Placer un point dans un repère",
+      "prompt": "Lis d’abord l’abscisse, puis l’ordonnée.",
+      "schoolLevel": "2nde",
+      "target": {
+        "x": 3,
+        "y": 2
+      },
+      "transfer": {
+        "x": -2,
+        "y": 1
+      }
+    }
+  },
+  "events": [
+    {
+      "eventRef": "phase7:coordinates:intro",
+      "explanation": "Dans un repère, la première coordonnée donne le déplacement horizontal sur l’axe des abscisses; la seconde donne le déplacement vertical sur l’axe des ordonnées.",
+      "visualAid": {
+        "kind": "description",
+        "description": "Le support reprend la représentation de P(3 ; 2) sans modifier les données."
+      }
+    },
+    {
+      "eventRef": "phase7:coordinates:checkpoint",
+      "explanation": "Appliquons cette idée aux données exactes de l’exemple, sans changer l’expression ni la représentation.",
+      "question": "Pour placer P(3 ; 2), quelle coordonnée lis-tu en premier et sur quel axe ?",
+      "hints": [
+        "Lis le couple dans l’ordre où il est écrit.",
+        "Le premier nombre est l’abscisse x; le second est l’ordonnée y."
+      ],
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation interactive reste liée à P(3 ; 2)."
+      },
+      "remediation": {
+        "incorrect": "Reprends la structure mathématique indiquée et vérifie chaque terme avant de répondre.",
+        "afterRepeatedErrors": "Suis les étapes de l’activité guidée, puis cache la démonstration et refais la transformation avec les mêmes données."
+      }
+    },
+    {
+      "eventRef": "phase7:coordinates:completion",
+      "explanation": "Vérifie la méthode en revenant aux éléments de P(3 ; 2); la réponse n’est validée qu’après ton action dans la représentation.",
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation finale montre les éléments validés par l’activité interactive."
+      }
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v5",
+  "artifactId": "phase7-linear-system-intersection-v1",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Lycée",
+    "curriculumVersion": "MENE2602914A",
+    "schoolLevel": "2nde",
+    "language": "fr",
+    "objectiveId": "fe9f3827-2858-5b0e-be7c-c201e7b0b3de",
+    "learningObjective": "Déterminer le point d'intersection de deux droites sécantes données par leur équation réduite",
+    "teachingMethod": "two-equation-system-and-intersection",
+    "mathematicalConvention": "exact-two-variable-linear-systems",
+    "difficultyBand": "linear-system"
+  },
+  "canonicalExample": {
+    "family": "systems",
+    "expression": "2x + y = 5; x − y = 1",
+    "expectedResult": "x=2;y=1",
+    "activity": {
+      "schemaVersion": 1,
+      "id": "phase7-fixture-linear-relation",
+      "kind": "linear-relation",
+      "title": "Résoudre un système",
+      "prompt": "La solution est le point commun qui vérifie les deux égalités.",
+      "schoolLevel": "2nde",
+      "mode": "system",
+      "expression": "2x + y = 5; x − y = 1"
+    }
+  },
+  "events": [
+    {
+      "eventRef": "phase7:systems:intro",
+      "explanation": "Chaque équation décrit une droite. Une solution du système est le point commun : additionner les équations élimine ici y, puis la substitution permet de retrouver l’autre coordonnée.",
+      "visualAid": {
+        "kind": "description",
+        "description": "Le support reprend la représentation de 2x + y = 5; x − y = 1 sans modifier les données."
+      }
+    },
+    {
+      "eventRef": "phase7:systems:checkpoint",
+      "explanation": "Appliquons cette idée aux données exactes de l’exemple, sans changer l’expression ni la représentation.",
+      "question": "Pour 2x + y = 5 et x − y = 1, quelle variable disparaît si l’on additionne les deux équations ?",
+      "hints": [
+        "Observe les coefficients de y dans les deux lignes.",
+        "Les termes +y et −y s’annulent; utilise ensuite la première équation."
+      ],
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation interactive reste liée à 2x + y = 5; x − y = 1."
+      },
+      "remediation": {
+        "incorrect": "Reprends la structure mathématique indiquée et vérifie chaque terme avant de répondre.",
+        "afterRepeatedErrors": "Suis les étapes de l’activité guidée, puis cache la démonstration et refais la transformation avec les mêmes données."
+      }
+    },
+    {
+      "eventRef": "phase7:systems:completion",
+      "explanation": "Vérifie la méthode en revenant aux éléments de 2x + y = 5; x − y = 1; la réponse n’est validée qu’après ton action dans la représentation.",
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation finale montre les éléments validés par l’activité interactive."
+      }
+    }
+  ]
+}

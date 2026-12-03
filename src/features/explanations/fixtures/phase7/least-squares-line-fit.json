@@ -1,0 +1,83 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v5",
+  "artifactId": "phase7-least-squares-line-fit-v1",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Lycée",
+    "curriculumVersion": "MENE2602914A",
+    "schoolLevel": "2nde",
+    "language": "fr",
+    "objectiveId": "be7b4b96-a613-5f48-8994-a2db8c1f7239",
+    "learningObjective": "Lire et commenter des graphiques usuels : diagramme en barres, diagramme circulaire ou semi-circulaire, courbe, nuage de points",
+    "teachingMethod": "least-squares-and-residual-analysis",
+    "mathematicalConvention": "least-squares-residual-observed-minus-predicted",
+    "difficultyBand": "linear-fit-4-points"
+  },
+  "canonicalExample": {
+    "family": "graph-fitting",
+    "expression": "Nuage de points : (−3 ; −2,7), (−1 ; 0,1), (1 ; 1,8), (3 ; 4,8)",
+    "expectedResult": "m=1.2;b=1.0",
+    "activity": {
+      "schemaVersion": 1,
+      "id": "phase7-fixture-line-fit",
+      "kind": "line-fit",
+      "title": "Ajuster une droite au nuage",
+      "prompt": "La droite doit suivre la tendance tout en réduisant les écarts verticaux.",
+      "schoolLevel": "2nde",
+      "points": [
+        {
+          "x": -3,
+          "y": -2.7
+        },
+        {
+          "x": -1,
+          "y": 0.1
+        },
+        {
+          "x": 1,
+          "y": 1.8
+        },
+        {
+          "x": 3,
+          "y": 4.8
+        }
+      ]
+    }
+  },
+  "events": [
+    {
+      "eventRef": "phase7:graph-fitting:intro",
+      "explanation": "La droite d’ajustement résume la tendance du nuage sans devoir passer par chaque observation. Un résidu est la valeur observée moins la valeur prévue; minimiser les carrés évite que les écarts positifs et négatifs s’annulent.",
+      "visualAid": {
+        "kind": "description",
+        "description": "Le support reprend la représentation de Nuage de points : (−3 ; −2,7), (−1 ; 0,1), (1 ; 1,8), (3 ; 4,8) sans modifier les données."
+      }
+    },
+    {
+      "eventRef": "phase7:graph-fitting:checkpoint",
+      "explanation": "Appliquons cette idée aux données exactes de l’exemple, sans changer l’expression ni la représentation.",
+      "question": "Pour le point observé (1 ; 1,8) et la droite d’ajustement du nuage, comment définis-tu son résidu ?",
+      "hints": [
+        "Lis d’abord la valeur observée puis la valeur prévue au même x.",
+        "Soustrais la valeur prévue à la valeur observée; le signe indique de quel côté de la droite se trouve le point."
+      ],
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation interactive reste liée à Nuage de points : (−3 ; −2,7), (−1 ; 0,1), (1 ; 1,8), (3 ; 4,8)."
+      },
+      "remediation": {
+        "incorrect": "Reprends la structure mathématique indiquée et vérifie chaque terme avant de répondre.",
+        "afterRepeatedErrors": "Suis les étapes de l’activité guidée, puis cache la démonstration et refais la transformation avec les mêmes données."
+      }
+    },
+    {
+      "eventRef": "phase7:graph-fitting:completion",
+      "explanation": "Vérifie la méthode en revenant aux éléments de Nuage de points : (−3 ; −2,7), (−1 ; 0,1), (1 ; 1,8), (3 ; 4,8); la réponse n’est validée qu’après ton action dans la représentation.",
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation finale montre les éléments validés par l’activité interactive."
+      }
+    }
+  ]
+}

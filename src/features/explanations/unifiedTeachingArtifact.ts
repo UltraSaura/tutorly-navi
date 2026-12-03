@@ -2,6 +2,7 @@ import type { MultiplicationEngineResult, MultiplicationDigitStep } from '@/util
 import { buildFractionAdditionEngine, fractionExpression, type FractionAdditionInput, type FractionOperand } from './unifiedFractionEngine';
 import { buildUnifiedNumberTask, type NumberTaskKind } from './unifiedNumberEngine';
 import { buildUnifiedFractionTask, type FractionOperation } from './unifiedFractionOperations';
+import type { InteractiveActivitySpec } from '@/features/explanation-v2/activityContract';
 
 export interface UnifiedTeachingArtifactMetadata {
   countryCode: string;
@@ -75,7 +76,18 @@ export interface UnifiedAdvancedFractionTeachingArtifact {
   events: UnifiedTeachingArtifactEvent[];
 }
 
-export type VersionedUnifiedTeachingArtifact = UnifiedTeachingArtifact | UnifiedFractionTeachingArtifact | UnifiedNumericTeachingArtifact | UnifiedAdvancedFractionTeachingArtifact;
+/** v5 stores one validated existing Phase 7 activity plus authored, stage-bound teaching content. */
+export type Phase7ArtifactFamily = 'algebra' | 'equations' | 'inequalities' | 'systems' | 'coordinates' | 'linear-functions' | 'graph-fitting' | 'quadratic-functions';
+export interface UnifiedPhase7TeachingArtifact {
+  schemaVersion: 'stuwy.unified-teaching.v5';
+  artifactId: string;
+  authoredWith: 'ChatGPT';
+  metadata: UnifiedTeachingArtifactMetadata;
+  canonicalExample: { family: Phase7ArtifactFamily; expression: string; expectedResult: string; activity: InteractiveActivitySpec };
+  events: Array<UnifiedTeachingArtifactEvent & { eventRef: `phase7:${Phase7ArtifactFamily}:intro` | `phase7:${Phase7ArtifactFamily}:checkpoint` | `phase7:${Phase7ArtifactFamily}:completion` }>;
+}
+
+export type VersionedUnifiedTeachingArtifact = UnifiedTeachingArtifact | UnifiedFractionTeachingArtifact | UnifiedNumericTeachingArtifact | UnifiedAdvancedFractionTeachingArtifact | UnifiedPhase7TeachingArtifact;
 
 const unresolvedText = /\b(?:undefined|null|NaN)\b|\{\{[^}]+\}\}|\$\{[^}]+\}|<\s*(?:[^>]+)\s*>/i;
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -199,8 +211,8 @@ export function validateUnifiedFractionTeachingArtifact(artifact: UnifiedFractio
     issues.push('fraction expression does not match canonical operands');
   }
   if (input && fractionExpression(input) !== expectedExpression) issues.push('fraction artifact does not match the selected similar example');
-  const expectedRefs = engine.steps.map(step => step.ref);
-  const refs = artifact.events.map(event => event.eventRef);
+  const expectedRefs: string[] = engine.steps.map(step => step.ref);
+  const refs: string[] = artifact.events.map(event => event.eventRef);
   if (new Set(refs).size !== refs.length) issues.push('duplicate fraction event reference');
   if (expectedRefs.some(ref => !refs.includes(ref)) || refs.some(ref => !expectedRefs.includes(ref))) {
     issues.push('fraction artifact must cover the deterministic event sequence exactly');

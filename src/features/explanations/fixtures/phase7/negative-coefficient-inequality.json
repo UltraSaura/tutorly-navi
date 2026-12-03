@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v5",
+  "artifactId": "phase7-negative-coefficient-inequality-v1",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Lycée",
+    "curriculumVersion": "MENE2602914A",
+    "schoolLevel": "2nde",
+    "language": "fr",
+    "objectiveId": "0147504b-72d2-58c1-a9f8-55b6d43987a6",
+    "learningObjective": "Donner l'ensemble des solutions d'une inéquation du premier degré du type a ⩾ b, a + x ⩾ b, ax + b ⩾ cx + d",
+    "teachingMethod": "linear-inequality-equivalence-and-sign",
+    "mathematicalConvention": "exact-linear-inequality-negative-division-reverses-order",
+    "difficultyBand": "linear-inequality"
+  },
+  "canonicalExample": {
+    "family": "inequalities",
+    "expression": "2x + 3 > 5x − 6",
+    "expectedResult": "x < 3",
+    "activity": {
+      "schemaVersion": 1,
+      "id": "phase7-fixture-linear-relation",
+      "kind": "linear-relation",
+      "title": "Résoudre une inéquation",
+      "prompt": "Quand on divise par un nombre négatif, le sens de l’inégalité s’inverse.",
+      "schoolLevel": "2nde",
+      "mode": "inequality",
+      "expression": "2x + 3 > 5x − 6"
+    }
+  },
+  "events": [
+    {
+      "eventRef": "phase7:inequalities:intro",
+      "explanation": "Regroupons les termes en x d’un côté. Le coefficient de x devient négatif; lorsque nous divisons par lui, le sens du signe doit donc s’inverser.",
+      "visualAid": {
+        "kind": "description",
+        "description": "Le support reprend la représentation de 2x + 3 > 5x − 6 sans modifier les données."
+      }
+    },
+    {
+      "eventRef": "phase7:inequalities:checkpoint",
+      "explanation": "Appliquons cette idée aux données exactes de l’exemple, sans changer l’expression ni la représentation.",
+      "question": "Dans 2x + 3 > 5x − 6, quel changement faut-il faire au signe après avoir isolé x ?",
+      "hints": [
+        "Soustrais d’abord 2x des deux membres.",
+        "Le coefficient obtenu devant x est négatif : diviser par un nombre négatif renverse l’ordre."
+      ],
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation interactive reste liée à 2x + 3 > 5x − 6."
+      },
+      "remediation": {
+        "incorrect": "Reprends la structure mathématique indiquée et vérifie chaque terme avant de répondre.",
+        "afterRepeatedErrors": "Suis les étapes de l’activité guidée, puis cache la démonstration et refais la transformation avec les mêmes données."
+      }
+    },
+    {
+      "eventRef": "phase7:inequalities:completion",
+      "explanation": "Vérifie la méthode en revenant aux éléments de 2x + 3 > 5x − 6; la réponse n’est validée qu’après ton action dans la représentation.",
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation finale montre les éléments validés par l’activité interactive."
+      }
+    }
+  ]
+}

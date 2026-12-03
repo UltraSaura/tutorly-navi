@@ -1,0 +1,67 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v5",
+  "artifactId": "phase7-linear-equation-two-sides-v1",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Lycée",
+    "curriculumVersion": "MENE2602914A",
+    "schoolLevel": "2nde",
+    "language": "fr",
+    "objectiveId": "7a8e9cb3-dffa-53e8-849f-31569fee0ef9",
+    "learningObjective": "Donner l'ensemble des solutions d'une équation du premier degré du type ax = b, a + x = b, ax + b = cx + d",
+    "teachingMethod": "linear-relation-equivalence",
+    "mathematicalConvention": "exact-linear-equation-balance",
+    "difficultyBand": "linear-equation"
+  },
+  "canonicalExample": {
+    "family": "equations",
+    "expression": "2(x + 3) = x + 10",
+    "expectedResult": "4",
+    "activity": {
+      "schemaVersion": 1,
+      "id": "phase7-fixture-linear-relation",
+      "kind": "linear-relation",
+      "title": "Résoudre une équation",
+      "prompt": "Pour garder l’égalité, la même opération agit sur les deux membres.",
+      "schoolLevel": "2nde",
+      "mode": "equation",
+      "expression": "2(x + 3) = x + 10"
+    }
+  },
+  "events": [
+    {
+      "eventRef": "phase7:equations:intro",
+      "explanation": "Développons d’abord 2(x + 3), puis gardons l’égalité en retirant x aux deux membres. Les constantes se regroupent ensuite pour isoler l’inconnue.",
+      "visualAid": {
+        "kind": "description",
+        "description": "Le support reprend la représentation de 2(x + 3) = x + 10 sans modifier les données."
+      }
+    },
+    {
+      "eventRef": "phase7:equations:checkpoint",
+      "explanation": "Appliquons cette idée aux données exactes de l’exemple, sans changer l’expression ni la représentation.",
+      "question": "Après le développement de 2(x + 3) dans 2(x + 3) = x + 10, quelle opération permet de regrouper les x ?",
+      "hints": [
+        "Distribue 2 aux deux termes de la parenthèse.",
+        "Retire la même quantité des deux côtés pour préserver l’égalité."
+      ],
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation interactive reste liée à 2(x + 3) = x + 10."
+      },
+      "remediation": {
+        "incorrect": "Reprends la structure mathématique indiquée et vérifie chaque terme avant de répondre.",
+        "afterRepeatedErrors": "Suis les étapes de l’activité guidée, puis cache la démonstration et refais la transformation avec les mêmes données."
+      }
+    },
+    {
+      "eventRef": "phase7:equations:completion",
+      "explanation": "Vérifie la méthode en revenant aux éléments de 2(x + 3) = x + 10; la réponse n’est validée qu’après ton action dans la représentation.",
+      "visualAid": {
+        "kind": "description",
+        "description": "La représentation finale montre les éléments validés par l’activité interactive."
+      }
+    }
+  ]
+}

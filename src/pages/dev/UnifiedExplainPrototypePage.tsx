@@ -13,8 +13,9 @@ import { isFractionExplainExpression, UnifiedFractionExplainSession } from '@/fe
 import { UnifiedNumberExplainSession } from '@/features/explanations/UnifiedNumberExplainSession';
 import { UnifiedFractionOperationsSession } from '@/features/explanations/UnifiedFractionOperationsSession';
 import { isAdvancedFractionExpression } from '@/features/explanations/unifiedFractionOperations';
-import { UnifiedExistingMathActivitySession } from '@/features/explanations/UnifiedExistingMathActivitySession';
-import { existingMathActivityExamples, isExistingMathActivityExpression } from '@/features/explanations/unifiedExistingMathActivity';
+import { UnifiedPhase7ArtifactSession } from '@/features/explanations/UnifiedPhase7ArtifactSession';
+import { isPhase7ExplanationExpression } from '@/features/explanations/unifiedPhase7Routing';
+import { existingMathActivityExamples } from '@/features/explanations/unifiedExistingMathActivity';
 import { isUnifiedNumberExpression } from '@/features/explanations/unifiedNumberEngine';
 import { resolveLibraryFirstExample, retrieveApprovedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
@@ -297,7 +298,7 @@ function UnifiedArithmeticExplainSession(props: UnifiedExplainSessionProps = {})
 
 /** Route supported fraction tasks through the same unified explanation entry point. */
 export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
-  if (isExistingMathActivityExpression(props.initialExpression ?? '')) return <UnifiedExistingMathActivitySession key={props.initialExpression} {...props} />;
+  if (isPhase7ExplanationExpression(props.initialExpression ?? '')) return <UnifiedPhase7ArtifactSession key={props.initialExpression} {...props} />;
   if (isAdvancedFractionExpression(props.initialExpression ?? '')) return <UnifiedFractionOperationsSession key={props.initialExpression} {...props} />;
   if (isFractionExplainExpression(props.initialExpression ?? '')) {
     if (props.studentContext) {
