@@ -17,7 +17,7 @@ Give teachers one practical place to organize classes, assign curriculum-aligned
 |---|---|---|
 | A. Classes and enrollment | **Implemented; reported checks passed** | Teacher-owned classes, invitation code/link, rotation/revocation, roster management, student joining, and linked guardian enrollment are present. |
 | B. Homework loop | **Implemented; reported checks passed; live acceptance pending** | Draft, preview, publish, attempt, server-side closed-answer grading, teacher review/return/retry, and guardian read-only returned work are present. |
-| C. Signed-in Supabase acceptance | **Next** | Run the real browser flows against a non-production Supabase stack using synthetic teacher, student, and linked guardian accounts. |
+| C. Signed-in Supabase acceptance | **Blocked: test environment not yet available** | The active Supabase project is not confirmed as non-production; creating an isolated Supabase development branch was rejected because branching requires the Pro plan. No migration or test data was applied. |
 | D. Course planning | **Planned** | Turn curriculum objectives into an editable course sequence and schedule. |
 | E. Homework creation support | **Planned** | Make curriculum-aligned assignment creation faster, starting with existing quiz banks and safe draft generation. |
 | F. Communication | **Planned** | Add class announcements and structured teacher–student communication with role-appropriate guardian visibility. |
@@ -137,6 +137,19 @@ Give teachers one practical place to organize classes, assign curriculum-aligned
 - Separate **implemented**, **locally tested**, **staging accepted**, and **released** states.
 - Do not use real student data in test acceptance.
 - Do not deploy, apply hosted migrations, merge to `main`, send messages, or incur paid AI calls without the relevant explicit instruction.
+
+## Acceptance attempt update — 3 December 2026
+
+Stage C was started but could not proceed safely:
+
+- The GitHub integration confirms the teacher portal baseline is on `teacher` at `7a7c699715e49ec7f364c59612b82ce424c24899`; the roadmap is committed to that branch.
+- The connected Supabase account lists `StudyWiz` (`sibprjxhbxahouejygeu`, active) and `tutorly-prod` (`urskkwizwutodikgznas`, inactive). The intended non-production target is not identified from the available project metadata.
+- Read-only migration inventory for `StudyWiz` does not include `20261203135901_teacher_homework`.
+- Creating an isolated Supabase development branch from `StudyWiz` was attempted and rejected: branching is supported only on the Pro plan or above.
+- The Codex workspace for this session contains no checked-out Git repository, so live app flows cannot be launched here.
+- No migration, test account, or test data was applied or created; no production mutation occurred.
+
+**Unblock Stage C:** provide a confirmed non-production Supabase project with the teacher-portal migration already applied (or an isolated staging environment where it can be applied), plus a runnable app checkout and synthetic test accounts. Alternatively, use an eligible Supabase plan to create a disposable development branch; this may incur charges and requires cost review before proceeding.
 
 ## Immediate next action
 
