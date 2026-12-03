@@ -40,7 +40,11 @@ try {
     page.on('pageerror', error => pageErrors.push(error.message));
     await page.goto(`${base}/dev/stuwy-explain-unified`);
     await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
-    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    // Autoplay may already have reached the first student checkpoint before the
+    // browser test observes the page. Do not try to advance past an unanswered checkpoint.
+    if (await page.getByTestId('unified-checkpoint').count() === 0) {
+      await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    }
 
     const teacher = page.getByTestId('unified-teacher-text');
     const initialQuestion = page.getByTestId('unified-checkpoint-question');
@@ -209,6 +213,16 @@ try {
     if(width===1280)await page.screenshot({path:`${dir}/unified-percent-complete-desktop.png`,fullPage:true});
     else await page.screenshot({path:`${dir}/unified-percent-complete-mobile.png`,fullPage:true});
 
+    await page.getByRole('button',{name:/20 sur 80 en pourcentage/}).click();
+    await page.getByTestId('unified-checkpoint').waitFor();
+    assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'percent-bar');
+    assert.doesNotMatch(await page.getByTestId('number-board').textContent(),/25 %/,'part-to-percentage answer must stay hidden before the response');
+    await submit(page,'25 %');
+    assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.equal(await page.getByTestId('unified-complete').count(),1);
+
     await page.getByRole('button',{name:/3 → 12/}).click();
     await page.getByTestId('unified-checkpoint').waitFor();
     assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'ratio-table');
@@ -218,6 +232,15 @@ try {
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/Vérifions la proportion/);
     await page.getByRole('button',{name:'Suivant',exact:true}).click();
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/12 € ÷ 3 = 4 € par objet/);
+    await page.getByRole('button',{name:/12 ÷ 3 pour une unité/}).click();
+    await page.getByTestId('unified-checkpoint').waitFor();
+    assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'ratio-table');
+    await submit(page,4);
+    assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.match(await page.getByTestId('unified-teacher-text').textContent(),/Vérifions le taux unitaire/);
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.equal(await page.getByTestId('unified-complete').count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     assert.deepEqual(pageErrors,[]);
     await page.getByRole('button',{name:/80 après augmentation de 10 %/}).click();

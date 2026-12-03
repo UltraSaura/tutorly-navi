@@ -20,7 +20,7 @@ describe('Unified Explain exact decimal, percentage, and proportionality engine'
     expect(buildUnifiedNumberTask({kind:'percentage-of',values:['25','80']}).result).toBe('20');
     expect(buildUnifiedNumberTask({kind:'part-to-percentage',values:['20','80']}).result).toBe('25');
     expect(buildUnifiedNumberTask({kind:'proportion-missing',values:['3','12','5']}).result).toBe('20');
-    expect(buildUnifiedNumberTask({kind:'unit-rate',values:['3','12','5']}).result).toBe('4');
+    expect(buildUnifiedNumberTask({kind:'unit-rate',values:['3','12']}).result).toBe('4');
     expect(buildUnifiedNumberTask({kind:'percentage-increase',values:['10','80']}).result).toBe('88');
     expect(buildUnifiedNumberTask({kind:'percentage-decrease',values:['10','80']}).result).toBe('72');
     expect(buildUnifiedNumberTask({kind:'percentage-increase',values:['10','80']}).steps[1].expectedAnswer).toBe('8');
@@ -35,6 +35,8 @@ describe('Unified Explain exact decimal, percentage, and proportionality engine'
     expect(parseUnifiedNumberExpression('3 → 12 ; 5 → ?')?.kind).toBe('proportion-missing');
     expect(parseUnifiedNumberExpression('80 après augmentation de 10 %')?.values).toEqual(['10','80']);
     expect(parseUnifiedNumberExpression('80 après réduction de 10 %')?.kind).toBe('percentage-decrease');
+    expect(parseUnifiedNumberExpression('12 ÷ 3 pour une unité')?.values).toEqual(['3','12']);
+    expect(parseUnifiedNumberExpression('20 sur 80 en pourcentage')?.kind).toBe('part-to-percentage');
     expect(parseUnifiedNumberExpression('Décomposer 12,35')?.kind).toBe('decimal-place-value');
     expect(parseUnifiedNumberExpression('12,3 nonsense 4')).toBeNull();
     expect(isUnifiedNumberExpression('33 × 4')).toBe(false);
