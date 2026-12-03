@@ -18,7 +18,7 @@ BEGIN
     OR m->>'curriculumVersion' IS DISTINCT FROM p_curriculum_version OR m->>'schoolLevel' IS DISTINCT FROM p_grade OR m->>'language' IS DISTINCT FROM p_language
     OR COALESCE(m->>'objectiveId','') IS DISTINCT FROM p_objective_id OR m->>'learningObjective' IS DISTINCT FROM p_objective
     OR m->>'teachingMethod' IS DISTINCT FROM p_method OR m->>'mathematicalConvention' IS DISTINCT FROM p_convention OR m->>'difficultyBand' IS DISTINCT FROM p_difficulty
-    OR p_country='' OR p_curriculum='' OR p_curriculum_version='' OR p_grade='' OR p_objective_id='' OR p_objective='' OR p_language NOT IN ('fr','en')
+    OR p_country='' OR p_curriculum='' OR p_curriculum_version='' OR p_curriculum_version='DEVELOPMENT-FIXTURE-ONLY' OR p_grade='' OR p_objective_id='' OR p_objective='' OR p_language NOT IN ('fr','en')
     OR p_method='' OR p_convention='' OR p_difficulty='' OR NOT EXISTS(SELECT 1 FROM public.objectives o WHERE o.id::TEXT=p_objective_id OR o.id_new::TEXT=p_objective_id) THEN
     RAISE EXCEPTION 'Geometry artifact metadata or authoritative objective is invalid' USING ERRCODE='23514';
   END IF;

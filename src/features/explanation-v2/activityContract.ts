@@ -147,7 +147,7 @@ const geometryInteraction = z.object({
 export const InteractiveActivitySchema = z.union([fraction, coordinate, fractionSelect, algebraTiles, algebraTransformation, linearRelation, linearFunction, quadraticFunction, lineFit, equationDecomposition, geometryInteraction]);
 export type GeometryInteractionSpec = {
   schemaVersion: 1; id: string; title: string; prompt: string; schoolLevel?: string; objective_ids?: string[];
-  kind: 'geometry-interaction'; task: import('@/features/explanations/unifiedGeometryEngine').GeometryTaskKind;
+  kind: 'geometry-interaction'; task: import('../explanations/unifiedGeometryEngine').GeometryTaskKind;
   points: Array<{x:number;y:number}>; dimensions?:number[]; axisX?:number; vector?:{x:number;y:number}; center?:{x:number;y:number};
   scale?:number; ratio?:number; relation?:'sin'|'cos'|'tan'; angleVertexIndex?:number; claim?:'collinear'|'parallel'|'perpendicular'|'equal-distance'|'right-triangle'; accessiblePrompt:string;
   authoredHints?:string[]; authoredRemediation?:{incorrect:string;afterRepeatedErrors:string};

@@ -5,7 +5,7 @@ import { buildUnifiedArtifactDraft } from './unifiedTeachingArtifactLibrary';
 import type { UnifiedGeometryTeachingArtifact } from './unifiedTeachingArtifact';
 
 describe('shared v6 geometry artifact pipeline',()=>{
-  it('validates all five development-family artifacts but keeps curriculum data synthetic and unapproved',()=>{
+  it('validates all representative family fixtures with catalog objectives and a development-only edition marker',()=>{
     expect(Object.keys(geometryTeachingFixtures)).toHaveLength(6);
     for(const artifact of Object.values(geometryTeachingFixtures)){
       expect(validateUnifiedGeometryTeachingArtifact(artifact)).toEqual([]);
@@ -13,6 +13,8 @@ describe('shared v6 geometry artifact pipeline',()=>{
       expect(built.issues).toEqual([]);expect(built.draft?.artifact_schema_version).toBe('stuwy.unified-teaching.v6');
       expect(built.draft?.validation_status).toBe('technical_validated');
       expect(artifact.metadata.curriculumVersion).toBe('DEVELOPMENT-FIXTURE-ONLY');
+      expect(artifact.metadata.objectiveId).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(artifact.metadata.learningObjective).not.toMatch(/Développement non approuvé|objectif absent/i);
     }
   });
   it('rejects degenerate and mathematically inconsistent authored content',()=>{
