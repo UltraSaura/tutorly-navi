@@ -333,7 +333,7 @@ try {
       await page.getByLabel('Solution de la relation').fill('incorrect');
       await page.getByRole('button',{name:'Vérifier'}).click();
       assert.match(await page.getByTestId('linear-relation-activity').textContent(),/termes en x|termes semblables|coefficients|division par|deux équations/i);
-      await page.getByRole('button',{name:/Indice/}).click();
+      await page.getByTestId('linear-relation-activity').getByRole('button',{name:/Indice/}).click();
       await page.getByLabel('Solution de la relation').fill(expected);
       await page.getByRole('button',{name:'Vérifier'}).click();
       assert.equal(await page.getByTestId('linear-relation-complete').count(),1,`${selector} should validate the exact relation`);
