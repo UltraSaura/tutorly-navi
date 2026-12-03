@@ -49,6 +49,7 @@ function MathText({ text, style }: { text: string; style?: React.CSSProperties }
 }
 
 interface QuestionCardProps {
+  initialChoice?: string | string[];
   question: Question;
   onChange?: (value: any) => void;
   onFinish?: (correct: boolean, tries: number) => void;
@@ -734,9 +735,14 @@ export function QuestionCard({
   submittedAnswer,
   isCorrect: isCorrectProp,
   hideCorrect = false,
+  initialChoice,
 }: QuestionCardProps) {
   const ui = useInterfaceTranslation();
+  const choiceOnMount = useRef(initialChoice);
   const initialValue = useMemo(() => {
+    if (choiceOnMount.current !== undefined && (question.kind === "single" || question.kind === "multi")) {
+      return choiceOnMount.current;
+    }
     if (question.kind === "multi") return [];
     if (question.kind === "visual") {
       return getInitialVisualValue(question.visual);

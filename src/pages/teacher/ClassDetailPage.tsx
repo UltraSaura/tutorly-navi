@@ -1,3 +1,4 @@
+import { TeacherHomework } from '@/features/homework/TeacherHomework';
 import ClassInvitation from '@/components/teacher/ClassInvitation';
 import { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
@@ -94,6 +95,8 @@ export default function ClassDetailPage() {
       </div>
 
       {classId && <ClassInvitation key={classId} classId={classId} />}
+
+      {classId && <TeacherHomework key={classId} classId={classId} students={students} />}
 
       {/* Students Table */}
       <Card>

@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
+import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { useLearner } from '@/context/FamilyProfileContext';
 import { useState } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -12,6 +15,7 @@ import { supabase } from '@/integrations/supabase/client';
 const UnifiedDashboard = () => {
   const { learnerId, user: learner } = useLearner();
   const { t } = useLanguage();
+  const ui = useInterfaceTranslation();
 
   // Calculate overall progress across all subjects
   const { data: overallProgress } = useQuery({
@@ -107,6 +111,7 @@ const UnifiedDashboard = () => {
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-bold tracking-tight mb-2">{t('dashboard.title')}</h1>
+        {learner?.user_metadata.user_type === 'student' && <Button asChild variant="outline"><Link to="/homework">{ui('Class homework')}</Link></Button>}
         <p className="text-muted-foreground">{t('dashboard.description')}</p>
       </div>
 

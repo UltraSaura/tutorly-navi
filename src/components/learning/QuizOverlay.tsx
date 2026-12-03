@@ -26,6 +26,10 @@ interface QuizOverlayProps {
   onClose: () => void;
   recordAttempt?: boolean;
   embedded?: boolean;
+  homework?: {
+    writtenResponse: boolean;
+    submit: (answers: Record<string, unknown>, writtenAnswer: string) => Promise<void>;
+  };
 }
 
 function XpPill({ onDone }: { onDone: () => void }) {
@@ -123,10 +127,14 @@ function formatScoreValue(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, '');
 }
 
-export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embedded = false }: QuizOverlayProps) {
+export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embedded = false, homework }: QuizOverlayProps) {
   const ui = useInterfaceTranslation();
   const [answers, setAnswers] = useState<Record<string, any>>({});
   const [questionGrades, setQuestionGrades] = useState<Record<string, QuizQuestionGradeDetail>>({});
+  const [writtenAnswer, setWrittenAnswer] = useState('');
+  const [savingHomework, setSavingHomework] = useState(false);
+  const savingHomeworkRef = React.useRef(false);
+  const [homeworkError, setHomeworkError] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [startTs] = useState<number>(Date.now());
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -155,7 +163,7 @@ export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embed
   }, []);
 
   useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    const handleEsc = (e: KeyboardEvent) => { if (e.key === 'Escape' && !savingHomeworkRef.current) onClose(); };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
   }, [onClose]);
@@ -171,7 +179,7 @@ export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embed
   );
 
   useEffect(() => {
-    if (quizStartedRef.current) return;
+    if (homework || quizStartedRef.current) return;
     quizStartedRef.current = true;
     trackLearningInteraction({
       studentId: userId,
@@ -184,10 +192,10 @@ export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embed
         bankTitle: bank.title,
       },
     });
-  }, [bank, questions.length, userContext?.learning_style, userId]);
+  }, [bank, homework, questions.length, userContext?.learning_style, userId]);
 
   useEffect(() => {
-    if (!currentQuestion) return;
+    if (homework || !currentQuestion) return;
     questionViewStartedAtRef.current = Date.now();
     if (viewedQuestionsRef.current.has(currentQuestion.id)) return;
     viewedQuestionsRef.current.add(currentQuestion.id);
@@ -204,7 +212,7 @@ export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embed
       topicId: getQuizTopicId(bank),
       objectiveId: getQuizObjectiveId(currentQuestion, bank),
     });
-  }, [bank, currentQuestion, userContext?.learning_style, userId]);
+  }, [bank, currentQuestion, homework, userContext?.learning_style, userId]);
 
   const onAnswer = (qid: string, value: any) => {
     setAnswers(a => ({ ...a, [qid]: value }));
@@ -386,6 +394,21 @@ export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embed
       setQuestionSubmitted(false);
       setQuestionResult(null);
     } else {
+      if (homework) {
+        if (savingHomeworkRef.current) return;
+        savingHomeworkRef.current = true;
+        setSavingHomework(true);
+        setHomeworkError(false);
+        try {
+          await homework.submit(answers, writtenAnswer);
+        } catch {
+          setHomeworkError(true);
+        } finally {
+          savingHomeworkRef.current = false;
+          setSavingHomework(false);
+        }
+        return;
+      }
       // Last question — submit full attempt
       if (recordAttempt && user && bank.quizBankId !== "__empty__") {
         try {
@@ -517,7 +540,7 @@ export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embed
             {ui("Refaire")}
           </button>
           <button
-            onClick={onClose}
+            onClick={() => { if (!savingHomeworkRef.current) onClose(); }}
             className="flex-[2] rounded-xl py-3 text-sm font-bold"
             style={{
               background: '#12C6A0',
@@ -543,7 +566,7 @@ export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embed
       <div style={{ background: 'white', borderBottom: '0.5px solid #EAECEF' }}>
         <div className="flex items-center gap-3 px-4 py-3">
           <button
-            onClick={onClose}
+            onClick={() => { if (!savingHomeworkRef.current) onClose(); }}
             aria-label={ui("Fermer")}
             className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full"
             style={{ border: '0.5px solid #EAECEF', background: 'white', cursor: 'pointer' }}
@@ -587,6 +610,7 @@ export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embed
               >
                 <QuestionCard
                   question={currentQuestion}
+                  initialChoice={homework ? answers[currentQuestion.id] : undefined}
                   onChange={val => onAnswer(currentQuestion.id, val)}
                   submittedAnswer={questionSubmitted ? answers[currentQuestion.id] : undefined}
                   isCorrect={questionSubmitted ? (questionResult ?? undefined) : undefined}
@@ -599,7 +623,29 @@ export function QuizOverlay({ bank, userId, onClose, recordAttempt = true, embed
       </div>
 
       <div className="px-4 pt-3" style={{ paddingBottom: 'max(32px, env(safe-area-inset-bottom, 24px))' }}>
-        {!questionSubmitted ? (
+        {homework ? (
+          <div className="space-y-3">
+            {currentIndex === questions.length - 1 && homework.writtenResponse && (
+              <label className="block">
+                {ui('Explain your answer')}
+                <textarea className="block w-full rounded-md border p-2" maxLength={4000}
+                  value={writtenAnswer} disabled={savingHomework}
+                  onChange={(event) => setWrittenAnswer(event.target.value)} />
+              </label>
+            )}
+            {homeworkError && <p role="alert">{ui('Homework could not be submitted. Try again.')}</p>}
+            <div className="flex flex-wrap gap-2">
+              {currentIndex > 0 && <button type="button" className="rounded-md border px-4 py-2"
+                disabled={savingHomework} onClick={() => setCurrentIndex(currentIndex - 1)}>{ui('Back')}</button>}
+              <button type="button" className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
+                onClick={() => void handleNext()}
+                disabled={savingHomework || !currentQuestion || !answers[currentQuestion.id]?.length ||
+                  (currentIndex === questions.length - 1 && homework.writtenResponse && !writtenAnswer.trim())}>
+                {ui(savingHomework ? 'Saving…' : currentIndex === questions.length - 1 ? 'Submit homework' : 'Suivant')}
+              </button>
+            </div>
+          </div>
+        ) : !questionSubmitted ? (
           <button
             onClick={handleQuestionSubmit}
             disabled={questions.length === 0}
