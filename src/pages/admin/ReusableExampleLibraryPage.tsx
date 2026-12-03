@@ -12,7 +12,7 @@ import { __reusableExampleLibraryTest, validateReusableArtifact } from '@/servic
 import type { GroupedRetryPractice } from '@/types/chat';
 import type { OperationType } from '@/utils/operationTypeDetector';
 import { buildUnifiedArtifactDraft, validateImportedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
-import type { UnifiedTeachingArtifact } from '@/features/explanations/unifiedTeachingArtifact';
+import type { VersionedUnifiedTeachingArtifact } from '@/features/explanations/unifiedTeachingArtifact';
 
 type ExampleRowBase = {
   id: string;
@@ -36,7 +36,7 @@ type ExampleRowBase = {
 };
 type ExampleRow = ExampleRowBase & (
   { artifact_kind: 'grouped_retry_practice'; artifact: GroupedRetryPractice }
-  | { artifact_kind: 'unified_teaching'; artifact: UnifiedTeachingArtifact }
+  | { artifact_kind: 'unified_teaching'; artifact: VersionedUnifiedTeachingArtifact }
 );
 
 export default function ReusableExampleLibraryPage() {
@@ -54,7 +54,7 @@ export default function ReusableExampleLibraryPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editJson, setEditJson] = useState('');
   const [importJson, setImportJson] = useState('');
-  const [importArtifact, setImportArtifact] = useState<UnifiedTeachingArtifact | null>(null);
+  const [importArtifact, setImportArtifact] = useState<VersionedUnifiedTeachingArtifact | null>(null);
   const [importIssues, setImportIssues] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [libraryState, setLibraryState] = useState<'loading' | 'ready' | 'not_activated' | 'error'>('loading');
@@ -111,8 +111,8 @@ export default function ReusableExampleLibraryPage() {
 
   const saveEdit = async (row: ExampleRow) => {
     setError(null);
-    let artifact: GroupedRetryPractice | UnifiedTeachingArtifact;
-    try { artifact = JSON.parse(editJson) as GroupedRetryPractice; }
+    let artifact: GroupedRetryPractice | VersionedUnifiedTeachingArtifact;
+    try { artifact = JSON.parse(editJson) as GroupedRetryPractice | VersionedUnifiedTeachingArtifact; }
     catch { setError('The teaching artifact is not valid JSON.'); return; }
     if (row.artifact_kind === 'unified_teaching') {
       const checked = validateImportedUnifiedTeachingArtifact(artifact);

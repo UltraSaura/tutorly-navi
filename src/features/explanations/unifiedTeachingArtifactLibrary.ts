@@ -3,9 +3,15 @@ import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
 import { __reusableExampleLibraryTest } from '@/services/reusableExampleLibrary';
 import {
   validateUnifiedTeachingArtifact,
+  validateUnifiedFractionTeachingArtifact,
+  validateUnifiedNumericTeachingArtifact,
   type UnifiedTeachingArtifact,
   type UnifiedTeachingArtifactMetadata,
+  type VersionedUnifiedTeachingArtifact,
+  type UnifiedNumericTeachingArtifact,
 } from './unifiedTeachingArtifact';
+import { buildFractionAdditionEngine, parseFractionAdditionExpression } from './unifiedFractionEngine';
+import { buildUnifiedNumberTask, parseUnifiedNumberExpression } from './unifiedNumberEngine';
 
 export type UnifiedArtifactLibraryMetadata = UnifiedTeachingArtifactMetadata & {
   teachingMethod: string;
@@ -33,19 +39,17 @@ export type UnifiedArtifactLibraryRow = {
   usage_count: number;
 };
 
-export function isUnifiedTeachingArtifact(value: unknown): value is UnifiedTeachingArtifact {
+export function isUnifiedTeachingArtifact(value: unknown): value is VersionedUnifiedTeachingArtifact {
   if (!value || typeof value !== 'object') return false;
-  const artifact = value as Partial<UnifiedTeachingArtifact>;
+  const artifact = value as Partial<VersionedUnifiedTeachingArtifact>;
   const metadata = artifact.metadata as Partial<UnifiedTeachingArtifactMetadata> | undefined;
   const metadataStrings = ['countryCode', 'curriculum', 'curriculumVersion', 'schoolLevel', 'language', 'mathematicalConvention', 'teachingMethod', 'difficultyBand', 'learningObjective'] as const;
-  return artifact.schemaVersion === 'stuwy.unified-teaching.v1'
+  const common = ['stuwy.unified-teaching.v1', 'stuwy.unified-teaching.v2', 'stuwy.unified-teaching.v3'].includes(artifact.schemaVersion ?? '')
     && typeof artifact.artifactId === 'string'
     && artifact.authoredWith === 'ChatGPT'
     && Boolean(metadata && typeof metadata === 'object' && metadataStrings.every(key => typeof metadata[key] === 'string')
       && (metadata.objectiveId == null || typeof metadata.objectiveId === 'string'))
-    && Boolean(artifact.canonicalExample && artifact.canonicalExample.operation === 'multiplication'
-      && typeof artifact.canonicalExample.expression === 'string'
-      && Number.isSafeInteger(artifact.canonicalExample.left) && Number.isSafeInteger(artifact.canonicalExample.right))
+    && Boolean(artifact.canonicalExample && typeof artifact.canonicalExample.expression === 'string')
     && Array.isArray(artifact.events)
     && artifact.events.every((event) => Boolean(event && typeof event.eventRef === 'string'
       && typeof event.explanation === 'string'
@@ -54,10 +58,23 @@ export function isUnifiedTeachingArtifact(value: unknown): value is UnifiedTeach
       && (event.visualAid === undefined || Boolean(event.visualAid && ['description', 'array', 'place-value'].includes(event.visualAid.kind) && typeof event.visualAid.description === 'string'))
       && (event.remediation === undefined || Boolean(event.remediation && typeof event.remediation.incorrect === 'string'
         && ['tooLow', 'tooHigh', 'afterRepeatedErrors'].every(key => event.remediation?.[key as keyof typeof event.remediation] === undefined || typeof event.remediation[key as keyof typeof event.remediation] === 'string')))));
+  if (!common) return false;
+  if (artifact.schemaVersion === 'stuwy.unified-teaching.v1') {
+    const example = (artifact as UnifiedTeachingArtifact).canonicalExample;
+    return example?.operation === 'multiplication' && Number.isSafeInteger(example.left) && Number.isSafeInteger(example.right);
+  }
+  if (artifact.schemaVersion === 'stuwy.unified-teaching.v2') {
+    const example = (artifact as Extract<VersionedUnifiedTeachingArtifact, {schemaVersion:'stuwy.unified-teaching.v2'}>).canonicalExample;
+    return example?.operation === 'fraction-addition';
+  }
+  const example = (artifact as Extract<VersionedUnifiedTeachingArtifact, {schemaVersion:'stuwy.unified-teaching.v3'}>).canonicalExample;
+  return Boolean(example && Array.isArray(example.values) && example.values.every(item => typeof item === 'string') && typeof example.result === 'string');
 }
 
 export function validateImportedUnifiedTeachingArtifact(value: unknown) {
   if (!isUnifiedTeachingArtifact(value)) return { artifact: null, issues: ['invalid UnifiedTeachingArtifact schema'] };
+  if (value.schemaVersion === 'stuwy.unified-teaching.v2') return { artifact: value, issues: validateUnifiedFractionTeachingArtifact(value) };
+  if (value.schemaVersion === 'stuwy.unified-teaching.v3') return { artifact: value, issues: validateUnifiedNumericTeachingArtifact(value) };
   const expression = value.canonicalExample.expression;
   const operands = expression.match(/^\s*(\d+)\s*×\s*(\d+)\s*$/);
   if (!operands) return { artifact: value, issues: ['only deterministic integer multiplication artifacts are currently supported'] };
@@ -79,13 +96,17 @@ export function buildUnifiedArtifactDraft(value: unknown) {
   if (!checked.artifact || checked.issues.length) return { draft: null, issues: checked.issues };
   const artifact = checked.artifact;
   const metadata = artifact.metadata;
-  const signature = __reusableExampleLibraryTest.normalizeMathematicalSignature(artifact.canonicalExample.expression);
+  const signature = artifact.schemaVersion === 'stuwy.unified-teaching.v1'
+    ? __reusableExampleLibraryTest.normalizeMathematicalSignature(artifact.canonicalExample.expression)
+    : artifact.schemaVersion === 'stuwy.unified-teaching.v2'
+      ? `fraction-v2:${artifact.canonicalExample.expression.replace(/\s/g, '').toLowerCase()}`
+      : `numeric-v3:${artifact.canonicalExample.operation}:${artifact.canonicalExample.values.join('|')}`;
   if (!signature) return { draft: null, issues: ['unsupported canonical expression'] };
   return {
     issues: [] as string[],
     draft: {
       example_signature: signature,
-      exercise_family: 'multiplication' as const,
+      exercise_family: artifact.schemaVersion === 'stuwy.unified-teaching.v1' ? 'multiplication' as const : artifact.canonicalExample.operation,
       teaching_method: metadata.teachingMethod,
       country_code: metadata.countryCode,
       curriculum_key: metadata.curriculum,
@@ -120,14 +141,26 @@ export function unifiedArtifactRowMatches(row: UnifiedArtifactLibraryRow, metada
     || row.teaching_method !== metadata.teachingMethod
     || row.mathematical_convention !== metadata.mathematicalConvention
     || row.difficulty_band !== metadata.difficultyBand
-    || row.artifact_schema_version !== 'stuwy.unified-teaching.v1') return false;
+    || row.artifact_schema_version !== (row.artifact as { schemaVersion?: string })?.schemaVersion) return false;
   const checked = validateImportedUnifiedTeachingArtifact(row.artifact);
   if (checked.issues.length || !checked.artifact) return false;
   const artifact = checked.artifact;
-  if (__reusableExampleLibraryTest.normalizeMathematicalSignature(artifact.canonicalExample.expression) !== row.example_signature
-    || __reusableExampleLibraryTest.normalizeMathematicalSignature(artifact.canonicalExample.expression) === __reusableExampleLibraryTest.normalizeMathematicalSignature(originalExpression)) return false;
-  const original = originalExpression.match(/^\s*(\d+)\s*×\s*(\d+)\s*$/);
-  return !original || Number(original[1]) * Number(original[2]) !== artifact.canonicalExample.left * artifact.canonicalExample.right;
+  const built = buildUnifiedArtifactDraft(artifact).draft;
+  if (!built || built.example_signature !== row.example_signature) return false;
+  const normalize = (value: string) => value.replace(/[\s,]/g, '').toLowerCase();
+  if (normalize(artifact.canonicalExample.expression) === normalize(originalExpression)) return false;
+  if (artifact.schemaVersion === 'stuwy.unified-teaching.v1') {
+    const original = originalExpression.match(/^\s*(\d+)\s*(?:×|\*|[xX])\s*(\d+)\s*$/);
+    return !original || Number(original[1]) * Number(original[2]) !== artifact.canonicalExample.left * artifact.canonicalExample.right;
+  }
+  if (artifact.schemaVersion === 'stuwy.unified-teaching.v2') {
+    const original = parseFractionAdditionExpression(originalExpression);
+    if (!original) return true;
+    return buildFractionAdditionEngine(original).resultExpression !== artifact.canonicalExample.expression;
+  }
+  const original = parseUnifiedNumberExpression(originalExpression);
+  if (!original) return true;
+  try { return buildUnifiedNumberTask(original).result !== artifact.canonicalExample.result; } catch { return false; }
 }
 
 export async function retrieveApprovedUnifiedTeachingArtifact(input: {
@@ -163,8 +196,35 @@ export async function retrieveApprovedUnifiedTeachingArtifact(input: {
   return { artifact: checked.artifact, metadata: resolvedMetadata };
 }
 
+/** Provider-free cache lookup for v3 numerical artifacts; student context is resolved server-side. */
+export async function retrieveApprovedUnifiedNumericTeachingArtifact(input: {
+  learnerId: string;
+  originalExpression: string;
+  language: 'fr' | 'en';
+  topicId: string;
+  objectiveId: string;
+}): Promise<{ artifact: UnifiedNumericTeachingArtifact; metadata: UnifiedArtifactLibraryMetadata } | null> {
+  const { data, error } = await supabase.functions.invoke('ai-chat', {
+    body: {
+      requestMode: 'unifiedNumericTeachingArtifactLookup',
+      language: input.language,
+      learnerId: input.learnerId,
+      originalExpression: input.originalExpression,
+      topicId: input.topicId,
+      objectiveId: input.objectiveId,
+    },
+  });
+  if (error || !data || data.unifiedTeachingArtifactUnavailable) return null;
+  const checked = validateImportedUnifiedTeachingArtifact(data.artifact);
+  if (!checked.artifact || checked.artifact.schemaVersion !== 'stuwy.unified-teaching.v3' || checked.issues.length) return null;
+  const metadata = data.resolvedMetadata as UnifiedArtifactLibraryMetadata | undefined;
+  if (!metadata || metadata.language !== input.language) return null;
+  const row = { ...data.metadata, id: data.id, artifact: checked.artifact, artifact_kind: 'unified_teaching', validation_status: 'approved', quality_score: data.qualityScore ?? 0, usage_count: data.usageCount ?? 0 } as UnifiedArtifactLibraryRow;
+  return unifiedArtifactRowMatches(row, metadata, input.originalExpression) ? { artifact: checked.artifact, metadata } : null;
+}
+
 export function resolveLibraryFirstExample(
-  hit: { artifact: UnifiedTeachingArtifact } | null,
+  hit: { artifact: VersionedUnifiedTeachingArtifact } | null,
   safeFallbackExpression: string,
 ) {
   return hit?.artifact.canonicalExample.expression ?? safeFallbackExpression;

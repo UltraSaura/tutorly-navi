@@ -165,6 +165,75 @@ try {
     console.log(`PASS ${width}px: arithmetic acceptance, fraction checkpoints, hints, answer hiding, authored lesson, and responsive overflow`);
     await page.close();
   }
+
+  for (const width of [1280, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: width < 500 ? 844 : 900 } });
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.goto(`${base}/dev/stuwy-explain-unified`);
+
+    await page.getByRole('button', { name: /12,35 \+ 2/ }).click();
+    await page.getByTestId('unified-number-explain').waitFor();
+    await page.getByTestId('unified-checkpoint').waitFor();
+    assert.equal(await page.getByTestId('teaching-content-provenance').textContent(), 'Explication du professeur · contenu externe validé');
+    assert.match(await page.getByTestId('unified-teacher-text').textContent(), /12,35/);
+    assert.doesNotMatch(`${await page.getByTestId('unified-teacher-text').textContent()} ${await page.getByTestId('unified-checkpoint-question').textContent()}`, /14,35/);
+    assert.equal(await page.getByTestId('number-board').getAttribute('data-board'), 'place-value');
+    if (width === 1280) await page.screenshot({path:`${dir}/unified-decimal-checkpoint-desktop.png`,fullPage:true});
+    else await page.screenshot({path:`${dir}/unified-decimal-checkpoint-mobile.png`,fullPage:true});
+    await submit(page, 14);
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /Vérifie que tu ajoutes deux unités/i);
+    await page.getByRole('button', {name:/Indice/}).click();
+    assert.match(await page.getByTestId('unified-hint').textContent(),/chiffre des unités/i);
+    await submit(page, '14,35');
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.match(await page.getByTestId('unified-teacher-text').textContent(),/opération inverse/i);
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.equal(await page.getByTestId('unified-complete').count(),1);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    if(width===1280)await page.screenshot({path:`${dir}/unified-decimal-complete-desktop.png`,fullPage:true});
+    else await page.screenshot({path:`${dir}/unified-decimal-complete-mobile.png`,fullPage:true});
+
+    await page.getByRole('button',{name:/25 % de 80/}).click();
+    await page.getByTestId('unified-checkpoint').waitFor();
+    assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'percent-bar');
+    assert.doesNotMatch(`${await page.getByTestId('unified-teacher-text').textContent()} ${await page.getByTestId('unified-checkpoint-question').textContent()}`,/=\s*20\b/);
+    await submit(page,20);
+    assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.match(await page.getByTestId('unified-teacher-text').textContent(),/Quatre parts de 25 %/);
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.match(await page.getByTestId('unified-teacher-text').textContent(),/25 % de 80 = 20/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    if(width===1280)await page.screenshot({path:`${dir}/unified-percent-complete-desktop.png`,fullPage:true});
+    else await page.screenshot({path:`${dir}/unified-percent-complete-mobile.png`,fullPage:true});
+
+    await page.getByRole('button',{name:/3 → 12/}).click();
+    await page.getByTestId('unified-checkpoint').waitFor();
+    assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'ratio-table');
+    await submit(page,20);
+    assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.match(await page.getByTestId('unified-teacher-text').textContent(),/Vérifions la proportion/);
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.match(await page.getByTestId('unified-teacher-text').textContent(),/12 € ÷ 3 = 4 € par objet/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    assert.deepEqual(pageErrors,[]);
+    await page.getByRole('button',{name:/80 après augmentation de 10 %/}).click();
+    await page.getByTestId('unified-checkpoint').waitFor();
+    assert.match(await page.getByTestId('unified-checkpoint-question').textContent(),/Combien vaut 10 % de 80/);
+    assert.doesNotMatch(await page.getByTestId('number-board').textContent(),/88/,'final increased quantity must remain hidden while the student calculates the percentage amount');
+    await submit(page,8);
+    assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+    assert.doesNotMatch(await page.getByTestId('number-board').textContent(),/88/,'answering the variation must not reveal the final increased quantity early');
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.match(await page.getByTestId('unified-teacher-text').textContent(),/variation vaut 8.*88/);
+    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    assert.equal(await page.getByTestId('unified-complete').count(),1);
+    console.log(`PASS ${width}px: authored decimal, percentage, and proportion lessons; checkpoints, remediation, answer hiding, and responsive overflow`);
+    await page.close();
+  }
 } finally {
   await browser.close();
 }

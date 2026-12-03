@@ -34,6 +34,43 @@ function reusableExpressionValue(value: string): { operation: string; result: nu
   return Number.isFinite(result) ? { operation: match[2], result, signature } : null;
 }
 
+type ExactNumeric = { n: bigint; d: bigint };
+function exactNumeric(value: string): ExactNumeric | null {
+  const match=value.trim().replace(/\u202f|\u00a0/g,'').match(/^([+-]?)(\d+)(?:[,.](\d+))?$/);
+  if(!match||((match[3]?.length??0)>9))return null;
+  const scale=10n**BigInt(match[3]?.length??0);const magnitude=BigInt(match[2])*scale+BigInt(match[3]||'0');
+  let n=(match[1]==='-'?-magnitude:magnitude),d=scale;const gcd=(a:bigint,b:bigint):bigint=>b===0n?(a<0n?-a:a):gcd(b,a%b);const common=gcd(n,d);n/=common;d/=common;return {n,d};
+}
+function exactDecimal(value:ExactNumeric):string|null {
+  if(value.d<0n){value={n:-value.n,d:-value.d};}
+  const gcd=(a:bigint,b:bigint):bigint=>b===0n?(a<0n?-a:a):gcd(b,a%b);const common=gcd(value.n,value.d);value={n:value.n/common,d:value.d/common};
+  let denominator=value.d,twos=0,fives=0;while(denominator%2n===0n){denominator/=2n;twos++;}while(denominator%5n===0n){denominator/=5n;fives++;}if(denominator!==1n)return null;
+  const places=Math.max(twos,fives),scale=10n**BigInt(places),scaled=value.n*(scale/value.d),negative=scaled<0n,digits=(negative?-scaled:scaled).toString().padStart(places+1,'0');
+  if(!places)return `${negative?'-':''}${digits}`;const whole=digits.slice(0,-places),fraction=digits.slice(-places).replace(/0+$/,'');return `${negative?'-':''}${whole}${fraction?','+fraction:''}`;
+}
+function numericTask(value:string):{operation:string;values:string[];expression:string;result:string}|null {
+  let match=value.trim().match(/^(\d+(?:[,.]\d+)?)\s*\?\s*(\d+(?:[,.]\d+)?)$/);
+  if(match){const left=exactNumeric(match[1]),right=exactNumeric(match[2]);if(!left||!right)return null;const comparison=left.n*right.d<right.n*left.d?-1:left.n*right.d>right.n*left.d?1:0;return {operation:'decimal-comparison',values:[match[1],match[2]],expression:`${match[1]} ? ${match[2]}`,result:String(comparison)};}
+  match=value.trim().match(/^placer\s+(\d+(?:[,.]\d+)?)\s+sur\s+la\s+droite$/i);
+  if(match){const n=exactNumeric(match[1]),result=n&&exactDecimal(n);return result?{operation:'decimal-number-line',values:[match[1]],expression:`Placer ${match[1]} sur la droite`,result}:null;}
+  match=value.trim().match(/^(?:décomposer|decomposer|lire)\s+([+-]?\d+(?:[,.]\d+)?)$/i);
+  if(match){const n=exactNumeric(match[1]),result=n&&exactDecimal(n);return result?{operation:'decimal-place-value',values:[match[1]],expression:match[1],result}:null;}
+  match=value.trim().match(/^(\d+)\s*\/\s*(\d+)\s+en\s+écriture\s+décimale$/i);
+  if(match){const a=exactNumeric(match[1]),b=exactNumeric(match[2]);if(!a||!b||b.n===0n)return null;const result=exactDecimal({n:a.n*b.d,d:a.d*b.n});return result?{operation:'fraction-to-decimal',values:[match[1],match[2]],expression:`${match[1]}/${match[2]} en écriture décimale`,result}:null;}
+  match=value.trim().match(/^(\d+(?:[,.]\d+)?)\s+après\s+(augmentation|réduction)\s+de\s+(\d+(?:[,.]\d+)?)\s*%$/i);
+  if(match){const quantity=exactNumeric(match[1]),percent=exactNumeric(match[3]);if(!quantity||!percent)return null;const delta={n:quantity.n*percent.n,d:quantity.d*percent.d*100n};const result=exactDecimal(match[2].toLowerCase()==='augmentation'?{n:quantity.n*delta.d+delta.n*quantity.d,d:quantity.d*delta.d}:{n:quantity.n*delta.d-delta.n*quantity.d,d:quantity.d*delta.d});return result?{operation:match[2].toLowerCase()==='augmentation'?'percentage-increase':'percentage-decrease',values:[match[3],match[1]],expression:`${match[1]} après ${match[2].toLowerCase()} de ${match[3]} %`,result}:null;}
+  match=value.trim().match(/^(\d+(?:[,.]\d+)?)\s*→\s*(\d+(?:[,.]\d+)?)\s*;\s*(\d+(?:[,.]\d+)?)\s*→\s*\?$/);
+  if(match){const a=exactNumeric(match[1]),b=exactNumeric(match[2]),c=exactNumeric(match[3]);if(!a||!b||!c||a.n===0n)return null;const result=exactDecimal({n:b.n*c.n*a.d,d:b.d*c.d*a.n});return result?{operation:'proportion-missing',values:[match[1],match[2],match[3]],expression:`${match[1]} → ${match[2]} ; ${match[3]} → ?`,result}:null;}
+  match=value.trim().match(/^(\d+(?:[,.]\d+)?)\s+sur\s+(\d+(?:[,.]\d+)?)\s+en\s+pourcentage$/i);
+  if(match){const a=exactNumeric(match[1]),b=exactNumeric(match[2]);if(!a||!b||b.n===0n)return null;const result=exactDecimal({n:a.n*b.d*100n,d:a.d*b.n});return result?{operation:'part-to-percentage',values:[match[1],match[2]],expression:`${match[1]} sur ${match[2]} en pourcentage`,result}:null;}
+  match=value.trim().match(/^([+-]?\d+(?:[,.]\d+)?)\s*([+\-−×xX*÷/])\s*([+-]?\d+(?:[,.]\d+)?)$/);
+  if(match){const left=exactNumeric(match[1]),right=exactNumeric(match[3]);if(!left||!right)return null;let result:ExactNumeric;const symbol=match[2];
+    if(symbol==='+')result={n:left.n*right.d+right.n*left.d,d:left.d*right.d};else if(symbol==='-'||symbol==='−')result={n:left.n*right.d-right.n*left.d,d:left.d*right.d};else if(symbol==='×'||symbol==='x'||symbol==='X'||symbol==='*')result={n:left.n*right.n,d:left.d*right.d};else{if(right.n===0n)return null;result={n:left.n*right.d,d:left.d*right.n};}
+    const formatted=exactDecimal(result);if(!formatted)return null;const operation=symbol==='+'?'decimal-addition':symbol==='-'||symbol==='−'?'decimal-subtraction':symbol==='×'||symbol==='x'||symbol==='X'||symbol==='*'?'decimal-multiplication':'decimal-division';const canonicalOperator=operation==='decimal-addition'?'+':operation==='decimal-subtraction'?'−':operation==='decimal-multiplication'?'×':'÷';return {operation,values:[match[1],match[3]],expression:`${match[1]} ${canonicalOperator} ${match[3]}`,result:formatted};}
+  const percent=value.trim().match(/^(\d+(?:[,.]\d+)?)\s*%\s*(?:de|of)\s*(\d+(?:[,.]\d+)?)$/i);if(percent){const p=exactNumeric(percent[1]),q=exactNumeric(percent[2]);if(!p||!q)return null;const result=exactDecimal({n:p.n*q.n,d:p.d*q.d*100n});if(!result)return null;return {operation:'percentage-of',values:[percent[1],percent[2]],expression:`${percent[1]} % de ${percent[2]}`,result};}
+  return null;
+}
+
 const reusableGenerationLocks = new Map<string, Promise<void>>();
 
 function reusableArtifactIsValid(artifact: any, sourceSignature: string | null): boolean {
@@ -243,7 +280,7 @@ serve(async (req) => {
     let authenticatedLearnerClient: any = null;
     if (requestMode === 'lessonGeneration') {
       await requireLessonGenerationAccess(req);
-    } else if (requestMode === 'unifiedTeachingArtifactLookup') {
+    } else if (requestMode === 'unifiedTeachingArtifactLookup' || requestMode === 'unifiedNumericTeachingArtifactLookup') {
       try {
         const learnerAccess = await requireLearner(req, typeof learnerId === 'string' ? learnerId : undefined);
         authenticatedLearnerId = learnerAccess.learnerId;
@@ -271,7 +308,7 @@ serve(async (req) => {
     });
 
     // Validate required parameters - allow empty message for grading requests
-    if (requestMode !== 'unifiedTeachingArtifactLookup' && ((!message && !isGradingRequest) || !modelId)) {
+    if (requestMode !== 'unifiedTeachingArtifactLookup' && requestMode !== 'unifiedNumericTeachingArtifactLookup' && ((!message && !isGradingRequest) || !modelId)) {
       console.error('❌ Missing required parameters', { 
         hasMessage: !!message, 
         hasModelId: !!modelId, 
@@ -405,6 +442,42 @@ serve(async (req) => {
         usageCount: artifactRow.usage_count,
         providerCalls: 0,
       }), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
+
+    if (requestMode === 'unifiedNumericTeachingArtifactLookup') {
+      const unavailable=(reason:string)=>new Response(JSON.stringify({unifiedTeachingArtifactUnavailable:true,reason,providerCalls:0}),{status:200,headers:{...corsHeaders,'Content-Type':'application/json'}});
+      if(!authenticatedLearnerId||!authenticatedLearnerClient||typeof originalExpression!=='string'||typeof topicId!=='string'||!/^[0-9a-f-]{36}$/i.test(topicId)||typeof objectiveId!=='string'||!/^[0-9a-f-]{36}$/i.test(objectiveId)||!['fr','en'].includes(language))return unavailable('incomplete_curriculum_context');
+      const source=numericTask(originalExpression);if(!source)return unavailable('unsupported_numeric_task');
+      const {data:profile,error:profileError}=await authenticatedLearnerClient.from('users').select('curriculum_country_code,curriculum_level_code').eq('id',authenticatedLearnerId).maybeSingle();
+      if(profileError||!profile?.curriculum_country_code||!profile?.curriculum_level_code)return unavailable('learner_curriculum_unavailable');
+      const countryCode=String(profile.curriculum_country_code).toLowerCase(),grade=String(profile.curriculum_level_code).toUpperCase();if(countryCode!=='fr')return unavailable('unsupported_curriculum');
+      const {data:topic,error:topicError}=await authenticatedLearnerClient.from('topics').select('id,curriculum_country_code,curriculum_level_code,curriculum_subject_id_uuid').eq('id',topicId).maybeSingle();
+      if(topicError||!topic||String(topic.curriculum_country_code||'').toLowerCase()!==countryCode||String(topic.curriculum_level_code||'').toUpperCase()!==grade)return unavailable('topic_not_compatible');
+      const {data:link,error:linkError}=await authenticatedLearnerClient.from('topic_objective_links').select('objective_id,objective_id_uuid').eq('topic_id',topicId).or(`objective_id.eq.${objectiveId},objective_id_uuid.eq.${objectiveId}`).maybeSingle();
+      if(linkError||!link)return unavailable('objective_not_linked_to_topic');const linkedId=link.objective_id_uuid||link.objective_id;
+      const {data:objective,error:objectiveError}=await authenticatedLearnerClient.from('objectives').select('id,id_new,text,level,subject_id_uuid').or(`id.eq.${linkedId},id_new.eq.${linkedId}`).maybeSingle();
+      if(objectiveError||!objective||String(objective.level).toLowerCase()!==String(profile.curriculum_level_code).toLowerCase()||!topic.curriculum_subject_id_uuid||objective.subject_id_uuid!==topic.curriculum_subject_id_uuid)return unavailable('objective_not_compatible');
+      const isPercent=['percentage-of','percentage-increase','percentage-decrease','part-to-percentage'].includes(source.operation);const isProportion=['proportion-missing','unit-rate'].includes(source.operation);const objectiveMatches=isPercent?/pourcentage|proportion/i.test(objective.text||''):isProportion?/proportionnalité|proportion/i.test(objective.text||''):/décimal|nombre décimal/i.test(objective.text||'');if(!objectiveMatches)return unavailable('objective_not_compatible_with_numeric_task');
+      const {data:subject,error:subjectError}=await authenticatedLearnerClient.from('subjects').select('id,slug,country_code').eq('id',objective.subject_id_uuid).maybeSingle();
+      if(subjectError||!subject||!['mathematiques','math'].includes(String(subject.slug).toLowerCase())||String(subject.country_code||countryCode).toLowerCase()!==countryCode)return unavailable('subject_not_compatible');
+      const now=new Date(),start=now.getUTCMonth()>=8?now.getUTCFullYear():now.getUTCFullYear()-1,schoolYear=`${start}-${start+1}`,today=now.toISOString().slice(0,10);
+      const {data:apps,error:appsError}=await authenticatedLearnerClient.from('curriculum_applicability').select('edition_id,valid_from,valid_until').eq('level',grade).eq('school_year',schoolYear).eq('status','en_vigueur').eq('subject','mathematiques').lte('valid_from',today);
+      if(appsError||!apps?.length)return unavailable('no_current_curriculum_applicability');const current=apps.filter((row:any)=>!row.valid_until||row.valid_until>today);const editionIds=[...new Set(current.map((row:any)=>row.edition_id))];if(editionIds.length!==1)return unavailable('no_unique_current_curriculum_applicability');
+      const {data:edition,error:editionError}=await authenticatedLearnerClient.from('curriculum_edition').select('id,cycle,bo_url,status,subject_id').eq('id',editionIds[0]).maybeSingle();if(editionError||!edition||edition.status!=='active'||edition.subject_id!==subject.id)return unavailable('curriculum_edition_unavailable');
+      let curriculumVersion='';try{const ref=new URL(edition.bo_url||'').pathname.split('/').filter(Boolean).at(-1)||'';if(/^MENE\d{7}[A-Z]$/i.test(ref))curriculumVersion=ref.toUpperCase();}catch{/*Fail closed without official source version.*/}const cycle=String(edition.cycle).match(/^cycle\s+(\d+)$/i);if(!curriculumVersion||!cycle)return unavailable('official_curriculum_version_unavailable');
+      const simplePercent=isPercent&&['10','25','50'].includes(source.values[0].replace(',','.'));if(isPercent&&!simplePercent&&!(/appliquer un pourcentage/i.test(objective.text||'')&&grade==='6EME'))return unavailable('percentage_scope_not_supported_for_objective');
+      if(['percentage-increase','percentage-decrease'].includes(source.operation)&&grade!=='6EME')return unavailable('percentage_change_not_supported_at_this_grade');
+      const teachingMethod=isPercent?'percentage-as-fraction-of-one-hundred':isProportion?'proportionality-return-to-unit':'decimal-place-value-columns';
+      const mathematicalConvention=isPercent?'Percentage as a quantity per one hundred with CM2 benchmark fractions':isProportion?'French proportionality table and return-to-unit method':'French decimal comma and place-value column alignment';
+      const difficultyBand=isPercent?(simplePercent?'simple-quarter-percentage':'sixth-grade-percent-change'):isProportion?'whole-number-unit-rate':source.operation==='decimal-addition'&&/^\d+$/.test(source.values[1])?'decimal-plus-integer-without-carry':'decimal-exact-operation';
+      const resolvedMetadata={countryCode,curriculum:`Cycle ${cycle[1]}`,curriculumVersion,schoolLevel:grade,language,objectiveId:objective.id,learningObjective:String(objective.text).trim(),teachingMethod,mathematicalConvention,difficultyBand};
+      const serviceRoleKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');if(!serviceRoleKey)return unavailable('library_unavailable');const library=createClient(Deno.env.get('SUPABASE_URL')!,serviceRoleKey);
+      const {data:rows,error:lookupError}=await library.from('pedagogical_example_library').select('id,example_signature,country_code,curriculum_key,curriculum_version,grade_level,language,learning_objective_id,learning_objective,teaching_method,mathematical_convention,difficulty_band,artifact_schema_version,artifact_kind,artifact,quality_score,usage_count').eq('artifact_kind','unified_teaching').eq('artifact_schema_version','stuwy.unified-teaching.v3').eq('validation_status','approved').eq('country_code',countryCode).eq('curriculum_key',resolvedMetadata.curriculum).eq('curriculum_version',curriculumVersion).eq('grade_level',grade).eq('language',language).eq('learning_objective_id',objective.id).eq('learning_objective',resolvedMetadata.learningObjective).eq('teaching_method',teachingMethod).eq('mathematical_convention',mathematicalConvention).eq('difficulty_band',difficultyBand).order('quality_score',{ascending:false}).order('usage_count',{ascending:false}).limit(24);
+      if(lookupError){console.error('Unified numeric artifact lookup failed',{code:lookupError.code});return unavailable('library_unavailable');}
+      const expectedSignature=(canonical:any)=>`numeric-v3:${canonical.operation}:${Array.isArray(canonical.values)?canonical.values.join('|'):''}`;
+      const row=(rows||[]).find((candidate:any)=>{const a=candidate.artifact,c=a?.canonicalExample;if(!a||a.schemaVersion!=='stuwy.unified-teaching.v3'||a.authoredWith!=='ChatGPT'||c?.operation!==source.operation||!Array.isArray(c.values)||candidate.example_signature!==expectedSignature(c)||candidate.example_signature===`numeric-v3:${source.operation}:${source.values.join('|')}`||c.expression===source.expression||c.result===source.result)return false;const canonicalTask=numericTask(c.expression);if(!canonicalTask||canonicalTask.operation!==source.operation||canonicalTask.result!==c.result||canonicalTask.values.length!==c.values.length||canonicalTask.values.some((v:string,i:number)=>v!==c.values[i]))return false;const meta=a.metadata;if(meta?.countryCode!==candidate.country_code||meta?.curriculum!==candidate.curriculum_key||meta?.curriculumVersion!==candidate.curriculum_version||meta?.schoolLevel!==candidate.grade_level||meta?.language!==candidate.language||(meta?.objectiveId??'')!==candidate.learning_objective_id||meta?.learningObjective!==candidate.learning_objective||meta?.teachingMethod!==candidate.teaching_method||meta?.mathematicalConvention!==candidate.mathematical_convention||meta?.difficultyBand!==candidate.difficulty_band)return false;const refs=['number:intro','number:checkpoint','number:verify','number:complete'];return Array.isArray(a.events)&&a.events.length===4&&refs.every(ref=>a.events.some((event:any)=>event.eventRef===ref&&typeof event.explanation==='string'&&event.explanation.trim()));});
+      if(!row)return unavailable('no_approved_compatible_artifact');
+      return new Response(JSON.stringify({artifact:row.artifact,metadata:row,resolvedMetadata,id:row.id,qualityScore:row.quality_score,usageCount:row.usage_count,providerCalls:0}),{headers:{...corsHeaders,'Content-Type':'application/json'}});
     }
 
     // Shared-library lookup happens inside the existing authenticated edge

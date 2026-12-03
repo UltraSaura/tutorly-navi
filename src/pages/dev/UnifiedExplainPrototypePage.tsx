@@ -10,6 +10,8 @@ import externalMultiplicationArtifactJson from '@/features/explanations/fixtures
 import { divisionFeedback, divisionHints, divisionSupport, previewDivisionContext, teachDivision } from '@/features/explanations/divisionPedagogy';
 import { getUnifiedTeachingArtifactEvent, multiplicationDigitEventRef, validateUnifiedTeachingArtifact, type UnifiedTeachingArtifact, type UnifiedTeachingArtifactEvent } from '@/features/explanations/unifiedTeachingArtifact';
 import { isFractionExplainExpression, UnifiedFractionExplainSession } from '@/features/explanations/UnifiedFractionExplainSession';
+import { UnifiedNumberExplainSession } from '@/features/explanations/UnifiedNumberExplainSession';
+import { isUnifiedNumberExpression } from '@/features/explanations/unifiedNumberEngine';
 import { resolveLibraryFirstExample, retrieveApprovedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum, type StepNarration } from '@/features/explanations/unifiedTeachingNarration';
@@ -284,6 +286,9 @@ export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
     }
     return <UnifiedFractionExplainSession {...props} />;
   }
+  if (isUnifiedNumberExpression(props.initialExpression ?? '')) {
+    return <UnifiedNumberExplainSession {...props} />;
+  }
   return <UnifiedArithmeticExplainSession {...props} />;
 }
 
@@ -326,10 +331,10 @@ function DivisionCheckpointHelp({ divisor, step, showMethod, onShowMethod, canDe
 
 export default function UnifiedExplainPrototypePage() {
   const [example, setExample] = useState('33 × 4');
+  const examples = ['33 × 4', '3/4 + 1/2', '12,35 + 2', '25 % de 80', '80 après augmentation de 10 %', '80 après réduction de 10 %', '3 → 12 ; 5 → ?', 'Placer 1,25 sur la droite', 'Décomposer 12,35', '2,05 ? 2,5', '3/4 en écriture décimale'];
   return <div>
     <nav className="mx-auto flex max-w-5xl flex-wrap gap-2 px-4 pt-12 sm:pt-4" aria-label="Sélection du prototype pédagogique">
-      <Button type="button" size="sm" variant={example === '33 × 4' ? 'default' : 'outline'} onClick={() => setExample('33 × 4')}>Opérations · 33 × 4</Button>
-      <Button type="button" size="sm" variant={example === '3/4 + 1/2' ? 'default' : 'outline'} onClick={() => setExample('3/4 + 1/2')}>Fractions · 3/4 + 1/2</Button>
+      {examples.map(item=><Button key={item} type="button" size="sm" variant={example===item?'default':'outline'} onClick={()=>setExample(item)}>{item==='33 × 4'?'Opérations':item==='3/4 + 1/2'?'Fractions':item.includes('%')?'Pourcentages':item.includes('→')?'Proportionnalité':item.includes('écriture décimale')?'Fraction → décimal':item.includes('droite')?'Droite graduée':'Décimaux'} · {item}</Button>)}
     </nav>
     <UnifiedExplainSession key={example} initialExpression={example} />
   </div>;

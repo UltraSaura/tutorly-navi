@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v3",
+  "artifactId": "chatgpt-fr-cm2-decimal-addition-12-35-plus-2-v3",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Cycle 3",
+    "curriculumVersion": "MENE2504620A",
+    "schoolLevel": "CM2",
+    "language": "fr",
+    "mathematicalConvention": "French decimal comma and place-value column alignment",
+    "teachingMethod": "decimal-place-value-columns",
+    "difficultyBand": "decimal-plus-integer-without-carry",
+    "objectiveId": "321b7447-e93f-49b4-84a4-eba71a38cd2b",
+    "learningObjective": "Ajouter ou soustraire un nombre entier à un nombre décimal lorsqu'il n'y a pas de retenue"
+  },
+  "canonicalExample": { "operation": "decimal-addition", "expression": "12,35 + 2", "values": ["12,35", "2"], "result": "14,35" },
+  "events": [
+    { "eventRef": "number:intro", "explanation": "Dans 12,35 + 2, le 2 représente deux unités. Les virgules doivent rester alignées pour que chaque chiffre conserve son rang.", "visualAid": { "kind": "place-value", "description": "Les unités se trouvent juste à gauche de la virgule; les dixièmes et centièmes restent à droite." } },
+    { "eventRef": "number:checkpoint", "explanation": "Additionnons 2 unités à 12,35 sans déplacer les chiffres décimaux.", "question": "Combien font 12,35 + 2 ?", "hints": ["Ajoute 2 au chiffre des unités.", "Les dixièmes et centièmes ne changent pas ici."], "remediation": { "incorrect": "Vérifie que tu ajoutes deux unités, et non deux dixièmes.", "afterRepeatedErrors": "Écris 12,35 + 2,00, puis additionne les unités en gardant les virgules sous les virgules." } },
+    { "eventRef": "number:verify", "explanation": "Pour vérifier 12,35 + 2, pense à l'opération inverse : retire 2 unités au résultat. Le calcul doit ramener au nombre décimal de départ.", "hints": [], "remediation": { "incorrect": "La vérification doit ramener au nombre décimal de départ." } },
+    { "eventRef": "number:complete", "explanation": "12,35 + 2 = 14,35. Les 35 centièmes restent inchangés parce que nous avons ajouté seulement des unités.", "visualAid": { "kind": "place-value", "description": "12 unités et 35 centièmes deviennent 14 unités et 35 centièmes." } }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v3",
+  "artifactId": "chatgpt-fr-cm2-proportion-3-to-12-5-v3",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Cycle 3",
+    "curriculumVersion": "MENE2504620A",
+    "schoolLevel": "CM2",
+    "language": "fr",
+    "mathematicalConvention": "French proportionality table and return-to-unit method",
+    "teachingMethod": "proportionality-return-to-unit",
+    "difficultyBand": "whole-number-unit-rate",
+    "objectiveId": "73919ff0-25ed-4182-a34d-66f879188a34",
+    "learningObjective": "Reconnaître et résoudre des situations de proportionnalité (prix, vitesse, recettes, échelle)."
+  },
+  "canonicalExample": { "operation": "proportion-missing", "expression": "3 → 12 ; 5 → ?", "values": ["3", "12", "5"], "result": "20" },
+  "events": [
+    { "eventRef": "number:intro", "explanation": "Si 3 objets coûtent 12 €, le prix reste proportionnel au nombre d'objets lorsque chaque objet a le même prix.", "visualAid": { "kind": "description", "description": "Dans le tableau, la première ligne donne le nombre d'objets; la seconde donne leur prix." } },
+    { "eventRef": "number:checkpoint", "explanation": "Passons par le prix d'un objet : divisons 12 € par 3, puis calculons le prix de 5 objets.", "question": "Combien coûtent 5 objets si 3 objets coûtent 12 € ?", "hints": ["Trouve d'abord le prix d'un objet.", "Divise 12 par 3, puis multiplie le prix unitaire par 5."], "remediation": { "incorrect": "Le coefficient doit être appliqué de la même façon aux deux grandeurs.", "afterRepeatedErrors": "12 ÷ 3 donne le prix d'un objet; multiplie ensuite cette valeur par 5." } },
+    { "eventRef": "number:verify", "explanation": "Vérifions la proportion : le prix de 5 objets doit être cinq fois le prix unitaire, et le rapport prix/objets reste identique.", "hints": [], "remediation": { "incorrect": "La vérification doit retrouver le même prix par objet." } },
+    { "eventRef": "number:complete", "explanation": "12 € ÷ 3 = 4 € par objet, puis 4 € × 5 = 20 €. Les 5 objets coûtent donc 20 €.", "visualAid": { "kind": "description", "description": "Le tableau de proportionnalité associe 3 objets à 12 € et 5 objets à 20 €." } }
+  ]
+}

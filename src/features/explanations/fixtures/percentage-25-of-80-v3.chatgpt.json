@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v3",
+  "artifactId": "chatgpt-fr-cm2-percentage-25-of-80-v3",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Cycle 3",
+    "curriculumVersion": "MENE2504620A",
+    "schoolLevel": "CM2",
+    "language": "fr",
+    "mathematicalConvention": "Percentage as a quantity per one hundred with CM2 benchmark fractions",
+    "teachingMethod": "percentage-as-fraction-of-one-hundred",
+    "difficultyBand": "simple-quarter-percentage",
+    "objectiveId": "d7fef621-a063-489b-aec9-654ddee90361",
+    "learningObjective": "Calculer un pourcentage simple (25 %, 50 %, 10 %)."
+  },
+  "canonicalExample": { "operation": "percentage-of", "expression": "25 % de 80", "values": ["25", "80"], "result": "20" },
+  "events": [
+    { "eventRef": "number:intro", "explanation": "25 % signifie 25 parts sur 100. Pour calculer 25 % de 80, on peut reconnaître que 25 % est un quart.", "visualAid": { "kind": "description", "description": "La barre de 80 est partagée en quatre parties égales; une partie représente 25 %." } },
+    { "eventRef": "number:checkpoint", "explanation": "Cherchons le quart de 80 pour trouver 25 % de 80.", "question": "Combien font 25 % de 80 ?", "hints": ["25 % correspond à un quart.", "Partage 80 en quatre parts égales."], "remediation": { "incorrect": "Pour un quart, partage la quantité en quatre parts égales.", "afterRepeatedErrors": "80 ÷ 4 donne la valeur d'une des quatre parts identiques." } },
+    { "eventRef": "number:verify", "explanation": "Quatre parts de 25 % doivent reformer 80. Vérifions que quatre fois la part trouvée redonne 80.", "hints": [], "remediation": { "incorrect": "La part doit, répétée quatre fois, reconstituer le tout de 80." } },
+    { "eventRef": "number:complete", "explanation": "25 % de 80 = 20, car 80 partagé en quatre parts égales donne 20 par part.", "visualAid": { "kind": "description", "description": "Une des quatre sections égales de la barre représente 20." } }
+  ]
+}

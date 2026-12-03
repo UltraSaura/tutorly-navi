@@ -1,5 +1,6 @@
 import type { MultiplicationEngineResult, MultiplicationDigitStep } from '@/utils/unifiedMultiplicationEngine';
 import { buildFractionAdditionEngine, fractionExpression, type FractionAdditionInput, type FractionOperand } from './unifiedFractionEngine';
+import { buildUnifiedNumberTask, type NumberTaskKind } from './unifiedNumberEngine';
 
 export interface UnifiedTeachingArtifactMetadata {
   countryCode: string;
@@ -53,9 +54,20 @@ export interface UnifiedFractionTeachingArtifact {
   events: UnifiedTeachingArtifactEvent[];
 }
 
-export type VersionedUnifiedTeachingArtifact = UnifiedTeachingArtifact | UnifiedFractionTeachingArtifact;
+/** v3 adds exact decimal, percentage, and proportionality tasks to the shared library. */
+export interface UnifiedNumericTeachingArtifact {
+  schemaVersion: 'stuwy.unified-teaching.v3';
+  artifactId: string;
+  authoredWith: 'ChatGPT';
+  metadata: UnifiedTeachingArtifactMetadata;
+  canonicalExample: { operation: NumberTaskKind; expression: string; values: string[]; result: string };
+  events: UnifiedTeachingArtifactEvent[];
+}
+
+export type VersionedUnifiedTeachingArtifact = UnifiedTeachingArtifact | UnifiedFractionTeachingArtifact | UnifiedNumericTeachingArtifact;
 
 const unresolvedText = /\b(?:undefined|null|NaN)\b|\{\{[^}]+\}\}|\$\{[^}]+\}|<\s*(?:[^>]+)\s*>/i;
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function allRequiredEventRefs(engine: MultiplicationEngineResult) {
   return [
@@ -208,4 +220,43 @@ export function validateUnifiedFractionTeachingArtifact(artifact: UnifiedFractio
 
 export function getVersionedUnifiedTeachingArtifactEvent(artifact: VersionedUnifiedTeachingArtifact, eventRef: string) {
   return artifact.events.find(event => event.eventRef === eventRef) ?? null;
+}
+
+export function validateUnifiedNumericTeachingArtifact(artifact: UnifiedNumericTeachingArtifact): string[] {
+  if (!artifact || typeof artifact !== 'object') return ['invalid versioned numeric artifact'];
+  const issues: string[] = [];
+  if (artifact.schemaVersion !== 'stuwy.unified-teaching.v3' || artifact.authoredWith !== 'ChatGPT' || typeof artifact.artifactId !== 'string' || !artifact.artifactId.trim()) issues.push('invalid versioned numeric artifact header');
+  if (!artifact.metadata || typeof artifact.metadata !== 'object') return [...issues, 'numeric artifact metadata is missing'];
+  for (const [field, value] of Object.entries(artifact.metadata)) {
+    if (field === 'objectiveId' && value == null) continue;
+    if (typeof value !== 'string' || !value.trim()) issues.push(`missing metadata: ${field}`);
+  }
+  if (!artifact.metadata.objectiveId) issues.push('numeric artifact requires an authoritative curriculum objective ID');
+  const canonical = artifact.canonicalExample;
+  if (!canonical || typeof canonical !== 'object' || !Array.isArray(canonical.values) || canonical.values.some(value => typeof value !== 'string')) return [...issues, 'numeric canonical example is malformed'];
+  if (!Array.isArray(artifact.events) || artifact.events.some(event => !event || typeof event !== 'object' || typeof event.eventRef !== 'string' || typeof event.explanation !== 'string')) return [...issues, 'numeric artifact contains a malformed event'];
+  let task;
+  try { task = buildUnifiedNumberTask({ kind: canonical.operation, values: canonical.values, expression: canonical.expression }); }
+  catch { return [...issues, 'numeric example is outside deterministic support']; }
+  if (canonical.expression !== task.expression || canonical.result !== task.result) issues.push('numeric expression or result does not match exact deterministic arithmetic');
+  const required = task.steps.map(step => step.ref);
+  const refs = artifact.events.map(event => event.eventRef);
+  if (new Set(refs).size !== refs.length) issues.push('duplicate numeric event reference');
+  if (required.some(ref => !refs.includes(ref)) || refs.some(ref => !required.includes(ref))) issues.push('numeric artifact must cover the deterministic teaching sequence exactly');
+  for (const event of artifact.events) {
+    const expectedStep = task.steps.find(step => step.ref === event.eventRef);
+    if (!expectedStep) continue;
+    if (!event.explanation.trim()) issues.push(`${event.eventRef}: missing teacher explanation`);
+    if (textFields(event).some(text => unresolvedText.test(text))) issues.push(`${event.eventRef}: unresolved explanation value`);
+    if (event.eventRef === 'number:checkpoint') {
+      if (!event.question?.trim()) issues.push(`${event.eventRef}: checkpoint question is required`);
+      const expected = expectedStep.expectedAnswer;
+      const preAnswer = [...textFields(event)].filter(text => text !== event.remediation?.afterRepeatedErrors).join(' ');
+      const expectedIsAnOperand = canonical.values.some(value => value === expected);
+      if (expected && !expectedIsAnOperand && new RegExp(`(?:=\\s*${escapeRegex(expected)}\\b|\\b${escapeRegex(expected)}\\b)`).test(preAnswer)) issues.push(`${event.eventRef}: checkpoint answer is disclosed before a response`);
+    }
+  }
+  const authoredContent = artifact.events.map(event => textFields(event).join(' ')).join(' ');
+  if (!canonical.values.some(value => authoredContent.includes(value))) issues.push('authored teaching content is not bound to the canonical example');
+  return [...new Set(issues)];
 }

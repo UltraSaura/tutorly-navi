@@ -61,6 +61,9 @@ jobs:
           psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261202205643_curriculum_cycle3_2026_2027_applicability.sql
           psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261202205643_curriculum_cycle3_2026_2027_applicability.sql
           psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f qa/curriculum-applicability-postgres-acceptance.sql
+          psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203142936_unified_numeric_teaching_artifacts_v3.sql
+          psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1 -f supabase/migrations/20261203142936_unified_numeric_teaching_artifacts_v3.sql
+          node qa/unified-numeric-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
   unit-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -75,17 +78,19 @@ jobs:
       - name: Exact math and lesson parser tests
         run: npx vitest run src/components/math/MathText.test.tsx src/features/explanation-v2/math.test.ts src/features/explanation-v2/lessonIntegration.test.ts src/features/explanation-v2/previewAccess.test.ts src/features/explanation-v2/pedagogicalQuestions.test.ts src/features/explanation-v2/MathDemonstration.test.ts src/features/explanation-v2/equationSolver.test.ts src/features/explanation-v2/equationTermVisual.test.ts src/features/explanation-v2/equationStepInstruction.test.ts src/types/lesson-generator.test.ts src/types/lesson-v21-contract.test.ts src/types/interactive-lesson-contract.integration.test.ts src/services/lessonVersionWorkflow.test.ts src/services/lessonVersionWorkflow.timeTopic.test.ts src/pages/admin/StagingLessonWorkflowPage.test.ts src/components/learning/LessonV2Player.test.ts
       - name: Unified arithmetic and teaching tests
-        run: npx vitest run src/features/explanations/unifiedTeachingArtifact.test.ts src/features/explanations/unifiedTeachingArtifactLibrary.integration.test.ts src/features/explanations/unifiedArtifactCurriculum.test.ts src/features/explanations/unifiedTutorRouting.test.ts src/features/explanations/unifiedTeachingNarration.test.ts src/features/explanations/divisionPedagogy.test.ts src/utils/unifiedArithmeticEngine.test.ts src/utils/unifiedMultiplicationEngine.test.ts
+        run: npx vitest run src/features/explanations/unifiedTeachingArtifact.test.ts src/features/explanations/unifiedTeachingArtifactLibrary.integration.test.ts src/features/explanations/unifiedArtifactCurriculum.test.ts src/features/explanations/unifiedTutorRouting.test.ts src/features/explanations/unifiedTeachingNarration.test.ts src/features/explanations/unifiedNumberEngine.test.ts src/features/explanations/divisionPedagogy.test.ts src/utils/unifiedArithmeticEngine.test.ts src/utils/unifiedMultiplicationEngine.test.ts
       - name: TypeScript check
         run: npx tsc --noEmit
       - name: Focused lint
-        run: npx eslint src/types/lesson-generator.ts src/types/lesson-v21-contract.ts src/types/interactive-lesson-contract.integration.test.ts src/components/math/MathText.tsx src/features/explanation-v2 src/pages/dev/ExplanationV2MathLab.tsx src/pages/dev/UnifiedExplainPrototypePage.tsx src/pages/admin/ReusableExampleLibraryPage.tsx src/features/explanations/unifiedTeachingArtifact.ts src/features/explanations/unifiedTeachingArtifactLibrary.ts src/features/explanations/unifiedTeachingArtifactLibrary.integration.test.ts src/features/explanations/unifiedTutorRouting.ts src/features/explanations/unifiedTeachingNarration.ts src/features/explanations/unifiedTeachingArtifact.test.ts src/features/explanations/unifiedTeachingNarration.test.ts
+        run: npx eslint src/types/lesson-generator.ts src/types/lesson-v21-contract.ts src/types/interactive-lesson-contract.integration.test.ts src/components/math/MathText.tsx src/features/explanation-v2 src/pages/dev/ExplanationV2MathLab.tsx src/pages/dev/UnifiedExplainPrototypePage.tsx src/pages/admin/ReusableExampleLibraryPage.tsx src/features/explanations/unifiedTeachingArtifact.ts src/features/explanations/unifiedTeachingArtifactLibrary.ts src/features/explanations/unifiedTeachingArtifactLibrary.integration.test.ts src/features/explanations/unifiedTutorRouting.ts src/features/explanations/unifiedTeachingNarration.ts src/features/explanations/unifiedTeachingArtifact.test.ts src/features/explanations/unifiedTeachingNarration.test.ts src/features/explanations/unifiedNumberEngine.ts src/features/explanations/unifiedNumberEngine.test.ts src/features/explanations/UnifiedNumberExplainSession.tsx qa/unified-numeric-library-postgres-acceptance.mjs qa/unified-teaching-browser.mjs
       - name: Verify shared browser and Edge contracts
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
       - name: Check shared validator in Deno runtime
         run: deno check --config supabase/functions/generate-lesson-content/deno.json supabase/functions/generate-lesson-content/lesson-v21-contract.ts
+      - name: Check ai-chat numeric artifact lookup
+        run: deno check supabase/functions/ai-chat/index.ts
       - name: Production build
         run: npm run build
       - name: Verify standalone demo artifact

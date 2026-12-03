@@ -10,7 +10,7 @@ CREATE OR REPLACE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$ SE
 GRANT USAGE ON SCHEMA auth TO anon, authenticated, service_role;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA auth TO anon, authenticated, service_role;
 CREATE TABLE IF NOT EXISTS public.users(id uuid PRIMARY KEY);
-CREATE TABLE IF NOT EXISTS public.objectives(id text PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS public.objectives(id text PRIMARY KEY, id_new uuid UNIQUE);
 CREATE OR REPLACE FUNCTION public.has_admin_permission(p_user uuid, p_permission text) RETURNS boolean
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
