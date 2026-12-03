@@ -14,8 +14,9 @@ import { UnifiedNumberExplainSession } from '@/features/explanations/UnifiedNumb
 import { UnifiedFractionOperationsSession } from '@/features/explanations/UnifiedFractionOperationsSession';
 import { isAdvancedFractionExpression } from '@/features/explanations/unifiedFractionOperations';
 import { UnifiedPhase7ArtifactSession } from '@/features/explanations/UnifiedPhase7ArtifactSession';
-import { shouldUsePhase7ArtifactSession } from '@/features/explanations/unifiedPhase7Routing';
+import { shouldUseExistingMathActivityDemo, shouldUsePhase7ArtifactSession } from '@/features/explanations/unifiedPhase7Routing';
 import { existingMathActivityExamples } from '@/features/explanations/unifiedExistingMathActivity';
+import { UnifiedExistingMathActivitySession } from '@/features/explanations/UnifiedExistingMathActivitySession';
 import { isUnifiedNumberExpression } from '@/features/explanations/unifiedNumberEngine';
 import { resolveLibraryFirstExample, retrieveApprovedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
@@ -302,6 +303,7 @@ export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
   // Keep the mature development demonstrations available for non-fixture tasks.
   // Real learners always use the authenticated approved-library lookup.
   if (shouldUsePhase7ArtifactSession(expression, Boolean(props.studentContext))) return <UnifiedPhase7ArtifactSession key={props.initialExpression} {...props} />;
+  if (shouldUseExistingMathActivityDemo(expression, Boolean(props.studentContext))) return <UnifiedExistingMathActivitySession key={props.initialExpression} {...props} />;
   if (isAdvancedFractionExpression(props.initialExpression ?? '')) return <UnifiedFractionOperationsSession key={props.initialExpression} {...props} />;
   if (isFractionExplainExpression(props.initialExpression ?? '')) {
     if (props.studentContext) {

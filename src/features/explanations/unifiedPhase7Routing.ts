@@ -10,3 +10,7 @@ export function shouldUsePhase7ArtifactSession(value:string, hasLearnerContext:b
   return isPhase7ExplanationExpression(value)
     && (hasLearnerContext || Object.hasOwn(phase7TeachingFixtures, value.trim()));
 }
+
+export function shouldUseExistingMathActivityDemo(value:string, hasLearnerContext:boolean) {
+  return !hasLearnerContext && isExistingMathActivityExpression(value);
+}
