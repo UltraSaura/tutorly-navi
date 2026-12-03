@@ -11,6 +11,10 @@ import { divisionFeedback, divisionHints, divisionSupport, previewDivisionContex
 import { getUnifiedTeachingArtifactEvent, multiplicationDigitEventRef, validateUnifiedTeachingArtifact, type UnifiedTeachingArtifact, type UnifiedTeachingArtifactEvent } from '@/features/explanations/unifiedTeachingArtifact';
 import { isFractionExplainExpression, UnifiedFractionExplainSession } from '@/features/explanations/UnifiedFractionExplainSession';
 import { UnifiedNumberExplainSession } from '@/features/explanations/UnifiedNumberExplainSession';
+import { UnifiedFractionOperationsSession } from '@/features/explanations/UnifiedFractionOperationsSession';
+import { isAdvancedFractionExpression } from '@/features/explanations/unifiedFractionOperations';
+import { UnifiedExistingMathActivitySession } from '@/features/explanations/UnifiedExistingMathActivitySession';
+import { existingMathActivityExamples, isExistingMathActivityExpression } from '@/features/explanations/unifiedExistingMathActivity';
 import { isUnifiedNumberExpression } from '@/features/explanations/unifiedNumberEngine';
 import { resolveLibraryFirstExample, retrieveApprovedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
@@ -19,8 +23,23 @@ import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOpera
 type PrototypeEvent = { kind: 'intro' } | { kind: 'calculation'; stepIndex: number; divisionStage?: PotenceStage } | { kind: 'sum'; stepIndex: number } | { kind: 'complete' };
 
 const examples = ['33 × 4', '242 × 46', '247 + 185', '758 + 496', '326 − 157', '502 − 178', '84 ÷ 7', '347 ÷ 6', '1256 ÷ 12'] as const;
+const advancedActivityExamples = existingMathActivityExamples;
 const metadata = { grade: 'CM1', language: 'fr', country: 'FR', curriculum: 'cycle-3', teachingMethod: 'place-value-column' } as const;
 const externalMultiplicationArtifact = externalMultiplicationArtifactJson as unknown as UnifiedTeachingArtifact;
+
+function prototypeCategory(item: string) {
+  if (item.startsWith('algebra:')) return 'Algèbre';
+  if (item.startsWith('equation:')) return 'Équations';
+  if (item.startsWith('function:')) return 'Fonctions';
+  if (item.startsWith('graph:')) return 'Graphiques';
+  if (item.startsWith('coordinate:')) return 'Coordonnées';
+  if (item.includes('/')) return 'Fractions';
+  if (item.includes('%')) return 'Pourcentages';
+  if (item.includes('→') || item.includes('unité')) return 'Proportionnalité';
+  if (item.includes('écriture décimale')) return 'Fraction → décimal';
+  if (item.includes('droite')) return 'Droite graduée';
+  return item === '33 × 4' ? 'Opérations' : 'Décimaux';
+}
 
 export interface UnifiedExplainStudentContext {
   learnerId: string;
@@ -275,6 +294,8 @@ function UnifiedArithmeticExplainSession(props: UnifiedExplainSessionProps = {})
 
 /** Route supported fraction tasks through the same unified explanation entry point. */
 export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
+  if (isExistingMathActivityExpression(props.initialExpression ?? '')) return <UnifiedExistingMathActivitySession key={props.initialExpression} {...props} />;
+  if (isAdvancedFractionExpression(props.initialExpression ?? '')) return <UnifiedFractionOperationsSession key={props.initialExpression} {...props} />;
   if (isFractionExplainExpression(props.initialExpression ?? '')) {
     if (props.studentContext) {
       const french = props.studentContext.language === 'fr';
@@ -284,10 +305,10 @@ export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
         {props.onRetryOriginal && <Button type="button" className="mt-3" onClick={props.onRetryOriginal}>{french ? 'Retourner à l’exercice original' : 'Return to the original exercise'}</Button>}
       </section>;
     }
-    return <UnifiedFractionExplainSession {...props} />;
+    return <UnifiedFractionExplainSession key={props.initialExpression} {...props} />;
   }
   if (isUnifiedNumberExpression(props.initialExpression ?? '')) {
-    return <UnifiedNumberExplainSession {...props} />;
+    return <UnifiedNumberExplainSession key={props.initialExpression} {...props} />;
   }
   return <UnifiedArithmeticExplainSession {...props} />;
 }
@@ -331,10 +352,10 @@ function DivisionCheckpointHelp({ divisor, step, showMethod, onShowMethod, canDe
 
 export default function UnifiedExplainPrototypePage() {
   const [example, setExample] = useState('33 × 4');
-  const examples = ['33 × 4', '3/4 + 1/2', '12,35 + 2', '25 % de 80', '20 sur 80 en pourcentage', '80 après augmentation de 10 %', '80 après réduction de 10 %', '3 → 12 ; 5 → ?', '12 ÷ 3 pour une unité', 'Placer 1,25 sur la droite', 'Décomposer 12,35', '2,05 ? 2,5', '3/4 en écriture décimale'];
+  const examples = ['33 × 4', '3/4 + 1/2', '3/4 − 1/4', '3/4 ? 2/3', '2/3 × 3/4', '3/4 ÷ 1/2', '6/8 en fraction simplifiée', '3/4 = ?/8', '7/4 en nombre mixte', '1 3/4 en fraction impropre', 'Placer 3/4 sur la droite', '12,35 + 2', '25 % de 80', '20 sur 80 en pourcentage', '80 après augmentation de 10 %', '80 après réduction de 10 %', '3 → 12 ; 5 → ?', '12 ÷ 3 pour une unité', 'Placer 1,25 sur la droite', 'Décomposer 12,35', '2,05 ? 2,5', '3/4 en écriture décimale', ...advancedActivityExamples];
   return <div>
     <nav className="mx-auto flex max-w-5xl flex-wrap gap-2 px-4 pt-12 sm:pt-4" aria-label="Sélection du prototype pédagogique">
-      {examples.map(item=><Button key={item} type="button" size="sm" variant={example===item?'default':'outline'} onClick={()=>setExample(item)}>{item==='33 × 4'?'Opérations':item==='3/4 + 1/2'?'Fractions':item.includes('%')?'Pourcentages':item.includes('→')?'Proportionnalité':item.includes('écriture décimale')?'Fraction → décimal':item.includes('droite')?'Droite graduée':'Décimaux'} · {item}</Button>)}
+      {examples.map(item=><Button key={item} type="button" size="sm" variant={example===item?'default':'outline'} onClick={()=>setExample(item)}>{prototypeCategory(item)} · {item}</Button>)}
     </nav>
     <UnifiedExplainSession key={example} initialExpression={example} />
   </div>;

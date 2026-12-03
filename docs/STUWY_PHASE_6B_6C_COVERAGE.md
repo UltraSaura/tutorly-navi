@@ -31,6 +31,23 @@
 | Fraction representation / number line | Existing fraction bars/strips and number-line activities are available; unified artifact integration not complete | Pending | Pending | Pending |
 | Fraction multiplication / division | Existing objective records exist; unified engine and acceptance are pending | Pending | Pending | Pending |
 
+## Phase 6D / Phase 7 continuation status (2026-12-03)
+
+| Domain | Deterministic math | Reused interactive experience | Authored fixture | Library-backed retrieval | Authenticated learner acceptance |
+| --- | --- | --- | --- | --- | --- |
+| Fraction subtraction | Implemented for non-negative exact results | Shared fraction strip, checkpoint, hints, remediation and retry shell | One authored CM2 `3/4 − 1/4` v4 fixture | Client validator/draft and cache request adapter exist; Edge lookup and SQL v4 guard are not yet implemented | Not run |
+| Fraction comparison | Implemented using exact rational cross-products | Same fraction operation session | None | Not yet supported end-to-end | Not run |
+| Fraction representation / number line | Implemented, including exact-integer placement | Existing `FractionStrip` and number-line visualization | None | Not yet supported end-to-end | Not run |
+| Equivalent fraction / simplification | Implemented with exact integer operations | Same fraction operation session | None | Not yet supported end-to-end | Not run |
+| Improper / mixed conversion | Implemented for supported non-negative forms | Same fraction operation session | None | Not yet supported end-to-end | Not run |
+| Fraction multiplication / division | Implemented exactly; zero divisor rejected | Same fraction operation session | None | Not yet supported end-to-end | Not run |
+| Algebra tiles | Existing bounded tile engine reused in Unified Explain shell | `AlgebraTilesActivity` | No approved external teaching artifact | Not wired | Not run |
+| Linear equations | Existing equation transformation, explanation, guided and solo engine reused | `EquationDecompositionActivity` | No approved external teaching artifact | Not wired | Not run |
+| Coordinates / affine graph / line fit | Existing coordinate, `LinearFunctionActivity`, `LineFitActivity`, and graph controls reused | Existing activity components | Local examples only | Not wired | Not run |
+| Inequalities, systems, parentheses, distributivity/factorization, quadratic functions | No new deterministic engine in this change | Existing components do not cover these concepts | None | Not supported | Not run |
+
+The v4 TypeScript contract and cache request adapter preserve the existing shared artifact library shape, but they are **not a complete v4 deployment path**: `ai-chat` does not yet resolve v4 fraction artifacts and the prepared v4 SQL migration/trigger guard is not complete. The test corpus verifies deterministic mathematics, authored v4 fixture consistency, safety/collision checks, existing activity schema validation, and local desktop/mobile interaction. No library-backed student delivery or curriculum eligibility is claimed for these new v4 and Phase 7 demonstrations.
+
 ## Artifact and activation boundary
 
 - v1 integer-multiplication and v2 fraction artifacts remain supported by the same library and administrator page. v3 adds exact decimal, percentage and proportionality validation without adding domain-specific tables.

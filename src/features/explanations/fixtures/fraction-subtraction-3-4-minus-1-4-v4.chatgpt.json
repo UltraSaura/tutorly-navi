@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "stuwy.unified-teaching.v4",
+  "artifactId": "chatgpt-fr-cm2-fraction-subtraction-3-4-minus-1-4-v4",
+  "authoredWith": "ChatGPT",
+  "metadata": {
+    "countryCode": "fr",
+    "curriculum": "Cycle 3",
+    "curriculumVersion": "MENE2504620A",
+    "schoolLevel": "CM2",
+    "language": "fr",
+    "objectiveId": "b12669fb-75f4-4b4b-a095-eca64e1391bc",
+    "learningObjective": "Additionner et soustraire des fractions.",
+    "teachingMethod": "fraction-bars-and-equal-parts",
+    "mathematicalConvention": "French fraction bar with equal partitions and equivalent fractions",
+    "difficultyBand": "same-denominator-fraction-subtraction"
+  },
+  "canonicalExample": {
+    "operation": "subtraction",
+    "expression": "3/4 − 1/4",
+    "values": [3, 4, 1, 4],
+    "result": "1/2",
+    "expectedAnswer": "1/2"
+  },
+  "events": [
+    {
+      "eventRef": "fraction:advanced:intro",
+      "explanation": "Dans 3/4 − 1/4, les deux fractions sont partagées en quarts. Les parts ont donc la même taille : nous pouvons retirer des quarts directement.",
+      "hints": ["Regarde le dénominateur des deux fractions.", "Les deux dénominateurs valent 4 : chaque part représente un quart."],
+      "visualAid": { "kind": "description", "description": "Deux bandes sont chacune partagées en quatre quarts égaux." },
+      "remediation": { "incorrect": "Vérifie que tu retires des parts de même taille et compte les quarts restants." }
+    },
+    {
+      "eventRef": "fraction:advanced:checkpoint",
+      "explanation": "Retirons un quart aux trois quarts. Le dénominateur reste 4 parce que la taille des parts ne change pas.",
+      "question": "Combien de quarts restent après avoir retiré un quart à trois quarts ?",
+      "hints": ["Le nombre de parts diminue, mais leur taille reste un quart.", "Calcule 3 − 1 pour trouver le nombre de quarts restants."],
+      "visualAid": { "kind": "description", "description": "Une des trois parts colorées est retirée de la bande." },
+      "remediation": { "incorrect": "Soustrais seulement les numérateurs lorsque les dénominateurs sont égaux." }
+    },
+    {
+      "eventRef": "fraction:advanced:verify",
+      "explanation": "La différence est 2/4. En partageant encore chaque moitié de bande en deux parts égales, 2/4 se simplifie en 1/2.",
+      "hints": ["Cherche un facteur commun au numérateur et au dénominateur.", "Divise 2 et 4 par le même nombre."],
+      "visualAid": { "kind": "description", "description": "Deux quarts coloriés occupent exactement une moitié de la bande." },
+      "remediation": { "incorrect": "Une fraction équivalente conserve la même quantité si haut et bas sont divisés par le même facteur." }
+    },
+    {
+      "eventRef": "fraction:advanced:complete",
+      "explanation": "3/4 − 1/4 = 2/4 = 1/2. Nous avons retiré une part de taille identique, puis simplifié sans changer la quantité.",
+      "hints": [],
+      "visualAid": { "kind": "description", "description": "La moitié restante est mise en évidence." },
+      "remediation": { "incorrect": "Relis chaque étape : même dénominateur, soustraction des parts, puis simplification." }
+    }
+  ]
+}

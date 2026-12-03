@@ -1,6 +1,7 @@
 import type { MultiplicationEngineResult, MultiplicationDigitStep } from '@/utils/unifiedMultiplicationEngine';
 import { buildFractionAdditionEngine, fractionExpression, type FractionAdditionInput, type FractionOperand } from './unifiedFractionEngine';
 import { buildUnifiedNumberTask, type NumberTaskKind } from './unifiedNumberEngine';
+import { buildUnifiedFractionTask, type FractionOperation } from './unifiedFractionOperations';
 
 export interface UnifiedTeachingArtifactMetadata {
   countryCode: string;
@@ -64,7 +65,17 @@ export interface UnifiedNumericTeachingArtifact {
   events: UnifiedTeachingArtifactEvent[];
 }
 
-export type VersionedUnifiedTeachingArtifact = UnifiedTeachingArtifact | UnifiedFractionTeachingArtifact | UnifiedNumericTeachingArtifact;
+/** v4 extends the shared library with deterministic fraction task operations. */
+export interface UnifiedAdvancedFractionTeachingArtifact {
+  schemaVersion: 'stuwy.unified-teaching.v4';
+  artifactId: string;
+  authoredWith: 'ChatGPT';
+  metadata: UnifiedTeachingArtifactMetadata;
+  canonicalExample: { operation: FractionOperation; expression: string; values: number[]; result: string; expectedAnswer: string };
+  events: UnifiedTeachingArtifactEvent[];
+}
+
+export type VersionedUnifiedTeachingArtifact = UnifiedTeachingArtifact | UnifiedFractionTeachingArtifact | UnifiedNumericTeachingArtifact | UnifiedAdvancedFractionTeachingArtifact;
 
 const unresolvedText = /\b(?:undefined|null|NaN)\b|\{\{[^}]+\}\}|\$\{[^}]+\}|<\s*(?:[^>]+)\s*>/i;
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -258,5 +269,35 @@ export function validateUnifiedNumericTeachingArtifact(artifact: UnifiedNumericT
   }
   const authoredContent = artifact.events.map(event => textFields(event).join(' ')).join(' ');
   if (!canonical.values.some(value => authoredContent.includes(value))) issues.push('authored teaching content is not bound to the canonical example');
+  return [...new Set(issues)];
+}
+
+export function validateUnifiedAdvancedFractionTeachingArtifact(artifact: UnifiedAdvancedFractionTeachingArtifact): string[] {
+  if (!artifact || typeof artifact !== 'object') return ['invalid versioned advanced fraction artifact'];
+  const issues: string[]=[];
+  if(artifact.schemaVersion!=='stuwy.unified-teaching.v4'||artifact.authoredWith!=='ChatGPT'||typeof artifact.artifactId!=='string'||!artifact.artifactId.trim())issues.push('invalid versioned advanced fraction artifact header');
+  if(!artifact.metadata||typeof artifact.metadata!=='object')return [...issues,'advanced fraction metadata is missing'];
+  for(const [field,value] of Object.entries(artifact.metadata)){if(field==='objectiveId'&&value==null)continue;if(typeof value!=='string'||!value.trim())issues.push(`missing metadata: ${field}`);}
+  if(!artifact.metadata.objectiveId)issues.push('advanced fraction artifact requires an authoritative curriculum objective ID');
+  const canonical=artifact.canonicalExample;
+  if(!canonical||typeof canonical!=='object'||!Array.isArray(canonical.values)||canonical.values.some(n=>!Number.isSafeInteger(n)))return [...issues,'advanced fraction canonical example is malformed'];
+  if(!Array.isArray(artifact.events)||artifact.events.some(event=>!event||typeof event!=='object'||typeof event.eventRef!=='string'||typeof event.explanation!=='string'))return [...issues,'advanced fraction artifact contains a malformed event'];
+  let task;
+  try{task=buildUnifiedFractionTask({operation:canonical.operation,values:canonical.values,expression:canonical.expression});}catch{return [...issues,'advanced fraction example is outside deterministic support'];}
+  if(task.expression!==canonical.expression||task.result!==canonical.result||task.expectedAnswer!==canonical.expectedAnswer)issues.push('advanced fraction canonical result or checkpoint does not match exact deterministic math');
+  const required=task.steps.map(step=>step.ref),refs=artifact.events.map(event=>event.eventRef);
+  if(new Set(refs).size!==refs.length)issues.push('duplicate advanced fraction event reference');
+  if(required.some(ref=>!refs.includes(ref))||refs.some(ref=>!required.includes(ref)))issues.push('advanced fraction artifact must cover the deterministic sequence exactly');
+  for(const event of artifact.events){
+    const text=[event.explanation,event.question,...(event.hints??[]),event.visualAid?.description,event.remediation?.incorrect,event.remediation?.tooLow,event.remediation?.tooHigh,event.remediation?.afterRepeatedErrors].filter((v):v is string=>typeof v==='string');
+    if(!event.explanation.trim())issues.push(`${event.eventRef}: missing teacher explanation`);
+    if(text.some(value=>unresolvedText.test(value)))issues.push(`${event.eventRef}: unresolved explanation value`);
+    if(event.eventRef==='fraction:advanced:checkpoint'){
+      if(!event.question?.trim())issues.push('fraction checkpoint question is required');
+      const expected=canonical.expectedAnswer;
+      const operandStrings=canonical.values.map(String);
+      if(expected&&!operandStrings.includes(expected)&&new RegExp(`(?:=\\s*${escapeRegex(expected)}(?:\\b|$)|(?:réponse|résultat|answer)\\s+(?:est|is)?\\s*${escapeRegex(expected)}(?:\\b|$))`,'i').test(text.join(' ')))issues.push('advanced fraction checkpoint answer is disclosed before a response');
+    }
+  }
   return [...new Set(issues)];
 }

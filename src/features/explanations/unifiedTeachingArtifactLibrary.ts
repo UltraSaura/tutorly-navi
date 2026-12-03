@@ -5,13 +5,16 @@ import {
   validateUnifiedTeachingArtifact,
   validateUnifiedFractionTeachingArtifact,
   validateUnifiedNumericTeachingArtifact,
+  validateUnifiedAdvancedFractionTeachingArtifact,
   type UnifiedTeachingArtifact,
   type UnifiedTeachingArtifactMetadata,
   type VersionedUnifiedTeachingArtifact,
   type UnifiedNumericTeachingArtifact,
+  type UnifiedAdvancedFractionTeachingArtifact,
 } from './unifiedTeachingArtifact';
 import { buildFractionAdditionEngine, parseFractionAdditionExpression } from './unifiedFractionEngine';
 import { buildUnifiedNumberTask, parseUnifiedNumberExpression } from './unifiedNumberEngine';
+import { buildUnifiedFractionTask, parseUnifiedFractionExpression } from './unifiedFractionOperations';
 
 export type UnifiedArtifactLibraryMetadata = UnifiedTeachingArtifactMetadata & {
   teachingMethod: string;
@@ -44,7 +47,7 @@ export function isUnifiedTeachingArtifact(value: unknown): value is VersionedUni
   const artifact = value as Partial<VersionedUnifiedTeachingArtifact>;
   const metadata = artifact.metadata as Partial<UnifiedTeachingArtifactMetadata> | undefined;
   const metadataStrings = ['countryCode', 'curriculum', 'curriculumVersion', 'schoolLevel', 'language', 'mathematicalConvention', 'teachingMethod', 'difficultyBand', 'learningObjective'] as const;
-  const common = ['stuwy.unified-teaching.v1', 'stuwy.unified-teaching.v2', 'stuwy.unified-teaching.v3'].includes(artifact.schemaVersion ?? '')
+  const common = ['stuwy.unified-teaching.v1', 'stuwy.unified-teaching.v2', 'stuwy.unified-teaching.v3', 'stuwy.unified-teaching.v4'].includes(artifact.schemaVersion ?? '')
     && typeof artifact.artifactId === 'string'
     && artifact.authoredWith === 'ChatGPT'
     && Boolean(metadata && typeof metadata === 'object' && metadataStrings.every(key => typeof metadata[key] === 'string')
@@ -67,6 +70,10 @@ export function isUnifiedTeachingArtifact(value: unknown): value is VersionedUni
     const example = (artifact as Extract<VersionedUnifiedTeachingArtifact, {schemaVersion:'stuwy.unified-teaching.v2'}>).canonicalExample;
     return example?.operation === 'fraction-addition';
   }
+  if(artifact.schemaVersion==='stuwy.unified-teaching.v4'){
+    const example=(artifact as UnifiedAdvancedFractionTeachingArtifact).canonicalExample;
+    return Boolean(example&&Array.isArray(example.values)&&example.values.every(Number.isSafeInteger)&&typeof example.result==='string'&&typeof example.expectedAnswer==='string');
+  }
   const example = (artifact as Extract<VersionedUnifiedTeachingArtifact, {schemaVersion:'stuwy.unified-teaching.v3'}>).canonicalExample;
   return Boolean(example && Array.isArray(example.values) && example.values.every(item => typeof item === 'string') && typeof example.result === 'string');
 }
@@ -75,6 +82,7 @@ export function validateImportedUnifiedTeachingArtifact(value: unknown) {
   if (!isUnifiedTeachingArtifact(value)) return { artifact: null, issues: ['invalid UnifiedTeachingArtifact schema'] };
   if (value.schemaVersion === 'stuwy.unified-teaching.v2') return { artifact: value, issues: validateUnifiedFractionTeachingArtifact(value) };
   if (value.schemaVersion === 'stuwy.unified-teaching.v3') return { artifact: value, issues: validateUnifiedNumericTeachingArtifact(value) };
+  if(value.schemaVersion==='stuwy.unified-teaching.v4')return {artifact:value,issues:validateUnifiedAdvancedFractionTeachingArtifact(value)};
   const expression = value.canonicalExample.expression;
   const operands = expression.match(/^\s*(\d+)\s*×\s*(\d+)\s*$/);
   if (!operands) return { artifact: value, issues: ['only deterministic integer multiplication artifacts are currently supported'] };
@@ -100,7 +108,9 @@ export function buildUnifiedArtifactDraft(value: unknown) {
     ? __reusableExampleLibraryTest.normalizeMathematicalSignature(artifact.canonicalExample.expression)
     : artifact.schemaVersion === 'stuwy.unified-teaching.v2'
       ? `fraction-v2:${artifact.canonicalExample.expression.replace(/\s/g, '').toLowerCase()}`
-      : `numeric-v3:${artifact.canonicalExample.operation}:${artifact.canonicalExample.values.join('|')}`;
+      : artifact.schemaVersion === 'stuwy.unified-teaching.v3'
+        ? `numeric-v3:${artifact.canonicalExample.operation}:${artifact.canonicalExample.values.join('|')}`
+        : `fraction-v4:${artifact.canonicalExample.operation}:${artifact.canonicalExample.values.join('|')}`;
   if (!signature) return { draft: null, issues: ['unsupported canonical expression'] };
   return {
     issues: [] as string[],
@@ -157,6 +167,10 @@ export function unifiedArtifactRowMatches(row: UnifiedArtifactLibraryRow, metada
     const original = parseFractionAdditionExpression(originalExpression);
     if (!original) return true;
     return buildFractionAdditionEngine(original).resultExpression !== artifact.canonicalExample.expression;
+  }
+  if(artifact.schemaVersion==='stuwy.unified-teaching.v4'){
+    const original=parseUnifiedFractionExpression(originalExpression);if(!original)return true;
+    try{return buildUnifiedFractionTask(original).result!==artifact.canonicalExample.result;}catch{return false;}
   }
   const original = parseUnifiedNumberExpression(originalExpression);
   if (!original) return true;
@@ -221,6 +235,17 @@ export async function retrieveApprovedUnifiedNumericTeachingArtifact(input: {
   if (!metadata || metadata.language !== input.language) return null;
   const row = { ...data.metadata, id: data.id, artifact: checked.artifact, artifact_kind: 'unified_teaching', validation_status: 'approved', quality_score: data.qualityScore ?? 0, usage_count: data.usageCount ?? 0 } as UnifiedArtifactLibraryRow;
   return unifiedArtifactRowMatches(row, metadata, input.originalExpression) ? { artifact: checked.artifact, metadata } : null;
+}
+
+/** Cache-only v4 fraction lookup; identity and curriculum are resolved by ai-chat. */
+export async function retrieveApprovedUnifiedAdvancedFractionTeachingArtifact(input:{learnerId:string;originalExpression:string;language:'fr'|'en';topicId:string;objectiveId:string}){
+  const {data,error}=await supabase.functions.invoke('ai-chat',{body:{requestMode:'unifiedAdvancedFractionTeachingArtifactLookup',language:input.language,learnerId:input.learnerId,originalExpression:input.originalExpression,topicId:input.topicId,objectiveId:input.objectiveId}});
+  if(error||!data||data.unifiedTeachingArtifactUnavailable)return null;
+  const checked=validateImportedUnifiedTeachingArtifact(data.artifact);
+  if(!checked.artifact||checked.artifact.schemaVersion!=='stuwy.unified-teaching.v4'||checked.issues.length)return null;
+  const metadata=data.resolvedMetadata as UnifiedArtifactLibraryMetadata|undefined;if(!metadata||metadata.language!==input.language)return null;
+  const row={...data.metadata,id:data.id,artifact:checked.artifact,artifact_kind:'unified_teaching',validation_status:'approved',quality_score:data.qualityScore??0,usage_count:data.usageCount??0} as UnifiedArtifactLibraryRow;
+  return unifiedArtifactRowMatches(row,metadata,input.originalExpression)?{artifact:checked.artifact,metadata}:null;
 }
 
 export function resolveLibraryFirstExample(

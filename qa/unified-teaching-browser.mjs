@@ -254,7 +254,61 @@ try {
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/variation vaut 8.*88/);
     await page.getByRole('button',{name:'Suivant',exact:true}).click();
     assert.equal(await page.getByTestId('unified-complete').count(),1);
-    console.log(`PASS ${width}px: authored decimal, percentage, and proportion lessons; checkpoints, remediation, answer hiding, and responsive overflow`);
+    for (const [expression,answer] of [
+      ['3/4 − 1/4','1/2'],['3/4 ? 2/3','>'],['2/3 × 3/4','1/2'],['3/4 ÷ 1/2','3/2'],
+      ['6/8 en fraction simplifiée','3/4'],['3/4 = ?/8','6'],['7/4 en nombre mixte','1 3/4'],
+      ['1 3/4 en fraction impropre','7/4'],['Placer 3/4 sur la droite','0 à 1']
+    ]) {
+      console.log(`TEST fraction operation: ${expression}`);
+      await page.getByRole('button',{name:new RegExp(expression.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))}).click();
+      await page.getByTestId('unified-checkpoint').waitFor();
+      if(expression==='3/4 − 1/4')await page.screenshot({path:`${dir}/phase6d-fraction-subtraction-checkpoint-${width}.png`,fullPage:true});
+      assert.equal(await page.getByTestId('fraction-final-result').count(),0,`${expression}: result must remain hidden before the response`);
+      if(expression==='Placer 3/4 sur la droite')assert.equal(await page.getByTestId('fraction-number-line').count(),1);
+      await submit(page,'999');
+      assert.doesNotMatch(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+      await page.getByRole('button',{name:/Indice/}).click();
+      assert.equal(await page.getByTestId('unified-hint').count(),1);
+      await submit(page,answer);
+      assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+      await page.getByRole('button',{name:'Suivant',exact:true}).click();
+      await page.getByRole('button',{name:'Suivant',exact:true}).click();
+      assert.equal(await page.getByTestId('unified-complete').count(),1,`${expression}: completes through the common session`);
+      const finalResult=expression==='3/4 = ?/8'?'6/8':expression==='Placer 3/4 sur la droite'?'3/4':answer;
+      assert.equal(await page.getByTestId('fraction-final-result').textContent(),finalResult);
+      if(expression==='3/4 − 1/4')await page.screenshot({path:`${dir}/phase6d-fraction-subtraction-complete-${width}.png`,fullPage:true});
+    }
+    await page.getByRole('button',{name:/algebra:tiles/}).click();
+    await page.getByTestId('algebra-tiles-activity').waitFor();
+    await page.getByRole('button',{name:'Ajouter une tuile x'}).click();
+    await page.getByRole('button',{name:'Ajouter une tuile x'}).click();
+    await page.getByRole('button',{name:'Ajouter une tuile x'}).click();
+    await page.getByRole('button',{name:'Ajouter une unité'}).click();
+    await page.getByRole('button',{name:'Ajouter une unité'}).click();
+    await page.getByRole('button',{name:'Valider',exact:true}).click();
+    assert.match(await page.getByTestId('algebra-tiles-activity').textContent(),/coefficient/i);
+    await page.screenshot({path:`${dir}/phase7-algebra-tiles-${width}.png`,fullPage:true});
+    await page.getByRole('button',{name:/equation:3x\+5=20/}).click();
+    await page.getByTestId('equation-decomposition-activity').waitFor();
+    await page.getByRole('button',{name:'Animer l’opération'}).click();
+    await page.getByTestId('equation-operation').waitFor();
+    await page.getByRole('button',{name:'Voir le résultat'}).click();
+    await page.getByTestId('equation-after').waitFor();
+    await page.screenshot({path:`${dir}/phase7-equation-${width}.png`,fullPage:true});
+    await page.getByRole('button',{name:/function:y=2x\+1/}).click();
+    await page.getByTestId('linear-function-activity').waitFor();
+    await page.getByRole('button',{name:'Explorer'}).click();
+    assert.equal(await page.getByTestId('live-equation').count(),1);
+    await page.getByRole('button',{name:/graph:fit/}).click();
+    await page.getByTestId('line-fit-activity').waitFor();
+    assert.equal(await page.locator('[data-testid="line-fit-activity"] svg').count(),1);
+    await page.screenshot({path:`${dir}/phase7-line-fit-${width}.png`,fullPage:true});
+    await page.getByRole('button',{name:/coordinate:\(3,2\)/}).click();
+    await page.getByTestId('coordinate-plane-activity').waitFor();
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    console.log(`PASS ${width}px: reused algebra tiles, equation transformations, affine graph, line fit, and coordinates`);
+    assert.deepEqual(pageErrors,[]);
+    console.log(`PASS ${width}px: arithmetic, fractions, decimals, percentages, proportions; checkpoints, remediation, hint paths, result privacy and responsive overflow`);
     await page.close();
   }
 } finally {
