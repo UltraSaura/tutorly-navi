@@ -11,7 +11,6 @@ import { UserDetails } from './users/UserDetails';
 import { AddChildDialog } from './users/AddChildDialog';
 import { UserSearch } from './users/UserSearch';
 import { PageMeta } from '@/components/seo/PageMeta';
-import { TeacherAccessManagement } from './TeacherAccessManagement';
 
 const defaultActivity = [
   { day: 'Mon', minutes: 45 },
@@ -377,7 +376,6 @@ const UserManagement = () => {
         )}
       </div>
 
-      <TeacherAccessManagement />
       
       <div className="flex flex-col md:flex-row gap-4">
         <div className="w-full md:w-2/3 space-y-6">
