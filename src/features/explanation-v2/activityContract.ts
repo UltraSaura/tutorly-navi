@@ -55,6 +55,23 @@ const algebraTiles = z.object({
   transfer: z.object({ x: z.number().int().min(0).max(4), units: z.number().int().min(0).max(6) })
     .refine(v => v.x + v.units > 0, { message: 'Transfer expression cannot be empty', path: ['x'] }).optional(),
 });
+const algebraTransformation = z.object({
+  ...common,
+  kind: z.literal('algebra-transformation'),
+  mode: z.enum(['substitute', 'simplify', 'combine-like-terms', 'distribute', 'expand', 'factor']),
+  expression: z.string().min(1).max(100),
+  substitutionValue: z.number().int().min(-100).max(100).optional(),
+}).superRefine((value, ctx) => {
+  if (value.mode === 'substitute' && value.substitutionValue === undefined) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['substitutionValue'], message: 'Substitution requires an integer value for x' });
+  }
+});
+const linearRelation = z.object({
+  ...common,
+  kind: z.literal('linear-relation'),
+  mode: z.enum(['equation', 'inequality', 'system']),
+  expression: z.string().min(3).max(140),
+});
 const linearFunction = z.object({
   ...common,
   kind: z.literal('linear-function'),
@@ -62,6 +79,13 @@ const linearFunction = z.object({
     .refine(v => Math.abs(v.m + v.b) <= 5, { message: 'Second handle must fit on graph', path: ['b'] }),
   transfer: z.object({ m: z.number().int().min(-3).max(3), b: z.number().int().min(-3).max(3) })
     .refine(v => Math.abs(v.m + v.b) <= 5, { message: 'Transfer handle must fit on graph', path: ['b'] }).optional(),
+  comparisonLine: z.object({ m: z.number().int().min(-3).max(3), b: z.number().int().min(-3).max(3) }).optional(),
+});
+const quadraticFunction = z.object({
+  ...common,
+  kind: z.literal('quadratic-function'),
+  target: z.object({ a: z.number().int().min(-2).max(2), h: z.number().int().min(-4).max(4), k: z.number().int().min(-4).max(4) })
+    .refine(value => value.a !== 0, { message: 'A quadratic function needs a non-zero squared-term coefficient', path: ['a'] }),
 });
 const lineFit = z.object({
   ...common,
@@ -99,7 +123,7 @@ const equationDecomposition = z.object({
   if (v.transfer && v.transfer.a === (v.transfer.d ?? 0)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['transfer', 'a'], message: 'Transfer equation must have a unique solution' });
 });
 
-export const InteractiveActivitySchema = z.union([fraction, coordinate, fractionSelect, algebraTiles, linearFunction, lineFit, equationDecomposition]);
+export const InteractiveActivitySchema = z.union([fraction, coordinate, fractionSelect, algebraTiles, algebraTransformation, linearRelation, linearFunction, quadraticFunction, lineFit, equationDecomposition]);
 export type InteractiveActivitySpec = z.infer<typeof InteractiveActivitySchema>;
 export type ActivityProgress = {
   phase: number;

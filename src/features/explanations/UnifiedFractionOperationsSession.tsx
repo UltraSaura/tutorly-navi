@@ -4,8 +4,10 @@ import { Button } from '@/components/ui/button';
 import { FractionStrip } from '@/features/explanation-v2/MathDemonstration';
 import type { UnifiedExplainSessionProps } from '@/pages/dev/UnifiedExplainPrototypePage';
 import { buildUnifiedFractionTask, gradeUnifiedFractionAnswer, parseUnifiedFractionExpression } from './unifiedFractionOperations';
+import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import fractionSubtractionArtifact from './fixtures/fraction-subtraction-3-4-minus-1-4-v4.chatgpt.json';
-import { validateImportedUnifiedTeachingArtifact, type UnifiedAdvancedFractionTeachingArtifact } from './unifiedTeachingArtifactLibrary';
+import { retrieveApprovedUnifiedAdvancedFractionTeachingArtifact, validateImportedUnifiedTeachingArtifact } from './unifiedTeachingArtifactLibrary';
+import type { UnifiedAdvancedFractionTeachingArtifact } from './unifiedTeachingArtifact';
 
 const localFractionFixture = fractionSubtractionArtifact as unknown as UnifiedAdvancedFractionTeachingArtifact;
 const localFixtureIsValid = validateImportedUnifiedTeachingArtifact(localFractionFixture).issues.length === 0;
@@ -13,20 +15,44 @@ const localFixtureIsValid = validateImportedUnifiedTeachingArtifact(localFractio
 export function UnifiedFractionOperationsSession({
   initialExpression = '', studentContext, originalHomeworkText, onRetryOriginal,
 }: UnifiedExplainSessionProps) {
-  const authored = localFixtureIsValid && localFractionFixture.canonicalExample.expression === initialExpression
-    ? localFractionFixture : null;
+  const originalExpression = originalHomeworkText ? extractExpressionFromText(originalHomeworkText) : null;
+  const learnerId = studentContext?.learnerId;
+  const hasStudentContext = Boolean(studentContext);
+  const language = studentContext?.language;
+  const topicId = studentContext?.topicId;
+  const objectiveId = studentContext?.objectiveId;
+  const lookupExpression = originalExpression ?? initialExpression;
+  const lookupKey = [learnerId, lookupExpression, language, topicId, objectiveId].join('|');
+  const [resolution, setResolution] = useState<{ key: string; artifact: UnifiedAdvancedFractionTeachingArtifact | null } | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (!hasStudentContext) { setResolution({ key: lookupKey, artifact: null }); return () => { active = false; }; }
+    if (!originalExpression || !learnerId || !topicId) {
+      setResolution({ key: lookupKey, artifact: null }); return () => { active = false; };
+    }
+    setResolution(null);
+    void retrieveApprovedUnifiedAdvancedFractionTeachingArtifact({
+      learnerId, originalExpression, language: language === 'en' ? 'en' : 'fr',
+      topicId, objectiveId,
+    }).then(hit => { if (active) setResolution({ key: lookupKey, artifact: hit?.artifact ?? null }); })
+      .catch(() => { if (active) setResolution({ key: lookupKey, artifact: null }); });
+    return () => { active = false; };
+  }, [lookupKey, hasStudentContext, learnerId, language, topicId, objectiveId, originalExpression]);
+  const resolvedArtifact = hasStudentContext && resolution?.key === lookupKey ? resolution.artifact : null;
+  const authored = resolvedArtifact ?? (!hasStudentContext && localFixtureIsValid && localFractionFixture.canonicalExample.expression === initialExpression ? localFractionFixture : null);
+  const activeExpression = authored?.canonicalExample.expression ?? initialExpression;
   const { parsed, task, failure } = useMemo(() => {
     const source = (authored && parseUnifiedFractionExpression(authored.canonicalExample.expression))
-      || parseUnifiedFractionExpression(initialExpression);
+      || parseUnifiedFractionExpression(activeExpression);
     try { return { parsed: source, task: source ? buildUnifiedFractionTask(source) : null, failure: '' }; }
     catch (error) { return { parsed: source, task: null, failure: error instanceof Error ? error.message : 'invalid_fraction_task' }; }
-  }, [authored, initialExpression]);
+  }, [authored, activeExpression]);
 
-  const original = parseUnifiedFractionExpression(originalHomeworkText ?? '');
+  const original = parseUnifiedFractionExpression(originalExpression ?? '');
   let originalResult = '';
   try { if (original) originalResult = buildUnifiedFractionTask(original).result; } catch { /* Unknown original tasks are not treated as collisions. */ }
   const collision = Boolean(task && (
-    task.expression.replace(/\s/g, '') === originalHomeworkText?.replace(/\s/g, '')
+    task.expression.replace(/\s/g, '') === originalExpression?.replace(/\s/g, '')
     || originalResult === task.result
   ));
 
@@ -66,7 +92,8 @@ export function UnifiedFractionOperationsSession({
     }
   };
 
-  if (!task || collision || studentContext) {
+  if (studentContext && (!resolution || resolution.key !== lookupKey)) return <section className="rounded-2xl border border-slate-200 bg-white p-5" role="status">Recherche d’un exemple de fractions approuvé…</section>;
+  if (!task || collision || (studentContext && !authored)) {
     const french = studentContext?.language === 'fr';
     return <section className="rounded-2xl border border-slate-200 bg-white p-5" data-testid="unified-fraction-advanced-unavailable">
       <h2 className="font-bold">{studentContext ? (french ? 'Aucun exemple de fractions approuvé ne correspond à cet élève.' : 'No approved fraction example is available for this learner.') : 'Exemple de fractions indisponible'}</h2>

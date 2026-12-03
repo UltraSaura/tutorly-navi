@@ -288,6 +288,54 @@ try {
     await page.getByRole('button',{name:'Valider',exact:true}).click();
     assert.match(await page.getByTestId('algebra-tiles-activity').textContent(),/coefficient/i);
     await page.screenshot({path:`${dir}/phase7-algebra-tiles-${width}.png`,fullPage:true});
+    const algebraCases = [
+      ['algebra:substitute:2x+3:x=4','11'],
+      ['algebra:combine:2x+3x-4+7','5x + 3'],
+      ['algebra:distribute:3(x+2)','3x + 6'],
+      ['algebra:expand:(x+2)(x+3)','x² + 5x + 6'],
+      ['algebra:factor:x²-5x+6','(x − 2)(x − 3)'],
+    ];
+    for (const [selector, expected] of algebraCases) {
+      await page.getByRole('button',{name:new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))}).click();
+      const activity=page.getByTestId('algebra-transformation-activity');
+      await activity.waitFor();
+      assert.match(await page.getByTestId('algebra-explanation').textContent(),/terme|x|parenthèse/i);
+      await page.getByLabel('Transformation algébrique').fill('999');
+      await page.getByRole('button',{name:'Vérifier'}).click();
+      assert.equal(await page.getByTestId('algebra-tile-visual').count(),1);
+      await page.getByRole('button',{name:/Indice/}).click();
+      await page.getByLabel('Transformation algébrique').fill('998');
+      await page.getByRole('button',{name:'Vérifier'}).click();
+      await page.getByRole('button',{name:'Voir la démonstration'}).click();
+      assert.equal(await page.getByTestId('algebra-guided-demonstration').count(),1);
+      await page.getByLabel('Transformation algébrique').fill(expected);
+      await page.getByRole('button',{name:'Vérifier'}).click();
+      assert.equal(await page.getByTestId('algebra-transformation-complete').count(),1,`${selector} should validate the exact transformation`);
+    }
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+    const relationCases = [
+      ['equation:variables:2(x+3)=x+10','4'],
+      ['equation:fractional:x/2+1=3/4','-1/2'],
+      ['inequality:negative:2x+3>5x-6','x < 3'],
+      ['equation:identity:2x+1=2x+1','infinité de solutions'],
+      ['equation:contradiction:2x+1=2x+2','aucune solution'],
+      ['system:unique:2x+y=5;x-y=1','x=2; y=1'],
+      ['system:infinite:2x+2y=4;x+y=2','infinité de solutions'],
+      ['system:none:2x+2y=4;x+y=3','aucune solution'],
+    ];
+    for (const [selector, expected] of relationCases) {
+      await page.getByRole('button',{name:new RegExp(selector.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))}).click();
+      await page.getByTestId('linear-relation-activity').waitFor();
+      await page.getByLabel('Solution de la relation').fill('incorrect');
+      await page.getByRole('button',{name:'Vérifier'}).click();
+      assert.match(await page.getByTestId('linear-relation-activity').textContent(),/termes en x|termes semblables|coefficients|division par|deux équations/i);
+      await page.getByRole('button',{name:/Indice/}).click();
+      await page.getByLabel('Solution de la relation').fill(expected);
+      await page.getByRole('button',{name:'Vérifier'}).click();
+      assert.equal(await page.getByTestId('linear-relation-complete').count(),1,`${selector} should validate the exact relation`);
+      if(selector.startsWith('inequality:')) assert.match(await page.getByTestId('linear-relation-complete').textContent(),/reverse the inequality direction/i);
+    }
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     await page.getByRole('button',{name:/equation:3x\+5=20/}).click();
     await page.getByTestId('equation-decomposition-activity').waitFor();
     await page.getByRole('button',{name:'Animer l’opération'}).click();
@@ -299,6 +347,32 @@ try {
     await page.getByTestId('linear-function-activity').waitFor();
     await page.getByRole('button',{name:'Explorer'}).click();
     assert.equal(await page.getByTestId('live-equation').count(),1);
+    assert.equal(await page.getByTestId('function-value-table').count(),1);
+    await page.getByRole('button',{name:'M’entraîner'}).click();
+    await page.getByRole('button',{name:'Augmenter Coefficient directeur a'}).click();
+    await page.getByRole('button',{name:'Augmenter Coefficient directeur a'}).click();
+    await page.getByRole('button',{name:'Augmenter Ordonnée à l’origine b'}).click();
+    assert.match(await page.getByTestId('live-equation').textContent(),/f\(x\) = 2x \+ 1/);
+    assert.equal(await page.getByTestId('line-intersection').count(),1,'affine lines should show their visible computed intersection');
+    assert.match(await page.getByTestId('function-intersection').textContent(),/Intersection visible en \(1 ; 3\)/);
+    assert.equal(await page.locator('[data-testid="function-value-table"] tr').nth(1).locator('td').nth(3).textContent(),'3');
+    await page.screenshot({path:`${dir}/phase7-affine-intersection-${width}.png`,fullPage:true});
+    await page.getByRole('button',{name:/quadratic:y=/}).click();
+    await page.getByTestId('quadratic-function-activity').waitFor();
+    const initialCurve = await page.getByTestId('quadratic-curve').getAttribute('d');
+    await page.getByRole('button',{name:'Augmenter h'}).click();
+    await page.getByRole('button',{name:'Diminuer k'}).click();
+    await page.getByRole('button',{name:'Diminuer k'}).click();
+    await page.getByRole('button',{name:'Diminuer k'}).click();
+    await page.getByRole('button',{name:'Diminuer k'}).click();
+    assert.notEqual(await page.getByTestId('quadratic-curve').getAttribute('d'),initialCurve,'graph geometry must follow live parameter changes');
+    assert.equal(await page.getByTestId('quadratic-vertex').getAttribute('cx'),'205');
+    assert.equal(await page.locator('[data-testid^="quadratic-root-"]').count(),2);
+    await page.getByRole('button',{name:'Indice 0/3'}).click();
+    await page.getByRole('button',{name:'Vérifier la parabole'}).click();
+    assert.equal(await page.getByTestId('quadratic-function-complete').count(),1);
+    assert.match(await page.getByTestId('quadratic-function-complete').textContent(),/Sommet : \(1 ; -4\).*Racines réelles : -1 ; 3/);
+    await page.screenshot({path:`${dir}/phase7-quadratic-complete-${width}.png`,fullPage:true});
     await page.getByRole('button',{name:/graph:fit/}).click();
     await page.getByTestId('line-fit-activity').waitFor();
     assert.equal(await page.locator('[data-testid="line-fit-activity"] svg').count(),1);

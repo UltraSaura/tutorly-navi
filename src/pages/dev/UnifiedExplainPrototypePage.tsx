@@ -30,7 +30,10 @@ const externalMultiplicationArtifact = externalMultiplicationArtifactJson as unk
 function prototypeCategory(item: string) {
   if (item.startsWith('algebra:')) return 'Algèbre';
   if (item.startsWith('equation:')) return 'Équations';
+  if (item.startsWith('inequality:')) return 'Inégalités';
+  if (item.startsWith('system:')) return 'Systèmes';
   if (item.startsWith('function:')) return 'Fonctions';
+  if (item.startsWith('quadratic:')) return 'Fonctions quadratiques';
   if (item.startsWith('graph:')) return 'Graphiques';
   if (item.startsWith('coordinate:')) return 'Coordonnées';
   if (item.includes('/')) return 'Fractions';

@@ -1,4 +1,6 @@
 import { requireLearner, requirePrivilegedFamily } from '../_shared/family-access.ts';
+import { buildUnifiedFractionTask, parseUnifiedFractionExpression } from '../../../src/features/explanations/unifiedFractionOperations.ts';
+import { isCompatibleApprovedAdvancedFractionRow, type ApprovedAdvancedFractionRow } from '../../../src/features/explanations/unifiedAdvancedFractionLookup.ts';
 import "https://deno.land/x/xhr@0.1.0/mod.ts";
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
@@ -282,7 +284,7 @@ serve(async (req) => {
     let authenticatedLearnerClient: any = null;
     if (requestMode === 'lessonGeneration') {
       await requireLessonGenerationAccess(req);
-    } else if (requestMode === 'unifiedTeachingArtifactLookup' || requestMode === 'unifiedNumericTeachingArtifactLookup') {
+    } else if (requestMode === 'unifiedTeachingArtifactLookup' || requestMode === 'unifiedNumericTeachingArtifactLookup' || requestMode === 'unifiedAdvancedFractionTeachingArtifactLookup') {
       try {
         const learnerAccess = await requireLearner(req, typeof learnerId === 'string' ? learnerId : undefined);
         authenticatedLearnerId = learnerAccess.learnerId;
@@ -310,7 +312,7 @@ serve(async (req) => {
     });
 
     // Validate required parameters - allow empty message for grading requests
-    if (requestMode !== 'unifiedTeachingArtifactLookup' && requestMode !== 'unifiedNumericTeachingArtifactLookup' && ((!message && !isGradingRequest) || !modelId)) {
+    if (requestMode !== 'unifiedTeachingArtifactLookup' && requestMode !== 'unifiedNumericTeachingArtifactLookup' && requestMode !== 'unifiedAdvancedFractionTeachingArtifactLookup' && ((!message && !isGradingRequest) || !modelId)) {
       console.error('❌ Missing required parameters', { 
         hasMessage: !!message, 
         hasModelId: !!modelId, 
@@ -448,7 +450,7 @@ serve(async (req) => {
 
     if (requestMode === 'unifiedNumericTeachingArtifactLookup') {
       const unavailable=(reason:string)=>new Response(JSON.stringify({unifiedTeachingArtifactUnavailable:true,reason,providerCalls:0}),{status:200,headers:{...corsHeaders,'Content-Type':'application/json'}});
-      if(!authenticatedLearnerId||!authenticatedLearnerClient||typeof originalExpression!=='string'||typeof topicId!=='string'||!/^[0-9a-f-]{36}$/i.test(topicId)||typeof objectiveId!=='string'||!/^[0-9a-f-]{36}$/i.test(objectiveId)||!['fr','en'].includes(language))return unavailable('incomplete_curriculum_context');
+      if(!authenticatedLearnerId||!authenticatedLearnerClient||typeof originalExpression!=='string'||typeof topicId!=='string'||!/^[0-9a-f-]{36}$/i.test(topicId)||(objectiveId!=null&&(!/^[0-9a-f-]{36}$/i.test(String(objectiveId))))||!['fr','en'].includes(language))return unavailable('incomplete_curriculum_context');
       const source=numericTask(originalExpression);if(!source)return unavailable('unsupported_numeric_task');
       const {data:profile,error:profileError}=await authenticatedLearnerClient.from('users').select('curriculum_country_code,curriculum_level_code').eq('id',authenticatedLearnerId).maybeSingle();
       if(profileError||!profile?.curriculum_country_code||!profile?.curriculum_level_code)return unavailable('learner_curriculum_unavailable');
@@ -478,6 +480,57 @@ serve(async (req) => {
       if(lookupError){console.error('Unified numeric artifact lookup failed',{code:lookupError.code});return unavailable('library_unavailable');}
       const expectedSignature=(canonical:any)=>`numeric-v3:${canonical.operation}:${Array.isArray(canonical.values)?canonical.values.join('|'):''}`;
       const row=(rows||[]).find((candidate:any)=>{const a=candidate.artifact,c=a?.canonicalExample;if(!a||a.schemaVersion!=='stuwy.unified-teaching.v3'||a.authoredWith!=='ChatGPT'||c?.operation!==source.operation||!Array.isArray(c.values)||candidate.example_signature!==expectedSignature(c)||candidate.example_signature===`numeric-v3:${source.operation}:${source.values.join('|')}`||c.expression===source.expression||c.result===source.result)return false;const canonicalTask=numericTask(c.expression);if(!canonicalTask||canonicalTask.operation!==source.operation||canonicalTask.result!==c.result||canonicalTask.values.length!==c.values.length||canonicalTask.values.some((v:string,i:number)=>v!==c.values[i]))return false;const meta=a.metadata;if(meta?.countryCode!==candidate.country_code||meta?.curriculum!==candidate.curriculum_key||meta?.curriculumVersion!==candidate.curriculum_version||meta?.schoolLevel!==candidate.grade_level||meta?.language!==candidate.language||(meta?.objectiveId??'')!==candidate.learning_objective_id||meta?.learningObjective!==candidate.learning_objective||meta?.teachingMethod!==candidate.teaching_method||meta?.mathematicalConvention!==candidate.mathematical_convention||meta?.difficultyBand!==candidate.difficulty_band)return false;const refs=['number:intro','number:checkpoint','number:verify','number:complete'];return Array.isArray(a.events)&&a.events.length===4&&refs.every(ref=>a.events.some((event:any)=>event.eventRef===ref&&typeof event.explanation==='string'&&event.explanation.trim()));});
+      if(!row)return unavailable('no_approved_compatible_artifact');
+      return new Response(JSON.stringify({artifact:row.artifact,metadata:row,resolvedMetadata,id:row.id,qualityScore:row.quality_score,usageCount:row.usage_count,providerCalls:0}),{headers:{...corsHeaders,'Content-Type':'application/json'}});
+    }
+
+    if (requestMode === 'unifiedAdvancedFractionTeachingArtifactLookup') {
+      const unavailable=(reason:string)=>new Response(JSON.stringify({unifiedTeachingArtifactUnavailable:true,reason,providerCalls:0}),{status:200,headers:{...corsHeaders,'Content-Type':'application/json'}});
+      if(!authenticatedLearnerId||!authenticatedLearnerClient||typeof originalExpression!=='string'||typeof topicId!=='string'||!/^[0-9a-f-]{36}$/i.test(topicId)||typeof objectiveId!=='string'||!/^[0-9a-f-]{36}$/i.test(objectiveId)||!['fr','en'].includes(language))return unavailable('incomplete_curriculum_context');
+      const source=parseUnifiedFractionExpression(originalExpression);if(!source)return unavailable('unsupported_fraction_task');
+      let sourceTask;try{sourceTask=buildUnifiedFractionTask(source);}catch{return unavailable('unsupported_fraction_task');}
+      const {data:profile,error:profileError}=await authenticatedLearnerClient.from('users').select('curriculum_country_code,curriculum_level_code').eq('id',authenticatedLearnerId).maybeSingle();
+      if(profileError||!profile?.curriculum_country_code||!profile?.curriculum_level_code)return unavailable('learner_curriculum_unavailable');
+      const countryCode=String(profile.curriculum_country_code).toLowerCase(),grade=String(profile.curriculum_level_code).toUpperCase();if(countryCode!=='fr')return unavailable('unsupported_curriculum');
+      const {data:topic,error:topicError}=await authenticatedLearnerClient.from('topics').select('id,curriculum_country_code,curriculum_level_code,curriculum_subject_id_uuid').eq('id',topicId).maybeSingle();
+      if(topicError||!topic||String(topic.curriculum_country_code||'').toLowerCase()!==countryCode||String(topic.curriculum_level_code||'').toUpperCase()!==grade)return unavailable('topic_not_compatible');
+      let linksQuery=authenticatedLearnerClient.from('topic_objective_links').select('objective_id,objective_id_uuid').eq('topic_id',topicId);
+      if(objectiveId)linksQuery=linksQuery.or(`objective_id.eq.${objectiveId},objective_id_uuid.eq.${objectiveId}`);
+      const {data:links,error:linkError}=await linksQuery;
+      if(linkError||!links?.length)return unavailable('objective_not_linked_to_topic');
+      const linkedIds=[...new Set(links.map((link:any)=>String(link.objective_id_uuid||link.objective_id||'')).filter(Boolean))];
+      const objectiveResults=await Promise.all(linkedIds.map(async(linkedId)=>authenticatedLearnerClient.from('objectives').select('id,id_new,text,level,subject_id_uuid').or(`id.eq.${linkedId},id_new.eq.${linkedId}`).maybeSingle()));
+      if(objectiveResults.some(result=>result.error))return unavailable('objective_lookup_failed');
+      const objectiveRows=objectiveResults.map(result=>result.data).filter(Boolean);
+      const fractionObjectiveMatches=(objectiveText:string)=>{
+        const fractionObjective=/fraction|fractions/i.test(objectiveText);
+        return fractionObjective&&(
+        source.operation==='subtraction'?/soustra|différence/i.test(objectiveText):
+        source.operation==='comparison'?/compar|ordon|rang|équivalent/i.test(objectiveText):
+        source.operation==='representation'||source.operation==='number-line'?/représent|lire|écri|droite|repér/i.test(objectiveText):
+        source.operation==='equivalent'||source.operation==='simplification'?/équivalent|simplifi|rédui/i.test(objectiveText):
+        source.operation==='multiplication'?/multipli|produit/i.test(objectiveText):
+        source.operation==='division'?/divis|quotient/i.test(objectiveText):
+        /mixte|impropre|fraction/i.test(objectiveText));
+      };
+      const compatibleObjectives=objectiveRows.filter((item:any)=>String(item.level).toUpperCase()===grade&&topic.curriculum_subject_id_uuid&&item.subject_id_uuid===topic.curriculum_subject_id_uuid&&fractionObjectiveMatches(String(item.text||'')));
+      if(compatibleObjectives.length!==1)return unavailable(compatibleObjectives.length?'ambiguous_curriculum_objective':'objective_not_compatible_with_fraction_task');
+      const objective=compatibleObjectives[0];const objectiveText=String(objective.text||'');
+      const {data:subject,error:subjectError}=await authenticatedLearnerClient.from('subjects').select('id,slug,country_code').eq('id',objective.subject_id_uuid).maybeSingle();
+      if(subjectError||!subject||!['mathematiques','math'].includes(String(subject.slug).toLowerCase())||String(subject.country_code||countryCode).toLowerCase()!==countryCode)return unavailable('subject_not_compatible');
+      const now=new Date(),start=now.getUTCMonth()>=8?now.getUTCFullYear():now.getUTCFullYear()-1,schoolYear=`${start}-${start+1}`,today=now.toISOString().slice(0,10);
+      const {data:apps,error:appsError}=await authenticatedLearnerClient.from('curriculum_applicability').select('edition_id,valid_from,valid_until').eq('level',grade).eq('school_year',schoolYear).eq('status','en_vigueur').eq('subject','mathematiques').lte('valid_from',today);
+      if(appsError||!apps?.length)return unavailable('no_current_curriculum_applicability');const current=apps.filter((row:any)=>!row.valid_until||row.valid_until>today);const editionIds=[...new Set(current.map((row:any)=>row.edition_id))];if(editionIds.length!==1)return unavailable('no_unique_current_curriculum_applicability');
+      const {data:edition,error:editionError}=await authenticatedLearnerClient.from('curriculum_edition').select('id,cycle,bo_url,status,subject_id').eq('id',editionIds[0]).maybeSingle();if(editionError||!edition||edition.status!=='active'||edition.subject_id!==subject.id)return unavailable('curriculum_edition_unavailable');
+      let curriculumVersion='';try{const ref=new URL(edition.bo_url||'').pathname.split('/').filter(Boolean).at(-1)||'';if(/^MENE\d{7}[A-Z]$/i.test(ref))curriculumVersion=ref.toUpperCase();}catch{/*Fail closed without official source version.*/}const cycle=String(edition.cycle).match(/^cycle\s+(\d+)$/i);if(!curriculumVersion||!cycle)return unavailable('official_curriculum_version_unavailable');
+      const teachingMethod=source.operation==='number-line'?'fraction-number-line':source.operation==='multiplication'?'fraction-area-model':source.operation==='division'?'fraction-reciprocal-division':source.operation==='comparison'?'fraction-common-unit-comparison':source.operation==='equivalent'||source.operation==='simplification'?'fraction-equivalent-partition':source.operation==='mixed-to-improper'||source.operation==='improper-to-mixed'?'fraction-grouping-and-remainders':'fraction-bars-and-equal-parts';
+      const convention='French fraction bar with equal partitions and equivalent fractions';
+      const difficulty=source.operation==='subtraction'?(source.values[1]===source.values[3]?'same-denominator-fraction-subtraction':'unlike-denominator-fraction-subtraction'):`${source.operation}-fraction-task`;
+      const resolvedMetadata={countryCode,curriculum:`Cycle ${cycle[1]}`,curriculumVersion,schoolLevel:grade,language,objectiveId:objective.id,learningObjective:objectiveText.trim(),teachingMethod,mathematicalConvention:convention,difficultyBand:difficulty};
+      const serviceRoleKey=Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');if(!serviceRoleKey)return unavailable('library_unavailable');const library=createClient(Deno.env.get('SUPABASE_URL')!,serviceRoleKey);
+      const {data:rows,error:lookupError}=await library.from('pedagogical_example_library').select('id,example_signature,country_code,curriculum_key,curriculum_version,grade_level,language,learning_objective_id,learning_objective,teaching_method,mathematical_convention,difficulty_band,artifact_schema_version,artifact_kind,validation_status,artifact,quality_score,usage_count').eq('artifact_kind','unified_teaching').eq('artifact_schema_version','stuwy.unified-teaching.v4').eq('validation_status','approved').eq('country_code',countryCode).eq('curriculum_key',resolvedMetadata.curriculum).eq('curriculum_version',curriculumVersion).eq('grade_level',grade).eq('language',language).eq('learning_objective_id',objective.id).eq('learning_objective',resolvedMetadata.learningObjective).eq('teaching_method',teachingMethod).eq('mathematical_convention',convention).eq('difficulty_band',difficulty).order('quality_score',{ascending:false}).order('usage_count',{ascending:false}).limit(24);
+      if(lookupError){console.error('Unified fraction artifact lookup failed',{code:lookupError.code});return unavailable('library_unavailable');}
+      const row=(rows||[]).find((candidate:ApprovedAdvancedFractionRow)=>isCompatibleApprovedAdvancedFractionRow(candidate,resolvedMetadata,sourceTask));
       if(!row)return unavailable('no_approved_compatible_artifact');
       return new Response(JSON.stringify({artifact:row.artifact,metadata:row,resolvedMetadata,id:row.id,qualityScore:row.quality_score,usageCount:row.usage_count,providerCalls:0}),{headers:{...corsHeaders,'Content-Type':'application/json'}});
     }

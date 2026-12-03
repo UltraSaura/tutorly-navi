@@ -2,11 +2,11 @@ import { useRef, type PointerEvent } from 'react';
 import { graphToPixel, pixelToGraph } from './math';
 
 type Point = { x: number; y: number };
-type Props = { slope: number; intercept: number; onChange: (slope: number, intercept: number) => void; step?: number; points?: Point[]; disabled?: boolean; showSteps?: boolean; affineNotation?: boolean; showResiduals?: boolean };
+type Props = { slope: number; intercept: number; onChange: (slope: number, intercept: number) => void; step?: number; points?: Point[]; disabled?: boolean; showSteps?: boolean; affineNotation?: boolean; showResiduals?: boolean; comparisonLine?: { slope: number; intercept: number } };
 const snap = (v: number, step: number) => Math.round(v / step) * step;
 const clamp = (v: number) => Math.max(-3, Math.min(3, v));
 /** Shared, original SVG graph with draggable y-intercept and slope handles. */
-export function LineGraph({ slope, intercept, onChange, step = 1, points = [], disabled = false, showSteps = false, affineNotation = false, showResiduals = false }: Props) {
+export function LineGraph({ slope, intercept, onChange, step = 1, points = [], disabled = false, showSteps = false, affineNotation = false, showResiduals = false, comparisonLine }: Props) {
   const active = useRef<'intercept' | 'slope' | null>(null);
   const drag = (event: PointerEvent<SVGCircleElement>, handle: 'intercept' | 'slope') => {
     const rect = event.currentTarget.ownerSVGElement?.getBoundingClientRect();
@@ -38,6 +38,8 @@ export function LineGraph({ slope, intercept, onChange, step = 1, points = [], d
       <line x1="180" y1="310" x2="180" y2="50" stroke="#334155" strokeWidth="2" />
       <text x="320" y="174" fontSize="13" fontWeight="bold">x</text><text x="188" y="42" fontSize="13" fontWeight="bold">{affineNotation ? 'f(x)' : 'y'}</text>
       <g clipPath="url(#explanation-v2-graph-clip)">
+        {comparisonLine && <line data-testid="comparison-graph-line" x1={graphToPixel(-5, -5 * comparisonLine.slope + comparisonLine.intercept).x} y1={graphToPixel(-5, -5 * comparisonLine.slope + comparisonLine.intercept).y} x2={graphToPixel(5, 5 * comparisonLine.slope + comparisonLine.intercept).x} y2={graphToPixel(5, 5 * comparisonLine.slope + comparisonLine.intercept).y} stroke="#7c3aed" strokeWidth="3" strokeDasharray="7 4" />}
+        {comparisonLine && slope !== comparisonLine.slope && (() => { const x = (comparisonLine.intercept - intercept) / (slope - comparisonLine.slope); const y = slope * x + intercept; return Math.abs(x) <= 5 && Math.abs(y) <= 5 ? <circle data-testid="line-intersection" cx={graphToPixel(x, y).x} cy={graphToPixel(x, y).y} r="7" fill="#e11d48" stroke="white" strokeWidth="2" /> : null; })()}
         <line data-testid="graph-line" x1={start.x} y1={start.y} x2={end.x} y2={end.y} stroke="#0f766e" strokeWidth="3.5" className="motion-safe:transition-all motion-safe:duration-100" />
         {showSteps && <>
           <line x1={180} y1={interceptDot.y} x2={205} y2={interceptDot.y} stroke="#d97706" strokeWidth="3" strokeDasharray="4 3" />

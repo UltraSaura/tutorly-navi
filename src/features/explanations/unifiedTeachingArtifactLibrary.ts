@@ -198,7 +198,7 @@ export async function retrieveApprovedUnifiedTeachingArtifact(input: {
   const resolvedMetadata = data.resolvedMetadata as UnifiedArtifactLibraryMetadata | undefined;
   if (!resolvedMetadata || resolvedMetadata.language !== input.language) return null;
   const checked = validateImportedUnifiedTeachingArtifact(data.artifact);
-  if (!checked.artifact || checked.issues.length || !unifiedArtifactRowMatches({
+  if (!checked.artifact || checked.artifact.schemaVersion !== 'stuwy.unified-teaching.v1' || checked.issues.length || !unifiedArtifactRowMatches({
     ...data.metadata,
     id: data.id,
     artifact: checked.artifact,
@@ -238,7 +238,7 @@ export async function retrieveApprovedUnifiedNumericTeachingArtifact(input: {
 }
 
 /** Cache-only v4 fraction lookup; identity and curriculum are resolved by ai-chat. */
-export async function retrieveApprovedUnifiedAdvancedFractionTeachingArtifact(input:{learnerId:string;originalExpression:string;language:'fr'|'en';topicId:string;objectiveId:string}){
+export async function retrieveApprovedUnifiedAdvancedFractionTeachingArtifact(input:{learnerId:string;originalExpression:string;language:'fr'|'en';topicId:string;objectiveId?:string}){
   const {data,error}=await supabase.functions.invoke('ai-chat',{body:{requestMode:'unifiedAdvancedFractionTeachingArtifactLookup',language:input.language,learnerId:input.learnerId,originalExpression:input.originalExpression,topicId:input.topicId,objectiveId:input.objectiveId}});
   if(error||!data||data.unifiedTeachingArtifactUnavailable)return null;
   const checked=validateImportedUnifiedTeachingArtifact(data.artifact);

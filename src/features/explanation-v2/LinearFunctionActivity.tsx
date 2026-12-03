@@ -50,6 +50,10 @@ export function LinearFunctionActivity({ spec, progress, onProgressChange, onCom
   const p = progress ?? initialActivityProgress();
   const evidence = learningEvidence(p);
   const a = p.slope ?? 0, b = p.intercept ?? 0;
+  const tableValues = [-2, -1, 0, 1, 2].map(x => ({ x, y: a * x + b }));
+  const crossing = spec.comparisonLine && a !== spec.comparisonLine.m
+    ? { x: (spec.comparisonLine.b - b) / (a - spec.comparisonLine.m), y: a * ((spec.comparisonLine.b - b) / (a - spec.comparisonLine.m)) + b }
+    : null;
   const update = (patch: Partial<ActivityProgress>) => onProgressChange({ ...p, ...patch });
   const change = (slope: number, intercept: number) => {
     if (p.completed) return;
@@ -135,8 +139,10 @@ export function LinearFunctionActivity({ spec, progress, onProgressChange, onCom
       {mode === 'challenge' && p.phase === 0 && <p className="text-lg font-bold">Fonction à représenter : f(x) = {spec.target.m}x {signed(spec.target.b)}</p>}
       {mode === 'challenge' && p.phase === 1 && <label className="block font-semibold" htmlFor={'affine-transfer-' + spec.id}>f(0) = ? <input id={'affine-transfer-' + spec.id} aria-label="Valeur de f(0)" className="ml-2 min-h-11 w-24 rounded border px-3" inputMode="numeric" value={p.input} onChange={e => update({ input: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') check(); }} /><button type="button" className="ml-2 min-h-11 rounded bg-teal-600 px-3 font-bold text-white" onClick={check}>Vérifier f(0)</button></label>}
       {mode === 'challenge' && p.phase === 2 && <label className="block font-semibold" htmlFor={'affine-change-' + spec.id}>Variation pour +1 en x = ? <input id={'affine-change-' + spec.id} aria-label="Variation de f lorsque x augmente de 1" className="ml-2 min-h-11 w-24 rounded border px-3" inputMode="numeric" value={p.input} onChange={e => update({ input: e.target.value })} onKeyDown={e => { if (e.key === 'Enter') check(); }} /><button type="button" className="ml-2 min-h-11 rounded bg-teal-600 px-3 font-bold text-white" onClick={check}>Vérifier la variation</button></label>}
-      <LineGraph slope={a} intercept={b} onChange={change} disabled={p.completed} affineNotation />
+      <LineGraph slope={a} intercept={b} onChange={change} disabled={p.completed} affineNotation comparisonLine={spec.comparisonLine ? { slope: spec.comparisonLine.m, intercept: spec.comparisonLine.b } : undefined} />
       <p data-testid="live-equation" className="rounded-xl bg-slate-50 p-3 text-center text-xl font-bold" aria-live="polite">Ta fonction affine : f(x) = {a}x {signed(b)}</p>
+      <div className="overflow-x-auto rounded-xl border" data-testid="function-value-table"><table className="w-full text-center text-sm"><caption className="p-2 font-semibold">Table de valeurs synchronisée avec la droite</caption><tbody><tr><th scope="row" className="p-2">x</th>{tableValues.map(value => <td className="p-2" key={value.x}>{value.x}</td>)}</tr><tr><th scope="row" className="p-2">f(x)</th>{tableValues.map(value => <td className="p-2" key={value.x}>{value.y}</td>)}</tr></tbody></table></div>
+      {spec.comparisonLine && <p className="rounded-lg bg-violet-50 p-3 text-sm" data-testid="function-intersection">Deuxième droite : g(x) = {spec.comparisonLine.m}x {signed(spec.comparisonLine.b)}. {a === spec.comparisonLine.m ? (b === spec.comparisonLine.b ? 'Les droites sont confondues : elles ont tous leurs points en commun.' : 'Les droites sont parallèles : elles ne se coupent pas.') : crossing && Math.abs(crossing.x) <= 5 && Math.abs(crossing.y) <= 5 ? `Intersection visible en (${Number.isInteger(crossing.x) ? crossing.x : crossing.x.toFixed(2)} ; ${Number.isInteger(crossing.y) ? crossing.y : crossing.y.toFixed(2)}).` : 'Le point d’intersection se trouve hors de la fenêtre affichée.'}</p>}
       {controls}
       {mode === 'exploration' && <button type="button" className="min-h-11 rounded-xl bg-teal-600 px-5 py-3 font-bold text-white" onClick={enterChallenge}>Passer au défi</button>}
       {mode === 'challenge' && !p.completed && (p.phase === 0 || p.phase === 3) && <div className="flex flex-wrap gap-2">

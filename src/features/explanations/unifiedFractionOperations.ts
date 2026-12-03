@@ -1,4 +1,6 @@
-import { parseRationalAnswer, rational, type Rational } from '@/features/explanation-v2/math';
+import { parseRationalAnswer } from '../explanation-v2/math.ts';
+
+type Rational = { n: bigint; d: bigint };
 
 export type FractionOperation = 'subtraction' | 'comparison' | 'multiplication' | 'division' | 'representation' | 'equivalent' | 'simplification' | 'number-line' | 'improper-to-mixed' | 'mixed-to-improper';
 export type FractionTaskInput = { operation: FractionOperation; values: number[]; expression: string };
@@ -49,7 +51,9 @@ function safeOperand(n:number,d:number){if(d<=0||Math.abs(n)>10000||d>10000)thro
 
 export function buildUnifiedFractionTask(input:FractionTaskInput):FractionTask {
   if(!inputSafe(input.values))throw new Error('fraction_operand_out_of_range');
-  const v=input.values;let exact:Rational;let result:string;let expectedAnswer:string;let explanation:string;let question:string;let board:'fraction-bars'|'number-line'='fraction-bars';let interval:FractionTask['interval'];
+  const parsedExpression=parseUnifiedFractionExpression(input.expression);
+  if(!parsedExpression||parsedExpression.operation!==input.operation||parsedExpression.values.length!==input.values.length||parsedExpression.values.some((part,index)=>part!==input.values[index]))throw new Error('fraction_expression_operands_mismatch');
+  const v=input.values;let exact:Rational=value(0,1);let result='';let expectedAnswer='';let explanation='';let question='';let board:'fraction-bars'|'number-line'='fraction-bars';let interval:FractionTask['interval'];
   if(input.operation==='mixed-to-improper'){
     if(v.length!==3||v[0]<0||v[2]<=0||v[1]<0||v[1]>=v[2])throw new Error('invalid_mixed_fraction');
     exact=safeOperand(v[0]*v[2]+v[1],v[2]);result=text(exact);expectedAnswer=result;explanation=`Le tout ${v[0]} contient ${v[0]*v[2]} parts de taille 1/${v[2]}. Ajoutons les ${v[1]} parts restantes.`;question=`Combien de parts de taille 1/${v[2]} y a-t-il en tout ? Écris la fraction impropre.`;
@@ -77,6 +81,7 @@ export function buildUnifiedFractionTask(input:FractionTaskInput):FractionTask {
       expectedAnswer=input.operation==='comparison'?result:result;
     }
   }
+  if(!result||!expectedAnswer||!explanation||!question)throw new Error('unsupported_fraction_operation');
   const hints=input.operation==='division'?['Garde la première fraction et multiplie par l’inverse de la seconde.','Inverse uniquement la fraction qui divise.']:input.operation==='comparison'?['Compare avec le même dénominateur.','Multiplie les deux numérateurs par le dénominateur opposé.']:['Repère le nombre et la taille des parts égales.','Vérifie que la valeur reste identique après la transformation.'];
   const feedback=input.operation==='comparison'?'Compare les deux valeurs sans regarder seulement les numérateurs.':'Vérifie les parts utilisées et simplifie seulement en divisant haut et bas par le même facteur.';
   const demonstration=`${input.expression} = ${result}. Vérification : ${input.operation==='division'?'multiplier le quotient par le diviseur redonne le dividende.':'la représentation conserve exactement la valeur de départ.'}`;
@@ -95,8 +100,11 @@ export function gradeUnifiedFractionAnswer(raw:string,task:FractionTask){
   if(task.operation==='equivalent')return /^\d+$/.test(raw.trim())&&clean(raw)===task.expectedAnswer;
   if(task.operation==='number-line')return clean(raw).replace(/et/g,'à')===clean(task.expectedAnswer);
   const mixed=raw.trim().match(/^(\d+)\s+(\d+)\s*\/\s*(\d+)$/);
-  const parsed=mixed?rational(BigInt(mixed[1])*BigInt(mixed[3])+BigInt(mixed[2]),BigInt(mixed[3])):parseRationalAnswer(raw);if(!parsed)return false;
+  const parsed=mixed
+    ? normalized(BigInt(mixed[1])*BigInt(mixed[3])+BigInt(mixed[2]),BigInt(mixed[3]))
+    : (()=>{const parsed=parseRationalAnswer(raw);return parsed?normalized(parsed.numerator,parsed.denominator):null;})();
+  if(!parsed)return false;
   const expected=parseRationalAnswer(task.expectedAnswer);
-  if(expected)return parsed.numerator===expected.numerator&&parsed.denominator===expected.denominator;
+  if(expected)return parsed.n===expected.numerator&&parsed.d===expected.denominator;
   return clean(raw)===clean(task.expectedAnswer);
 }

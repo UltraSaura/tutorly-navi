@@ -1,9 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import fixture from './fixtures/multiplication-33x4.chatgpt.json';
+import fractionV4Fixture from './fixtures/fraction-subtraction-3-4-minus-1-4-v4.chatgpt.json';
 import { getUnifiedTeachingArtifactEvent, multiplicationDigitEventRef, type UnifiedTeachingArtifact } from './unifiedTeachingArtifact';
 import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
+import { buildUnifiedFractionTask, parseUnifiedFractionExpression } from './unifiedFractionOperations';
+import { isCompatibleApprovedAdvancedFractionRow } from './unifiedAdvancedFractionLookup';
+import type { UnifiedAdvancedFractionTeachingArtifact } from './unifiedTeachingArtifact';
 import {
   buildUnifiedArtifactDraft,
+  retrieveApprovedUnifiedAdvancedFractionTeachingArtifact,
   retrieveApprovedUnifiedTeachingArtifact,
   resolveLibraryFirstExample,
   unifiedArtifactRowMatches,
@@ -94,5 +99,30 @@ describe('UnifiedTeachingArtifact library lifecycle without providers', () => {
     expect(invokeMock.mock.calls[0][1].body.requestMode).toBe('unifiedTeachingArtifactLookup');
     expect(invokeMock.mock.calls[0][1].body).not.toHaveProperty('modelId');
     expect(resolveLibraryFirstExample(null, '44 × 3')).toBe('44 × 3');
+  });
+
+  it('retrieves an approved v4 fraction artifact through the shared library cache-only path', async () => {
+    const artifact = fractionV4Fixture as unknown as UnifiedAdvancedFractionTeachingArtifact;
+    const built = buildUnifiedArtifactDraft(artifact);
+    expect(built.issues).toEqual([]);
+    expect(built.draft?.example_signature).toBe(`fraction-v4:${artifact.canonicalExample.operation}:${artifact.canonicalExample.values.join('|')}`);
+    expect(built.draft?.artifact_schema_version).toBe('stuwy.unified-teaching.v4');
+    const stored = { ...built.draft!, id: 'fraction-v4-stored', validation_status: 'approved' as const, quality_score: 1, usage_count: 1 };
+    const resolvedMetadata = { ...artifact.metadata, curriculum: 'Cycle 3' };
+    const sourceTask = buildUnifiedFractionTask(parseUnifiedFractionExpression('3/4 − 0/1')!);
+    expect(isCompatibleApprovedAdvancedFractionRow(stored, resolvedMetadata, sourceTask)).toBe(true);
+    expect(isCompatibleApprovedAdvancedFractionRow({ ...stored, validation_status: 'technical_validated' }, resolvedMetadata, sourceTask)).toBe(false);
+    expect(isCompatibleApprovedAdvancedFractionRow({ ...stored, grade_level: 'CM1' }, resolvedMetadata, sourceTask)).toBe(false);
+    expect(isCompatibleApprovedAdvancedFractionRow(stored, resolvedMetadata, buildUnifiedFractionTask(parseUnifiedFractionExpression('2/4 − 0/1')!))).toBe(false);
+    invokeMock.mockResolvedValue({ data: { artifact, metadata: stored, resolvedMetadata, id: stored.id, qualityScore: 1, usageCount: 1, providerCalls: 0 }, error: null });
+    const input = { learnerId: 'learner-cm2', originalExpression: '3/4 − 0/1', language: 'fr' as const, topicId: 'topic-id', objectiveId: artifact.metadata.objectiveId };
+    const hit = await retrieveApprovedUnifiedAdvancedFractionTeachingArtifact(input);
+    expect(hit?.artifact).toEqual(artifact);
+    expect(hit?.artifact.canonicalExample.expression).toBe('3/4 − 1/4');
+    expect(invokeMock.mock.calls.at(-1)?.[1].body).toMatchObject({ requestMode: 'unifiedAdvancedFractionTeachingArtifactLookup', learnerId: input.learnerId, originalExpression: input.originalExpression });
+    expect(invokeMock.mock.calls.at(-1)?.[1].body).not.toHaveProperty('modelId');
+    expect(invokeMock.mock.results.at(-1)?.type).toBe('return');
+    expect(await retrieveApprovedUnifiedAdvancedFractionTeachingArtifact({ ...input, originalExpression: '3/4 − 1/4' })).toBeNull();
+    expect(await retrieveApprovedUnifiedAdvancedFractionTeachingArtifact({ ...input, originalExpression: '2/4 − 0/1' })).toBeNull();
   });
 });

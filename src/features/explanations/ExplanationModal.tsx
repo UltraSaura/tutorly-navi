@@ -158,6 +158,7 @@ export function ExplanationModal({
                   grade: schoolLevel.source === 'student_profile' ? schoolLevel.activeLevel : profile?.levelCode,
                   language,
                   subject: subjectSlug,
+                  topicId,
                 });
                 const useUnifiedTutor = isUnifiedTutorExplainEnabled()
                   && supportsUnifiedTutorLanguage(language)

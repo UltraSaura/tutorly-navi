@@ -6,7 +6,7 @@ import type { UnifiedAdvancedFractionTeachingArtifact } from './unifiedTeachingA
 
 describe('Unified Explain advanced fraction engine',()=>{
   it.each([
-    ['3/4 − 1/4','1/2'],['3/4 × 2/3','1/2'],['3/4 ÷ 1/2','3/2'],['6/8 en fraction simplifiée','3/4'],['7/4 en nombre mixte','1 3/4'],['1 3/4 en fraction impropre','7/4'],['Placer 3/4 sur la droite','3/4'],
+    ['3/4 − 1/4','1/2'],['3/4 × 2/3','1/2'],['3/4 ÷ 1/2','3/2'],['6/8 en fraction simplifiée','3/4'],['7/4 en nombre mixte','1 3/4'],['1 3/4 en fraction impropre','7/4'],['Placer 3/4 sur la droite','3/4'],['Placer 4/2 sur la droite','2'],
   ])('calculates exact result for %s', (expression,result)=>expect(buildUnifiedFractionTask(parseUnifiedFractionExpression(expression)!).result).toBe(result));
   it('orders fraction comparisons exactly and grades equivalent values',()=>{
     const compare=buildUnifiedFractionTask(parseUnifiedFractionExpression('3/4 ? 2/3')!);
@@ -22,6 +22,10 @@ describe('Unified Explain advanced fraction engine',()=>{
     expect(()=>buildUnifiedFractionTask(parseUnifiedFractionExpression('3/4 = ?/6')!)).toThrow('unsupported_equivalent_denominator');
     const mixed=buildUnifiedFractionTask(parseUnifiedFractionExpression('7/4 en nombre mixte')!);
     expect(gradeUnifiedFractionAnswer('1 3/4',mixed)).toBe(true);expect(gradeUnifiedFractionAnswer('1 2/4',mixed)).toBe(false);
+  });
+  it('rejects expression and operand disagreement before building a canonical task',()=>{
+    const parsed=parseUnifiedFractionExpression('3/4 − 1/4')!;
+    expect(()=>buildUnifiedFractionTask({...parsed,expression:'4/5 − 1/5'})).toThrow('fraction_expression_operands_mismatch');
   });
   it('validates and prepares an authored v4 artifact for the existing shared library',()=>{
     const artifact=artifactJson as unknown as UnifiedAdvancedFractionTeachingArtifact;

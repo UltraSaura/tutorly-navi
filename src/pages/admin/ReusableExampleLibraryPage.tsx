@@ -117,23 +117,26 @@ export default function ReusableExampleLibraryPage() {
     if (row.artifact_kind === 'unified_teaching') {
       const checked = validateImportedUnifiedTeachingArtifact(artifact);
       if (!checked.artifact || checked.issues.length) { setError(`Technical validation failed: ${checked.issues.join('; ')}`); return; }
-      const metadata = checked.artifact.metadata;
+      const prepared = buildUnifiedArtifactDraft(checked.artifact);
+      if (!prepared.draft || prepared.issues.length) { setError(`Technical validation failed: ${prepared.issues.join('; ')}`); return; }
+      const draft = prepared.draft;
       // Migration-generated types are not present until the owner authorizes schema activation.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { error: saveError } = await (supabase as any).from('pedagogical_example_library').update({
-        artifact: checked.artifact,
-        example_signature: __reusableExampleLibraryTest.normalizeMathematicalSignature(checked.artifact.canonicalExample.expression),
-        country_code: metadata.countryCode,
-        curriculum_key: metadata.curriculum,
-        curriculum_version: metadata.curriculumVersion,
-        grade_level: metadata.schoolLevel,
-        language: metadata.language,
-        learning_objective_id: metadata.objectiveId ?? '',
-        learning_objective: metadata.learningObjective,
-        teaching_method: metadata.teachingMethod,
-        mathematical_convention: metadata.mathematicalConvention,
-        difficulty_band: metadata.difficultyBand,
-        artifact_schema_version: checked.artifact.schemaVersion,
+        artifact: draft.artifact,
+        example_signature: draft.example_signature,
+        exercise_family: draft.exercise_family,
+        country_code: draft.country_code,
+        curriculum_key: draft.curriculum_key,
+        curriculum_version: draft.curriculum_version,
+        grade_level: draft.grade_level,
+        language: draft.language,
+        learning_objective_id: draft.learning_objective_id,
+        learning_objective: draft.learning_objective,
+        teaching_method: draft.teaching_method,
+        mathematical_convention: draft.mathematical_convention,
+        difficulty_band: draft.difficulty_band,
+        artifact_schema_version: draft.artifact_schema_version,
         validation_status: 'technical_validated',
         pedagogical_approved_at: null,
         pedagogical_approved_by: null,
@@ -175,7 +178,7 @@ export default function ReusableExampleLibraryPage() {
       const checked = validateImportedUnifiedTeachingArtifact(parsed);
       const issues = [...checked.issues];
       if (checked.artifact?.metadata.objectiveId) {
-        const { data: objective, error: objectiveError } = await supabase.from('objectives').select('id').eq('id', checked.artifact.metadata.objectiveId).maybeSingle();
+        const { data: objective, error: objectiveError } = await supabase.from('objectives').select('id,id_new').or(`id.eq.${checked.artifact.metadata.objectiveId},id_new.eq.${checked.artifact.metadata.objectiveId}`).maybeSingle();
         if (objectiveError) issues.push('The curriculum objective could not be verified against the existing catalogue.');
         else if (!objective) issues.push('The supplied objective ID does not exist in the curriculum catalogue.');
       }

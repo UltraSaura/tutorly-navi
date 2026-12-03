@@ -5,9 +5,12 @@ import { clampGrid, expectedFractionSteps, gradePartCount, graphToPixel, isPoint
 import { coordinateGuidedQuestion, fractionGuidedQuestion, namedParts } from './pedagogicalQuestions';
 import { FractionSelectActivity } from './FractionSelectActivity';
 import { AlgebraTilesActivity } from './AlgebraTilesActivity';
+import { AlgebraTransformationActivity } from './AlgebraTransformationActivity';
 import { LinearFunctionActivity } from './LinearFunctionActivity';
+import { QuadraticFunctionActivity } from './QuadraticFunctionActivity';
 import { LineFitActivity } from './LineFitActivity';
 import { EquationDecompositionActivity } from './EquationDecompositionActivity';
+import { LinearRelationActivity } from './LinearRelationActivity';
 import { MathDemonstration, fractionDemonstrationSteps } from './MathDemonstration';
 import { MathText, MathTextTree } from '@/components/math/MathText';
 
@@ -246,8 +249,14 @@ export function InteractiveActivityHost(props: Props) {
           ? <CoordinateActivity {...props} spec={spec} />
           : spec.kind === 'algebra-tiles'
             ? <AlgebraTilesActivity {...props} spec={spec} />
+            : spec.kind === 'algebra-transformation'
+              ? <AlgebraTransformationActivity {...props} spec={spec} />
+            : spec.kind === 'linear-relation'
+              ? <LinearRelationActivity {...props} spec={spec} />
             : spec.kind === 'linear-function'
               ? <LinearFunctionActivity {...props} spec={spec} />
+              : spec.kind === 'quadratic-function'
+                ? <QuadraticFunctionActivity {...props} spec={spec} />
               : spec.kind === 'line-fit'
                 ? <LineFitActivity {...props} spec={spec} />
                 : <EquationDecompositionActivity key={spec.id} {...props} spec={spec} />}

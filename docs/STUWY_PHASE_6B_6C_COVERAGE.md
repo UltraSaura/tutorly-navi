@@ -1,5 +1,7 @@
 # Stuwy Phase 6B–6C: Coverage and Reuse Inventory
 
+Historical Phase 6B–6C inventory is retained below. The dated Phase 6D / Phase 7 re-audit at the end of this file supersedes later-status claims in the historical tables.
+
 ## Existing capabilities reused
 
 | Area | Existing implementation | Phase 6 use |
@@ -31,27 +33,30 @@
 | Fraction representation / number line | Existing fraction bars/strips and number-line activities are available; unified artifact integration not complete | Pending | Pending | Pending |
 | Fraction multiplication / division | Existing objective records exist; unified engine and acceptance are pending | Pending | Pending | Pending |
 
-## Phase 6D / Phase 7 continuation status (2026-12-03)
+## Phase 6D / Phase 7 re-audit (2026-12-03)
 
-| Domain | Deterministic math | Reused interactive experience | Authored fixture | Library-backed retrieval | Authenticated learner acceptance |
+| Domain | Deterministic math | Unified interactive flow | Authored artifact / admin import | Library-backed learner retrieval | Authenticated acceptance |
 | --- | --- | --- | --- | --- | --- |
-| Fraction subtraction | Implemented for non-negative exact results | Shared fraction strip, checkpoint, hints, remediation and retry shell | One authored CM2 `3/4 − 1/4` v4 fixture | Client validator/draft and cache request adapter exist; Edge lookup and SQL v4 guard are not yet implemented | Not run |
-| Fraction comparison | Implemented using exact rational cross-products | Same fraction operation session | None | Not yet supported end-to-end | Not run |
-| Fraction representation / number line | Implemented, including exact-integer placement | Existing `FractionStrip` and number-line visualization | None | Not yet supported end-to-end | Not run |
-| Equivalent fraction / simplification | Implemented with exact integer operations | Same fraction operation session | None | Not yet supported end-to-end | Not run |
-| Improper / mixed conversion | Implemented for supported non-negative forms | Same fraction operation session | None | Not yet supported end-to-end | Not run |
-| Fraction multiplication / division | Implemented exactly; zero divisor rejected | Same fraction operation session | None | Not yet supported end-to-end | Not run |
-| Algebra tiles | Existing bounded tile engine reused in Unified Explain shell | `AlgebraTilesActivity` | No approved external teaching artifact | Not wired | Not run |
-| Linear equations | Existing equation transformation, explanation, guided and solo engine reused | `EquationDecompositionActivity` | No approved external teaching artifact | Not wired | Not run |
-| Coordinates / affine graph / line fit | Existing coordinate, `LinearFunctionActivity`, `LineFitActivity`, and graph controls reused | Existing activity components | Local examples only | Not wired | Not run |
-| Inequalities, systems, parentheses, distributivity/factorization, quadratic functions | No new deterministic engine in this change | Existing components do not cover these concepts | None | Not supported | Not run |
+| Advanced fractions: subtraction, comparison, representation, number line, equivalent forms, mixed/improper conversion, multiplication and division | Implemented with exact integer/rational math; bounded non-negative support; division by zero rejected | Shared fraction strip/number-line session, checkpoint, hints, remediation, playback and retry | v4 fixture exists for subtraction; existing shared import, validation, approval, editing and review UI accepts v4 | v4 client, authenticated learner Edge lookup, authoritative objective resolution, SQL trigger validator and collision checks implemented in source; cache-only, fail-closed | Not run against hosted StudyWiz; no activation/deployment authorized |
+| Algebra fundamentals: substitution, simplify/combine like terms, distribute, expand, factor | Implemented with bounded exact polynomial operations and equivalence checks | Existing activity host with visual tiles, mathematical transformation prompts, targeted feedback, hints and demonstration | Demo examples only; advanced authored artifacts are not yet modeled/importable | Not wired; learner-context route deliberately fails closed | Not run |
+| Equations / inequalities / systems | Implemented with exact rational linear parsing; parentheses, variable both sides, sign reversal, identity/no-solution and system classification covered | Existing interactive host with checkpoints, hints, targeted feedback and guided transformations | Demo examples only; advanced authored artifacts are not yet modeled/importable | Not wired; learner-context route deliberately fails closed | Not run |
+| Coordinates / affine functions / line fitting | Existing deterministic engines retained | Existing coordinate, affine and fit activities retained; affine equation/table/graph synchronization and intersection visualization added | Local demo specimens only | Not wired for the Phase 7 family | Not run |
+| Quadratic functions | Vertex-form evaluation and roots for supported values; vertex and root calculations tested | Interactive a/h/k graph manipulation in the shared activity host | Local demo specimen only; no approved external artifact | Not wired for the Phase 7 family | Not run |
 
-The v4 TypeScript contract and cache request adapter preserve the existing shared artifact library shape, but they are **not a complete v4 deployment path**: `ai-chat` does not yet resolve v4 fraction artifacts and the prepared v4 SQL migration/trigger guard is not complete. The test corpus verifies deterministic mathematics, authored v4 fixture consistency, safety/collision checks, existing activity schema validation, and local desktop/mobile interaction. No library-backed student delivery or curriculum eligibility is claimed for these new v4 and Phase 7 demonstrations.
+### Phase 6D source integration
 
-## Artifact and activation boundary
+- Additive migration `20261203182352_unified_advanced_fraction_teaching_artifacts_v4.sql` extends the existing library validation trigger for v4 without replacing v1/v2/v3 validators. It checks canonical expression, operands, exact result/checkpoint, event references, authored metadata/objective, checkpoint answer leakage, and approval invalidation rules.
+- `ai-chat` request mode `unifiedAdvancedFractionTeachingArtifactLookup` authenticates via the existing `requireLearner`, resolves learner grade/country/current official curriculum and a uniquely linked fraction objective from authoritative database records, selects only approved compatible v4 rows, and returns `providerCalls: 0`. The client consumes that retrieved artifact in the fraction session. Local fixtures remain disabled in learner context.
+- Collision safety rejects the same expression and same-result examples. Missing rows, schema/table errors and incompatible objective/grade/curriculum fail closed.
+- v1–v4 and curriculum migrations replayed twice in an isolated local PostgreSQL cluster; RLS/library acceptance and v2/v3/v4 artifact validation SQL passed. No hosted database changes were made.
 
-- v1 integer-multiplication and v2 fraction artifacts remain supported by the same library and administrator page. v3 adds exact decimal, percentage and proportionality validation without adding domain-specific tables.
-- The additive SQL migration is `20261203142936_unified_numeric_teaching_artifacts_v3.sql`. It extends the existing validation guard and preserves current role checks, approval invalidation, and reviewer identity rules. It is not applied to StudyWiz.
-- The source adds `unifiedNumericTeachingArtifactLookup` to the existing `ai-chat` endpoint; the existing v1 lookup path is unchanged. The new path uses the existing learner authorization and returns cache-only results (`providerCalls: 0`). It is not deployed.
-- Local authored fixtures are development-only. When a learner context is present, the Phase 6 numeric prototype shows a safe unavailable state until the v3 schema and approved compatible row are available. No local fixture is represented as hosted approved content.
-- Percentage-increase/decrease artifacts are not eligible merely because the learner speaks French or is in CM2. Server-side retrieval requires an applicable curriculum objective; a fixture or provider response cannot override that rule.
+### Phase 7 source integration limitation
+
+Phase 7 deterministic engines and demo activities are source-integrated, but Task E is **not complete**. The shared external artifact contract, `/admin/reusable-examples` import/validation/approval support, server-side curriculum-bound retrieval and authored-event rendering are not yet extended for algebra, relations, affine/fit, and quadratic families. Those activities are intentionally unavailable when a real learner context is present; development fixtures are not student-approved content. Phase 7 cannot be called development-complete, and geometry work remains paused until this shared artifact pipeline is implemented and tested.
+
+### Verification boundary
+
+- Provider-free unit tests: 53 tests across seven focused suites passed (algebra transformations, linear relations, quadratic functions, equation solver, v4 fractions, v3 numbers, and library lifecycle).
+- Browser: local Playwright passed at 1280px and 390px, covering existing arithmetic/fraction/numeric flow, algebra transformations, equations/inequalities/systems, live affine table/intersection rendering, quadratic parameter manipulation, checkpoint/hint paths, and horizontal overflow. Screenshots are in `/private/tmp/stuwy-phase7-final`.
+- TypeScript and production build passed. Deno checking initially exposed a missing `validation_status` field in the v4 lookup selection; it was added. Final Edge check is pending rerun after this correction.
+- Hosted CI for this change is pending. Hosted authenticated acceptance is not run; hosted migrations/Edge deployment remain unauthorized.
