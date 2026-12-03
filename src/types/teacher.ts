@@ -38,8 +38,8 @@ export interface StudentInClass {
   student_id: string;
   first_name: string;
   last_name: string;
-  email: string;
   level_code: string | null;
   country_code: string | null;
   enrolled_at: string;
+  progress: { overall_mastery_ratio: number } | null;
 }

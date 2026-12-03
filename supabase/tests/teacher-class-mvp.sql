@@ -1,0 +1,161 @@
+\set ON_ERROR_STOP on
+-- Run only against an empty, isolated PostgreSQL 16 database as its owner.
+-- Auth request-setting shims and catalogue rows below stand in for local Supabase.
+create role anon;
+create role authenticated;
+create role service_role;
+create schema auth;
+create schema extensions;
+create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
+create table auth.sessions (id uuid primary key, user_id uuid references auth.users);
+create function auth.uid() returns uuid language sql stable as $$
+  select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+$$;
+create function auth.jwt() returns jsonb language sql stable as $$
+  select jsonb_build_object('session_id', current_setting('request.jwt.claim.sub', true))
+$$;
+grant usage on schema auth to authenticated, anon;
+create type public.app_role as enum ('admin', 'teacher');
+create table public.users (
+  id uuid primary key references auth.users, user_type text, approval_status text,
+  first_name text, last_name text, curriculum_country_code text, curriculum_level_code text
+);
+alter table public.users enable row level security;
+create table public.user_roles (user_id uuid references auth.users, role app_role, unique(user_id, role));
+create table public.guardians (id uuid primary key, user_id uuid references public.users);
+create table public.children (id uuid primary key, user_id uuid references public.users, status text);
+create table public.guardian_child_links (guardian_id uuid references public.guardians, child_id uuid references public.children);
+create table public.exercise_history (id uuid primary key, user_id uuid references public.users);
+create table public.exercise_attempts (id uuid primary key, exercise_history_id uuid references public.exercise_history);
+create table public.exercise_explanations_cache (id uuid primary key, exercise_hash text);
+create table public.school_levels (country_code text, level_code text);
+create table public.subjects (id uuid primary key, country_code text, is_active boolean);
+create table public.objectives (subject_id_uuid uuid references public.subjects, level text);
+create function public.update_updated_at_column() returns trigger language plpgsql as $$
+begin new.updated_at := now(); return new; end;
+$$;
+
+\ir ../migrations/20251116035835_e169fe28-5e6c-430d-aa2c-1829e42da2c7.sql
+\ir ../migrations/20261009192443_family_profiles.sql
+\ir ../migrations/20261203133753_teacher_class_management.sql
+\ir ../migrations/20261203134121_teacher_class_invitations.sql
+
+grant select on all tables in schema public to authenticated;
+grant insert, update, delete on public.classes, public.class_student_links to authenticated;
+alter table public.user_roles enable row level security;
+create policy own_roles on public.user_roles for select to authenticated using (user_id = auth.uid());
+
+create function public.check_teacher_test(result boolean, label text) returns void language plpgsql as $$
+begin
+  if result is distinct from true then raise exception 'FAILED: %', label; end if;
+  raise notice 'PASS: %', label;
+end
+$$;
+
+insert into auth.users(id)
+select ('00000000-0000-0000-0000-00000000000' || n)::uuid from generate_series(1, 7) n;
+insert into auth.sessions select id, id from auth.users;
+insert into public.users (id, user_type, approval_status, first_name, last_name)
+select id, case right(id::text, 1)
+  when '1' then 'teacher' when '2' then 'teacher' when '5' then 'parent'
+  when '6' then 'parent' else 'student' end, 'approved', 'Fixture', right(id::text, 1)
+from auth.users;
+insert into public.guardians select id, id from public.users where user_type = 'parent';
+insert into public.children select id, id, 'active' from public.users where user_type = 'student';
+insert into public.guardian_child_links values
+  ('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000004'),
+  ('00000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000007');
+insert into family_private.rollout_accounts(account_id) values ('00000000-0000-0000-0000-000000000005');
+insert into public.school_levels values ('FR', 'CM2');
+insert into public.subjects values ('10000000-0000-0000-0000-000000000001', 'FR', true);
+insert into public.objectives values ('10000000-0000-0000-0000-000000000001', 'CM2');
+
+set role anon;
+select public.check_teacher_test(not has_function_privilege(
+  current_user, 'public.use_class_invitation(text,uuid,boolean)', 'execute'), 'anonymous join RPC denied');
+reset role;
+
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select public.create_teacher_class('First class','fr','cm2','10000000-0000-0000-0000-000000000001','2026-2027') as class_one \gset
+select public.create_teacher_class('Second class','fr','cm2','10000000-0000-0000-0000-000000000001','2026-2027') as class_two \gset
+select (:'class_one'::jsonb->>'classId') as class_one_id, (:'class_one'::jsonb#>>'{invitation,code}') as code_one,
+       (:'class_two'::jsonb->>'classId') as class_two_id, (:'class_two'::jsonb#>>'{invitation,code}') as code_two \gset
+select public.check_teacher_test(:'code_one' ~ '^[0-9a-f]{36}$' and :'code_one' <> :'code_two', 'class creation issues distinct codes');
+select public.check_teacher_test(public.manage_class_invitation(:'class_one_id','status')->>'code' is null, 'status cannot recover raw code');
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+with changed as (update public.classes set name = 'Other' where id = :'class_one_id' returning id)
+select public.check_teacher_test(not exists(select 1 from changed), 'teacher cannot edit another class');
+select set_config('test.target_class', :'class_one_id', false);
+do $$
+begin
+  begin
+    perform public.manage_class_invitation(current_setting('test.target_class')::uuid, 'rotate');
+    raise exception 'Other teacher rotated the code';
+  exception when insufficient_privilege then
+    raise notice 'PASS: other teacher cannot rotate the code';
+  end;
+end $$;
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+do $$
+begin
+  begin
+    perform public.create_teacher_class('Denied','fr','cm2','10000000-0000-0000-0000-000000000001','2026-2027');
+    raise exception 'Non-teacher created a class';
+  exception when insufficient_privilege then
+    raise notice 'PASS: non-teacher cannot create class';
+  end;
+end $$;
+select public.check_teacher_test(public.use_class_invitation(:'code_one',null,false) =
+  '{"status":"preview","className":"First class","teacherName":"Fixture 1"}', 'student preview contains only class and teacher context');
+select public.check_teacher_test(public.use_class_invitation(:'code_one',null,true)->>'status' = 'joined', 'student joins');
+select public.check_teacher_test(public.use_class_invitation(:'code_one',null,true)->>'status' = 'already_joined', 'duplicate join is idempotent');
+select public.check_teacher_test(public.use_class_invitation(:'code_two',null,true)->>'status' = 'joined', 'student joins second class');
+select public.check_teacher_test(public.use_class_invitation('bad',null,false)->>'status' = 'unavailable', 'invalid code uses generic response');
+select public.check_teacher_test(public.use_class_invitation(:'code_one',null,false)->>'status' = 'unavailable', 'valid code is blocked after attempt budget is spent');
+select public.check_teacher_test(not exists(select 1 from public.teacher_class_roster(:'class_one_id')), 'student cannot read the roster');
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select public.check_teacher_test(public.teacher_unique_student_count() = 1, 'dashboard counts students across classes once');
+select public.check_teacher_test((select count(*) from public.teacher_class_roster(:'class_one_id')) = 1, 'teacher can read own roster');
+select public.manage_class_invitation(:'class_two_id','rotate')->>'code' as rotated \gset
+select public.check_teacher_test(:'rotated' <> :'code_two', 'rotate produces a fresh code');
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
+select public.check_teacher_test(public.use_class_invitation(:'rotated','00000000-0000-0000-0000-000000000004',true)->>'status' = 'unavailable',
+  'family JWT without parent grant cannot enroll a child');
+reset role;
+select family_private.issue_grant('parent')->>'token' as parent_token \gset
+select set_config('request.headers', jsonb_build_object('x-family-grant', :'parent_token')::text, false) is not null;
+set role authenticated;
+select public.check_teacher_test(public.use_class_invitation(:'rotated','00000000-0000-0000-0000-000000000007',true)->>'status' = 'unavailable',
+  'parent cannot enroll another family child');
+select public.check_teacher_test(public.use_class_invitation(:'code_two','00000000-0000-0000-0000-000000000004',true)->>'status' = 'unavailable',
+  'old code fails after rotation');
+select public.check_teacher_test(public.use_class_invitation(:'rotated','00000000-0000-0000-0000-000000000004',true)->>'status' = 'joined',
+  'unlocked parent can enroll linked child');
+select public.check_teacher_test(not exists(select from public.users where id = '00000000-0000-0000-0000-000000000007'),
+  'parent cannot read another family learner');
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+with removed as (delete from public.class_student_links where class_id = :'class_two_id' returning id)
+select public.check_teacher_test(not exists(select from removed), 'other teacher cannot remove roster links');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select public.manage_class_invitation(:'class_two_id','revoke');
+with removed as (delete from public.class_student_links where class_id = :'class_two_id'
+  and student_id = '00000000-0000-0000-0000-000000000004' returning id)
+select public.check_teacher_test((select count(*) from removed) = 1, 'owner can remove a roster link');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000006';
+select public.check_teacher_test(public.use_class_invitation(:'rotated','00000000-0000-0000-0000-000000000007',true)->>'status' = 'unavailable',
+  'revoked code fails');
+select public.check_teacher_test(public.use_class_invitation(:'code_one','00000000-0000-0000-0000-000000000007',true)->>'status' = 'joined',
+  'legacy guardian can enroll linked child');
+
+reset role;
+update family_private.class_invitations set expires_at = now() - interval '1 minute'
+where class_id = :'class_one_id';
+set role authenticated;
+select public.check_teacher_test(public.use_class_invitation(:'code_one','00000000-0000-0000-0000-000000000007',true)->>'status' = 'unavailable',
+  'expired code fails');

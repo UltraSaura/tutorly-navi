@@ -173,6 +173,7 @@ export default function GuardianChildren() {
   return (
     <div className="space-y-6">
       <PageMeta title={ui("Children")} description={ui("Add and manage your children's Stuwy profiles and learning settings.")} />
+      <Button variant="outline" onClick={() => navigate('/join-class')}>{ui('Join a class')}</Button>
       <ManualChildCreationTrigger />
       
       <div className="flex justify-between items-center">

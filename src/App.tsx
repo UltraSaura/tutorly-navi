@@ -98,6 +98,7 @@ const SubjectDetail = lazy(() => import("./pages/guardian/SubjectDetail"));
 const ChildDetailPage = lazy(() => import("./pages/guardian/ChildDetailPage"));
 
 // Teacher Pages
+const JoinClassPage = lazy(() => import('./pages/JoinClassPage'));
 const TeacherHome = lazy(() => import("./pages/teacher/TeacherHome"));
 const TeacherClasses = lazy(() => import("./pages/teacher/TeacherClasses"));
 const ClassDetailPage = lazy(() => import("./pages/teacher/ClassDetailPage"));
@@ -202,6 +203,7 @@ const App = () => {
                         <Route path="/family" element={<FamilyPage />} />
                         {/* Auth Routes */}
                         <Route path="/auth" element={<AuthPage />} />
+                        <Route path="/join-class" element={<JoinClassPage />} />
                         
                         {/* Home Route */}
                         <Route path="/" element={<Index />} />
