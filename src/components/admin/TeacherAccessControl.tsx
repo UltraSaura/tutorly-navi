@@ -93,7 +93,7 @@ export function TeacherAccessControl({ userId }: TeacherAccessControlProps) {
             : loadError
               ? ui('Unable to load teacher access')
               : account?.teacher_enabled
-                ? ui('Enabled — {count} classes', { count: account.class_count })
+                ? ui('Enabled') + ' — ' + account.class_count + ' ' + ui(account.class_count === 1 ? 'class' : 'classes')
                 : ui('Disabled — normal access only')}
         </p>
         {!loading && account && (
