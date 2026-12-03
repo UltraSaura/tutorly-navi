@@ -55,7 +55,7 @@ describe('Unified Explain exact decimal, percentage, and proportionality engine'
     const artifact=percentageArtifact;
     const draft=buildUnifiedArtifactDraft(artifact).draft!;
     const row={...draft,id:'fixture-row',artifact_kind:'unified_teaching' as const,validation_status:'approved' as const,quality_score:1,usage_count:0};
-    const metadata={countryCode:'fr',curriculum:'Cycle 3',curriculumVersion:'MENE2504620A',schoolLevel:'CM2',language:'fr',objectiveId:artifact.metadata.objectiveId,learningObjective:artifact.metadata.learningObjective,teachingMethod:artifact.metadata.teachingMethod,mathematicalConvention:artifact.metadata.mathematicalConvention,difficultyBand:artifact.metadata.difficultyBand};
+    const metadata={countryCode:'fr',curriculum:'Cycle 3',curriculumVersion:'MENE2504620A',schoolLevel:'CM2',language:'fr' as const,objectiveId:artifact.metadata.objectiveId,learningObjective:artifact.metadata.learningObjective,teachingMethod:artifact.metadata.teachingMethod,mathematicalConvention:artifact.metadata.mathematicalConvention,difficultyBand:artifact.metadata.difficultyBand};
     expect(unifiedArtifactRowMatches(row,metadata,'10 % de 80')).toBe(true);
     expect(resolveLibraryFirstExample({artifact},'15 % de 80')).toBe('25 % de 80');
     expect(unifiedArtifactRowMatches(row,{...metadata,schoolLevel:'CM1'},'10 % de 80')).toBe(false);

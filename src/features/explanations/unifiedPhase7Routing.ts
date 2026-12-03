@@ -1,5 +1,13 @@
 import { isExistingMathActivityExpression } from './unifiedExistingMathActivity';
 import { phase7TeachingFixtures } from './phase7TeachingFixtures';
+import { geometryTeachingFixtures } from './geometryTeachingFixtures';
+
+export function isGeometryExplanationExpression(value:string){
+  return /(?:géométr|geometr|distance|angle\s*[:=]|périmètre|perimeter|aire|area\s*[:=]|volume\s*[:=]|cercle|triangle|quadrilatère|symétrie|reflect-axis|pythagoras|thales|patron|net-face-count|droite parallèle|perpendicular)/i.test(value);
+}
+export function shouldUseGeometryArtifactSession(value:string,hasLearnerContext:boolean){
+  return isGeometryExplanationExpression(value)&&(hasLearnerContext||Object.hasOwn(geometryTeachingFixtures,value.trim()));
+}
 
 export function isPhase7ExplanationExpression(value: string) {
   return isExistingMathActivityExpression(value)

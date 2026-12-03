@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { formatNumberLineLabel, numberLineExactTickIndex, numberLineLabelIndices, numberLinePosition, numberLineTickValues, PedagogicalVisual } from './PedagogicalVisual';
+import { VALID_CUBE_NET } from '../../../shared/solid-net-contract';
 
 const render = (kind: string, data: unknown, content = 'Géométrie') => renderToStaticMarkup(<PedagogicalVisual block={{ title: 'Visuel', content, visual: { kind, data, alt_text: 'Visuel de géométrie' } }} />);
 
@@ -23,6 +24,12 @@ describe('PedagogicalVisual geometry data', () => {
   it('uses the supplied vertices for each polygon instead of a generic shape', () => {
     const html = render('polygon', { shape: 'hexagone', vertices: [{ x: 150, y: 20, label: 'A' }, { x: 240, y: 70, label: 'B' }, { x: 210, y: 160, label: 'C' }, { x: 90, y: 160, label: 'D' }, { x: 60, y: 70, label: 'E' }, { x: 150, y: 20, label: 'F' }] });
     expect(html).toContain('150,20 240,70 210,160 90,160 60,70 150,20'); expect(html).toContain('>A<');
+  });
+
+  it('reuses the validated solid-net contract and draws each face from its linked vertices',()=>{
+    const html=render('diagram',{...VALID_CUBE_NET,title:'Patron de cube'});
+    expect(html.match(/data-testid="solid-net-face"/g)).toHaveLength(6);
+    expect(html).toContain('Patron de cube');
   });
 
   it('renders a labelled rectangle with every side and consistent dimensions', () => {

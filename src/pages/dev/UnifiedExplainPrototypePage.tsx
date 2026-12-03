@@ -14,7 +14,9 @@ import { UnifiedNumberExplainSession } from '@/features/explanations/UnifiedNumb
 import { UnifiedFractionOperationsSession } from '@/features/explanations/UnifiedFractionOperationsSession';
 import { isAdvancedFractionExpression } from '@/features/explanations/unifiedFractionOperations';
 import { UnifiedPhase7ArtifactSession } from '@/features/explanations/UnifiedPhase7ArtifactSession';
-import { shouldUseExistingMathActivityDemo, shouldUsePhase7ArtifactSession } from '@/features/explanations/unifiedPhase7Routing';
+import { shouldUseExistingMathActivityDemo, shouldUsePhase7ArtifactSession, shouldUseGeometryArtifactSession } from '@/features/explanations/unifiedPhase7Routing';
+import { UnifiedGeometryArtifactSession } from '@/features/explanations/UnifiedGeometryArtifactSession';
+import { geometryTeachingFixtures } from '@/features/explanations/geometryTeachingFixtures';
 import { existingMathActivityExamples } from '@/features/explanations/unifiedExistingMathActivity';
 import { UnifiedExistingMathActivitySession } from '@/features/explanations/UnifiedExistingMathActivitySession';
 import { isUnifiedNumberExpression } from '@/features/explanations/unifiedNumberEngine';
@@ -30,6 +32,7 @@ const metadata = { grade: 'CM1', language: 'fr', country: 'FR', curriculum: 'cyc
 const externalMultiplicationArtifact = externalMultiplicationArtifactJson as unknown as UnifiedTeachingArtifact;
 
 function prototypeCategory(item: string) {
+  if (item in geometryTeachingFixtures) return 'Géométrie';
   if (item.startsWith('algebra:')) return 'Algèbre';
   if (item.startsWith('equation:')) return 'Équations';
   if (item.startsWith('inequality:')) return 'Inégalités';
@@ -300,6 +303,7 @@ function UnifiedArithmeticExplainSession(props: UnifiedExplainSessionProps = {})
 /** Route supported fraction tasks through the same unified explanation entry point. */
 export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
   const expression = props.initialExpression?.trim() ?? '';
+  if (shouldUseGeometryArtifactSession(expression, Boolean(props.studentContext))) return <UnifiedGeometryArtifactSession key={props.initialExpression} {...props} />;
   // Keep the mature development demonstrations available for non-fixture tasks.
   // Real learners always use the authenticated approved-library lookup.
   if (shouldUsePhase7ArtifactSession(expression, Boolean(props.studentContext))) return <UnifiedPhase7ArtifactSession key={props.initialExpression} {...props} />;
@@ -361,7 +365,7 @@ function DivisionCheckpointHelp({ divisor, step, showMethod, onShowMethod, canDe
 
 export default function UnifiedExplainPrototypePage() {
   const [example, setExample] = useState('33 × 4');
-  const examples = ['33 × 4', '3/4 + 1/2', '3/4 − 1/4', '3/4 ? 2/3', '2/3 × 3/4', '3/4 ÷ 1/2', '6/8 en fraction simplifiée', '3/4 = ?/8', '7/4 en nombre mixte', '1 3/4 en fraction impropre', 'Placer 3/4 sur la droite', '12,35 + 2', '25 % de 80', '20 sur 80 en pourcentage', '80 après augmentation de 10 %', '80 après réduction de 10 %', '3 → 12 ; 5 → ?', '12 ÷ 3 pour une unité', 'Placer 1,25 sur la droite', 'Décomposer 12,35', '2,05 ? 2,5', '3/4 en écriture décimale', ...advancedActivityExamples];
+  const examples = ['33 × 4', '3/4 + 1/2', '3/4 − 1/4', '3/4 ? 2/3', '2/3 × 3/4', '3/4 ÷ 1/2', '6/8 en fraction simplifiée', '3/4 = ?/8', '7/4 en nombre mixte', '1 3/4 en fraction impropre', 'Placer 3/4 sur la droite', '12,35 + 2', '25 % de 80', '20 sur 80 en pourcentage', '80 après augmentation de 10 %', '80 après réduction de 10 %', '3 → 12 ; 5 → ?', '12 ÷ 3 pour une unité', 'Placer 1,25 sur la droite', 'Décomposer 12,35', '2,05 ? 2,5', '3/4 en écriture décimale', ...advancedActivityExamples, ...Object.keys(geometryTeachingFixtures)];
   return <div>
     <nav className="mx-auto flex max-w-5xl flex-wrap gap-2 px-4 pt-12 sm:pt-4" aria-label="Sélection du prototype pédagogique">
       {examples.map(item=><Button key={item} type="button" size="sm" variant={example===item?'default':'outline'} onClick={()=>setExample(item)}>{prototypeCategory(item)} · {item}</Button>)}

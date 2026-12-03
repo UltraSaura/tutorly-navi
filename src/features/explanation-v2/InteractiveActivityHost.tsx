@@ -1,6 +1,6 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useRef, useState } from 'react';
-import { InteractiveActivitySchema, initialActivityProgress, learningEvidence, type ActivityProgress, type InteractiveActivitySpec } from './activityContract';
+import { InteractiveActivitySchema, initialActivityProgress, learningEvidence, type ActivityProgress, type InteractiveActivitySpec, type GeometryInteractionSpec } from './activityContract';
 import { clampGrid, expectedFractionSteps, gradePartCount, graphToPixel, isPointCorrect, parseRationalAnswer, pixelToGraph } from './math';
 import { coordinateGuidedQuestion, fractionGuidedQuestion, namedParts } from './pedagogicalQuestions';
 import { FractionSelectActivity } from './FractionSelectActivity';
@@ -13,6 +13,7 @@ import { EquationDecompositionActivity } from './EquationDecompositionActivity';
 import { LinearRelationActivity } from './LinearRelationActivity';
 import { MathDemonstration, fractionDemonstrationSteps } from './MathDemonstration';
 import { MathText, MathTextTree } from '@/components/math/MathText';
+import { GeometryInteractionActivity } from './GeometryInteractionActivity';
 
 type Completion = { independent: boolean; attempts: number; hintsUsed: number };
 type Props = {
@@ -259,6 +260,8 @@ export function InteractiveActivityHost(props: Props) {
                 ? <QuadraticFunctionActivity {...props} spec={spec} />
               : spec.kind === 'line-fit'
                 ? <LineFitActivity {...props} spec={spec} />
-                : <EquationDecompositionActivity key={spec.id} {...props} spec={spec} />}
+                : spec.kind === 'equation-decomposition'
+                  ? <EquationDecompositionActivity key={spec.id} {...props} spec={spec} />
+                  : <GeometryInteractionActivity key={spec.id} {...props} spec={spec as unknown as GeometryInteractionSpec} />}
   </section>;
 }

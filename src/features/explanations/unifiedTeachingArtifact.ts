@@ -3,6 +3,7 @@ import { buildFractionAdditionEngine, fractionExpression, type FractionAdditionI
 import { buildUnifiedNumberTask, type NumberTaskKind } from './unifiedNumberEngine';
 import { buildUnifiedFractionTask, type FractionOperation } from './unifiedFractionOperations';
 import type { InteractiveActivitySpec } from '@/features/explanation-v2/activityContract';
+import type { GeometryTaskKind } from './unifiedGeometryEngine';
 
 export interface UnifiedTeachingArtifactMetadata {
   countryCode: string;
@@ -87,7 +88,18 @@ export interface UnifiedPhase7TeachingArtifact {
   events: Array<UnifiedTeachingArtifactEvent & { eventRef: `phase7:${Phase7ArtifactFamily}:intro` | `phase7:${Phase7ArtifactFamily}:checkpoint` | `phase7:${Phase7ArtifactFamily}:completion` }>;
 }
 
-export type VersionedUnifiedTeachingArtifact = UnifiedTeachingArtifact | UnifiedFractionTeachingArtifact | UnifiedNumericTeachingArtifact | UnifiedAdvancedFractionTeachingArtifact | UnifiedPhase7TeachingArtifact;
+export type GeometryArtifactFamily = 'geometry-fundamentals'|'geometry-measurement'|'geometry-spatial'|'geometry-transformations'|'geometry-theorems';
+/** v6 adds geometry to the existing shared library and learner activity host. */
+export interface UnifiedGeometryTeachingArtifact {
+  schemaVersion: 'stuwy.unified-teaching.v6';
+  artifactId: string;
+  authoredWith: 'ChatGPT';
+  metadata: UnifiedTeachingArtifactMetadata;
+  canonicalExample: { family: GeometryArtifactFamily; task: GeometryTaskKind; expression: string; expectedResult: string; activity: InteractiveActivitySpec };
+  events: Array<UnifiedTeachingArtifactEvent & { eventRef: `geometry:${GeometryArtifactFamily}:intro`|`geometry:${GeometryArtifactFamily}:checkpoint`|`geometry:${GeometryArtifactFamily}:completion` }>;
+}
+
+export type VersionedUnifiedTeachingArtifact = UnifiedTeachingArtifact | UnifiedFractionTeachingArtifact | UnifiedNumericTeachingArtifact | UnifiedAdvancedFractionTeachingArtifact | UnifiedPhase7TeachingArtifact | UnifiedGeometryTeachingArtifact;
 
 const unresolvedText = /\b(?:undefined|null|NaN)\b|\{\{[^}]+\}\}|\$\{[^}]+\}|<\s*(?:[^>]+)\s*>/i;
 const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

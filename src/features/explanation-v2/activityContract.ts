@@ -123,8 +123,36 @@ const equationDecomposition = z.object({
   if (v.transfer && v.transfer.a === (v.transfer.d ?? 0)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['transfer', 'a'], message: 'Transfer equation must have a unique solution' });
 });
 
-export const InteractiveActivitySchema = z.union([fraction, coordinate, fractionSelect, algebraTiles, algebraTransformation, linearRelation, linearFunction, quadraticFunction, lineFit, equationDecomposition]);
-export type InteractiveActivitySpec = z.infer<typeof InteractiveActivitySchema>;
+/** Versioned geometry input is deliberately bounded; all expected results are recomputed by the shared deterministic engine. */
+const geometryPoint = z.object({ x: z.number().int().min(-20).max(20), y: z.number().int().min(-20).max(20) });
+const geometryInteraction = z.object({
+  ...common,
+  kind: z.literal('geometry-interaction'),
+  task: z.enum(['distance','angle','classify-triangle','classify-quadrilateral','line-relation','circle-diameter','circle-radius','perimeter','polygon-area','composite-area','circle-circumference','circle-area','prism-volume','prism-surface-area','reflect-axis','central-symmetry','translate','rotate-quarter-turn','homothety','pythagoras','pythagoras-converse','thales','thales-converse','right-triangle-trigonometry','similarity-ratio','net-face-count','coordinate-proof','proof-step','construction-check']),
+  points: z.array(geometryPoint).max(8),
+  dimensions: z.array(z.number().positive().max(10000)).max(3).optional(),
+  axisX: z.number().int().min(-20).max(20).optional(),
+  vector: geometryPoint.optional(),
+  center: geometryPoint.optional(),
+  scale: z.number().positive().max(10).optional(),
+  ratio: z.number().positive().max(100).optional(),
+  relation: z.enum(['sin','cos','tan']).optional(),
+  angleVertexIndex: z.number().int().min(0).max(2).optional(),
+  claim: z.enum(['collinear','parallel','perpendicular','equal-distance','right-triangle']).optional(),
+  accessiblePrompt: z.string().min(1).max(400),
+  authoredHints: z.array(z.string().min(1).max(300)).max(4).optional(),
+  authoredRemediation: z.object({ incorrect: z.string().min(1).max(400), afterRepeatedErrors: z.string().min(1).max(600) }).optional(),
+});
+
+export const InteractiveActivitySchema = z.union([fraction, coordinate, fractionSelect, algebraTiles, algebraTransformation, linearRelation, linearFunction, quadraticFunction, lineFit, equationDecomposition, geometryInteraction]);
+export type GeometryInteractionSpec = {
+  schemaVersion: 1; id: string; title: string; prompt: string; schoolLevel?: string; objective_ids?: string[];
+  kind: 'geometry-interaction'; task: import('@/features/explanations/unifiedGeometryEngine').GeometryTaskKind;
+  points: Array<{x:number;y:number}>; dimensions?:number[]; axisX?:number; vector?:{x:number;y:number}; center?:{x:number;y:number};
+  scale?:number; ratio?:number; relation?:'sin'|'cos'|'tan'; angleVertexIndex?:number; claim?:'collinear'|'parallel'|'perpendicular'|'equal-distance'|'right-triangle'; accessiblePrompt:string;
+  authoredHints?:string[]; authoredRemediation?:{incorrect:string;afterRepeatedErrors:string};
+};
+export type InteractiveActivitySpec = z.infer<typeof InteractiveActivitySchema> | GeometryInteractionSpec;
 export type ActivityProgress = {
   phase: number;
   input: string;
