@@ -303,7 +303,7 @@ try {
       await page.getByLabel('Transformation algébrique').fill('999');
       await page.getByRole('button',{name:'Vérifier'}).click();
       assert.equal(await page.getByTestId('algebra-tile-visual').count(),1);
-      await page.getByRole('button',{name:/Indice/}).click();
+      await activity.getByRole('button',{name:/Indice/}).click();
       await page.getByLabel('Transformation algébrique').fill('998');
       await page.getByRole('button',{name:'Vérifier'}).click();
       await page.getByRole('button',{name:'Voir la démonstration'}).click();
