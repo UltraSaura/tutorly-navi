@@ -1281,3 +1281,14 @@ If two sources disagree: record both, identify dates/branches, preserve function
 - All three stored ChatGPT-authored multiplication artifacts remain unchanged, technical drafts and unapproved. No hosted database changes, provider calls, learner evidence writes, auth/RLS changes or content approvals were made.
 - Remaining release acceptance: inspect the exact protected preview through owner SSO; run the hosted Actions result check; perform authenticated Tutor acceptance using two eligible French CM1 learners; verify objective-linked approved-artifact cache retrieval, zero provider calls, collision protection, session/learner isolation, fallback, transfer and homework retry; obtain separate human pedagogical decisions. Existing F.08 learners are CM2 and do not satisfy the CM1 artifact test.
 
+
+
+## LEDGER-118 — Phase 10C.3D transfer QA and final preview (2026-12-04)
+
+- Added and ran a browser assertion for the independent transfer journey: complete the original similar-example session, solve a distinct transfer multiplication without hints, confirm the UI classifies it as a transfer success, then return to the original homework while keeping its answer hidden. Synthetic review continues to block learner-data writes.
+- Browser rerun after this addition: **PASS**; responsive/provider-free acceptance and remediation scenarios passed, including intensive 126×5 with three primary questions and widths 320, 375, 390, 447 and 1280 px.
+- Test-only follow-up commit: `d1e2a98b1b363347f359981c61c26475284875e`; implementation remains `7edf60a0594d6c212bd435845824b39a97b4a208`; the translation fix remains separately committed at `787d2f9b951af2610aba93068d059b3764813ced`. Latest branch tip is `d1e2a98b`.
+- Exact-commit Vercel preview is READY at https://stuwy-1vkbtqqlh-stuwy.vercel.app/dev/stuwy-explain-unified, deployment `dpl_4S6RJhH1mKifs9eW4ssRHkwE9A5Q`. Project configuration confirms SSO protection enabled for non-custom domains. No temporary share URL was created; owner should open via normal SSO.
+- GitHub Actions run status remains **NOT VERIFIED**: the connected run lookup returned no workflow runs and the combined status exposed only successful Vercel checks. The workflow is configured for integration-branch pushes; use the repository Actions page to verify the exact `d1e2a98b` run. Do not treat Vercel READY as GitHub CI acceptance.
+- Recorded evidence includes the new browser transfer scenario; the CI workflow is configured to upload `qa/screenshots/` as an Actions artifact for 14 days.
+
