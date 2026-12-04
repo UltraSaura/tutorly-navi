@@ -1,12 +1,14 @@
 import { useAuth } from '@/context/AuthContext';
+import { useFamilyProfile } from '@/context/FamilyProfileContext';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 
 export const useTeacherAuth = (enabled = true) => {
   const { user, loading: authLoading } = useAuth();
+  const family = useFamilyProfile();
 
   const { data: teacherData, isLoading } = useQuery({
-    queryKey: ['teacher-auth', user?.id],
+    queryKey: ['teacher-auth', user?.id, family.epoch, family.activeProfile?.kind],
     queryFn: async () => {
       if (!user?.id) return null;
 
