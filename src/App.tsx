@@ -101,6 +101,7 @@ const ChildDetailPage = lazy(() => import("./pages/guardian/ChildDetailPage"));
 const LearnerHomework = lazy(() => import('./features/homework/LearnerHomework').then(module => ({ default: module.LearnerHomework })));
 const JoinClassPage = lazy(() => import('./pages/JoinClassPage'));
 const TeacherHome = lazy(() => import("./pages/teacher/TeacherHome"));
+const TeacherSettings = lazy(() => import("./pages/teacher/TeacherSettings"));
 const TeacherClasses = lazy(() => import("./pages/teacher/TeacherClasses"));
 const ClassDetailPage = lazy(() => import("./pages/teacher/ClassDetailPage"));
 const TeacherStudentDetail = lazy(() => import("./pages/teacher/TeacherStudentDetail"));
@@ -326,7 +327,7 @@ const App = () => {
             <Route path="topics/:topicId" element={<TeacherTopicDetail />} />
             <Route path="resources" element={<div className="p-8">{ui("Resources (Coming Soon)")}</div>} />
             <Route path="analytics" element={<div className="p-8">{ui("Analytics (Coming Soon)")}</div>} />
-            <Route path="settings" element={<div className="p-8">{ui("Settings (Coming Soon)")}</div>} />
+            <Route path="settings" element={<TeacherSettings />} />
           </Route>
                         
                         {/* Curriculum Debug */}
