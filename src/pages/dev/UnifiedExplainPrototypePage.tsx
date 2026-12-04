@@ -456,7 +456,36 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       if (nextAttempts >= 2) setGuided(true);
     }
   };
-  const selectExpression = (expression: string) => { setSelectedExpression(expression); setIndependent(false); setCompletedCheckpoints(new Set()); setTransferStarted(false); setTransferAnswer(''); setTransferFeedback(null); setTransferSucceeded(false); setTransferAttempts(0); setTransferHints(0); setTransferHelpShown(false); setExcludedTransferExpressions([]); if (expression === '1256 ÷ 12') setDivisionGrade('CM2'); setEventIndex(0); setPaused(false); setAutoPlaying(true); setAnswer(''); setFeedback(null); setHintLevel(0); setAttempts(0); setGuided(false); setDemonstrationRevealed(false); setMethodHelp(false); };
+  const selectExpression = (expression: string) => {
+    setSelectedExpression(expression);
+    setIndependent(false);
+    setCompletedCheckpoints(new Set());
+    setTransferStarted(false);
+    setTransferAnswer('');
+    setTransferFeedback(null);
+    setTransferSucceeded(false);
+    setTransferAttempts(0);
+    setTransferHints(0);
+    setTransferHelpShown(false);
+    setExcludedTransferExpressions([]);
+    setAssistanceMode(initialAssistanceMode ?? 'guided');
+    setAssistanceReady(!studentContext || evidenceMode === 'synthetic');
+    setSuccessfulCheckpointStreak(0);
+    setIncreaseSupportAfterCheckpoint(false);
+    sessionIdRef.current = createLearningSessionId();
+    emittedEvidenceRef.current.clear();
+    if (expression === '1256 ÷ 12') setDivisionGrade('CM2');
+    setEventIndex(0);
+    setPaused(false);
+    setAutoPlaying(true);
+    setAnswer('');
+    setFeedback(null);
+    setHintLevel(0);
+    setAttempts(0);
+    setGuided(false);
+    setDemonstrationRevealed(false);
+    setMethodHelp(false);
+  };
   const submitTransfer = () => {
     if (!transferTask) return;
     const value = Number(normalizeCheckpointAnswer(transferAnswer));

@@ -56,6 +56,8 @@ try {
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
     await page.goto(`${base}/dev/stuwy-explain-unified`);
+    await page.getByTestId('unified-explain-prototype').waitFor();
+    await page.getByRole('button', { name: 'Suivant', exact: true }).waitFor();
     await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
     // Autoplay may already have reached the first student checkpoint before the
     // browser test observes the page. Do not try to advance past an unanswered checkpoint.

@@ -57,6 +57,17 @@ async function settleOnIntro(page) {
   await page.getByTestId('unified-math-board').waitFor();
 }
 
+async function setAssistanceMode(page, target) {
+  const mode = page.getByTestId('multiplication-assistance-mode');
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const text = await mode.textContent();
+    if (text.includes(target)) break;
+    await page.getByRole('button', { name: text.includes('Autonome') ? 'Plus d’aide' : 'Moins d’aide' }).click();
+  }
+  assert((await mode.textContent()).includes(target), `failed to select ${target} assistance`);
+  await clickIfPresent(page.getByRole('button', { name: 'Reprendre' }));
+}
+
 async function verifyStep(page, left, right, step, stepIndex, capture = false) {
   const board = page.getByTestId('unified-math-board');
   assert.equal(await board.getAttribute('data-operation'), 'multiplication');
@@ -91,10 +102,13 @@ async function verifyStep(page, left, right, step, stepIndex, capture = false) {
 
   const calculation = page.getByTestId('active-multiplication-calculation');
   const checkpoint = page.getByTestId('unified-checkpoint');
-  const isCheckpoint = step.column === 0;
-  if (isCheckpoint && await checkpoint.count()) {
+  const isCheckpoint = await checkpoint.count() > 0;
+  if (isCheckpoint) {
     assert.equal(await calculation.getAttribute('data-intermediate'), null, 'checkpoint intermediate stays hidden until response');
-    assert.equal(await page.locator(`[data-testid="partial-product-${step.row}"]`).count(), 0, 'checkpoint partial-product row stays hidden');
+    const unansweredResultDigit = page.locator(`[data-testid="partial-product-${step.row}"] [data-position="${step.column + step.row}"]`);
+    if (await unansweredResultDigit.count()) {
+      assert.equal((await unansweredResultDigit.innerText()).trim(), '', 'checkpoint result digit stays hidden until response');
+    }
     const narrationAndQuestion = `${await page.getByTestId('unified-teacher-text').innerText()} ${await page.getByTestId('unified-checkpoint-question').innerText()}`;
     assert.doesNotMatch(narrationAndQuestion, new RegExp(`(?:=\\s*${step.intermediate}\\b|(?:écris|inscris|note)\\s+${step.writtenDigit}\\b)`, 'i'));
     if (capture) await page.screenshot({ path: `${screenshotDir}/${left}x${right}-column-${step.column}-checkpoint-${capture}.png`, fullPage: true });
@@ -105,7 +119,7 @@ async function verifyStep(page, left, right, step, stepIndex, capture = false) {
   if (step.outgoingCarry > 0 && step.carryPosition < String(left).length) {
     assert.equal(await page.locator(`[data-testid="multiplication-carry-row"] [data-position="${step.carryPosition}"]`).getAttribute('data-carry-value'), String(step.outgoingCarry), 'outgoing carry is visible in the next operand column after the calculation is revealed');
   }
-  assert.equal(await calculation.getAttribute('data-intermediate'), String(step.intermediate));
+  assert.equal(await calculation.getAttribute('data-intermediate'), String(step.intermediate), `${left}×${right} row ${step.row} column ${step.column} should reveal its intermediate after the checkpoint response`);
   assert.equal(await calculation.getAttribute('data-written-digit'), String(step.writtenDigit));
   assert.equal(await calculation.getAttribute('data-outgoing-carry'), String(step.outgoingCarry));
   const currentProductDigit = page.locator(`[data-testid="partial-product-${step.row}"] [data-position="${step.column + step.row}"]`);
@@ -139,6 +153,7 @@ try {
     for (const [left, right] of cases) {
       const expression = `${left} × ${right}`;
       await page.getByRole('button', { name: expression, exact: true }).click();
+      await setAssistanceMode(page, 'Guidée');
       await settleOnIntro(page);
       const expectedSteps = stepsFor(left, right);
       const expectedSumSteps = sumStepsFor(left, right);
