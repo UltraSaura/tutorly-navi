@@ -220,10 +220,12 @@ async function fetchBundleFromDb(): Promise<CurriculumBundle> {
  */
 export async function primeCurriculumBundle(force = false): Promise<CurriculumBundle> {
   if (primingPromise && !force) return primingPromise;
+  let loadedFromDb = false;
   const request = (async () => {
     try {
       const bundle = await fetchBundleFromDb();
       cachedBundle = bundle;
+      loadedFromDb = true;
       notify();
       return bundle;
     } catch (err) {
@@ -234,8 +236,8 @@ export async function primeCurriculumBundle(force = false): Promise<CurriculumBu
   primingPromise = request;
   void request.then(() => {
     // Let later mounts retry after transient errors instead of sharing a
-    // permanently cached failed or partial load.
-    if (primingPromise === request) primingPromise = null;
+    // permanently cached failed or partial load. Keep successful loads cached.
+    if (!loadedFromDb && primingPromise === request) primingPromise = null;
   });
   return request;
 }
