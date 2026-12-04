@@ -19,6 +19,7 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
   const queryClient = useQueryClient();
   const curriculum = useCurriculumSelector();
   const { countryCode, levelCode, subjectId } = curriculum.selection;
+  const generalistPrimary = countryCode.toLowerCase() === 'fr' && ['cp', 'ce1', 'ce2', 'cm1', 'cm2'].includes(levelCode.toLowerCase());
   const [yearError, setYearError] = useState(false);
   const create = useMutation({
     retry: false,
@@ -35,7 +36,7 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (create.isPending || !countryCode || !levelCode || !subjectId) return;
+    if (create.isPending || !countryCode || !levelCode || (!generalistPrimary && !subjectId)) return;
     const fields = new FormData(event.currentTarget);
     const schoolYear = String(fields.get('school_year')).trim();
     const [start, end] = schoolYear.split('-').map(Number);
@@ -47,7 +48,7 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
       school_year: schoolYear,
       country_code: countryCode,
       level_code: levelCode,
-      subject_id: subjectId,
+      subject_id: generalistPrimary ? null : subjectId,
     });
   }
 
@@ -88,14 +89,16 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
                 {curriculum.levels.map((level) => <option key={level.id} value={level.id}>{level.label}</option>)}
               </select>
             </div>
-            <div className="space-y-2">
+            {!generalistPrimary ? <div className="space-y-2">
               <Label htmlFor="class-subject">{ui('Subject')}</Label>
               <select id="class-subject" className={selectClass} value={subjectId} required disabled={!levelCode}
                 onChange={(event) => curriculum.setSubject(event.target.value)}>
                 <option value="">{ui('Select a subject')}</option>
                 {curriculum.subjects.map((subject) => <option key={subject.id} value={subject.id}>{subject.label}</option>)}
               </select>
-            </div>
+            </div> : <p className="sm:col-span-2 rounded-md bg-muted p-3 text-sm text-muted-foreground" role="note">
+              {ui('For primary classes through CM2, teachers can cover all subjects. Choose a subject separately for each homework assignment.')}
+            </p>}
             <div className="space-y-2">
               <Label htmlFor="class-year">{ui('School year')}</Label>
               <Input id="class-year" name="school_year" required placeholder="2026-2027" maxLength={9}
@@ -106,7 +109,7 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
           </fieldset>
           {create.isError && <p role="alert">{ui('The class could not be created. Please try again.')}</p>}
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={create.isPending || !subjectId}>
+            <Button type="submit" disabled={create.isPending || (!generalistPrimary && !subjectId)}>
               {ui(create.isPending ? 'Creating class…' : 'Create Class')}
             </Button>
             <Button type="button" variant="outline" disabled={create.isPending} onClick={onCancel}>{ui('Cancel')}</Button>
