@@ -23,7 +23,7 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
   const [yearError, setYearError] = useState(false);
   const create = useMutation({
     retry: false,
-    mutationFn: async (body: Record<string, string>) => {
+    mutationFn: async (body: Record<string, string | null>) => {
       const { data, error } = await supabase.functions.invoke<{ classId: string; invitation: Invitation }>('teacher-classes', {
         body: { action: 'create', ...body },
       });
