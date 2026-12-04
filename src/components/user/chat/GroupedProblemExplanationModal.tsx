@@ -10,7 +10,7 @@ import { useLanguage } from '@/context/SimpleLanguageContext';
 import { InteractiveStudentSession } from '@/features/explanations/InteractiveStudentSession';
 import { useLearner } from '@/context/FamilyProfileContext';
 import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
-import { buildUnifiedStudentContext, hasMinimumUnifiedStudentContext, isUnifiedTutorExplainEnabled, resolveUnifiedSimilarExample, supportsUnifiedTutorLanguage } from '@/features/explanations/unifiedTutorRouting';
+import { buildUnifiedStudentContext, hasMinimumUnifiedStudentContext, isUnifiedTutorExplainEnabled, resolveUnifiedSimilarExample, selectUniqueTutorSkillMatch, supportsUnifiedTutorLanguage } from '@/features/explanations/unifiedTutorRouting';
 import { useUserContext } from '@/hooks/useUserContext';
 import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
 import { isUnder11YearsOld } from '@/utils/gradeLevelMapping';
@@ -253,6 +253,11 @@ const GroupedProblemExplanationModal = ({
     [learningResources?.recommendations]
   );
   const primarySkillMatch = learningResources?.skillMatches[0] || null;
+  const verifiedTutorSkillMatch = selectUniqueTutorSkillMatch(learningResources?.skillMatches, {
+    countryCode: profile?.countryCode,
+    grade: gradeSource === 'student_profile' ? activeLevel : profile?.levelCode,
+    subject: subjectSlugToLearningSubject(detectedSubjectSlug),
+  });
   const originalExercise = [problem?.statement, problem?.instructions, problem?.extractedText, problem?.rawText, fallbackRows.map(row => row.prompt).join(' ')].filter(Boolean).join('\n');
   const unifiedExpression = practice ? resolveUnifiedSimilarExample(originalExercise, practice.similarProblem) : null;
   const unifiedStudentContext = buildUnifiedStudentContext({
@@ -260,8 +265,10 @@ const GroupedProblemExplanationModal = ({
     countryCode: profile?.countryCode,
     grade: gradeSource === 'student_profile' ? activeLevel : profile?.levelCode,
     language,
-    objectiveId: primarySkillMatch?.objectiveId,
-    topicId: primarySkillMatch?.topicId,
+    objectiveId: verifiedTutorSkillMatch?.objectiveId,
+    objective: verifiedTutorSkillMatch?.objectiveText,
+    learningObjective: verifiedTutorSkillMatch?.objectiveText,
+    topicId: verifiedTutorSkillMatch?.topicId,
     subject: detectedSubjectSlug || undefined,
   });
   const useUnifiedTutor = isUnifiedTutorExplainEnabled() && supportsUnifiedTutorLanguage(language) && Boolean(unifiedExpression && hasMinimumUnifiedStudentContext(unifiedStudentContext));

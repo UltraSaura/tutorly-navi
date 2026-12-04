@@ -4,8 +4,17 @@ import {
   hasMinimumUnifiedStudentContext,
   isUnifiedTutorExplainEnabledFor,
   resolveUnifiedSimilarExample,
+  selectUniqueTutorSkillMatch,
+  selectUniqueTopicObjective,
   supportsUnifiedTutorLanguage,
 } from './unifiedTutorRouting';
+import type { CurriculumSkillMatch } from '@/types/smart-learning';
+
+const skillMatch = (overrides: Partial<CurriculumSkillMatch> = {}): CurriculumSkillMatch => ({
+  subject: 'math', gradeLevel: 'CM1', country: 'fr', topicId: 'topic-1', objectiveId: 'objective-1',
+  skillTag: 'math:multiplication', keywords: ['multiplication'], confidence: 0.94,
+  studentFriendlyLabel: 'Multiplication', source: 'homework', ...overrides,
+});
 
 describe('unified Tutor routing', () => {
   it('enables only when the flag and an allowed preview or dev host are both present', () => {
@@ -32,8 +41,39 @@ describe('unified Tutor routing', () => {
       learnerId: 'learner-a', countryCode: 'fr', grade: 'CM1', language: 'fr',
       curriculum: undefined, curriculumVersion: undefined, subject: undefined, objective: undefined, objectiveId: undefined, prerequisites: undefined, previousAttempts: undefined,
     });
-    expect(hasMinimumUnifiedStudentContext(buildUnifiedStudentContext({ learnerId: 'learner-a', countryCode: 'fr', grade: 'CM1', language: 'fr' }))).toBe(true);
+    expect(hasMinimumUnifiedStudentContext(buildUnifiedStudentContext({ learnerId: 'learner-a', countryCode: 'fr', grade: 'CM1', language: 'fr' }))).toBe(false);
     expect(hasMinimumUnifiedStudentContext(buildUnifiedStudentContext({ learnerId: 'learner-a', language: 'fr' }))).toBe(false);
+  });
+
+  it('passes simple homework only when the supplied topic has one grade-applicable linked objective', () => {
+    const objectives = [
+      { id: 'objective-cm1', level: 'CM1', text: 'Multiplier par un nombre à un chiffre' },
+      { id: 'objective-cm2', level: 'CM2', text: 'Multiplier par un nombre à deux chiffres' },
+    ];
+    const simpleObjective = selectUniqueTopicObjective(objectives, { topicId: 'topic-1', expectedTopicId: 'topic-1', grade: 'CM1' });
+    expect(simpleObjective).toEqual(objectives[0]);
+    expect(hasMinimumUnifiedStudentContext(buildUnifiedStudentContext({
+      learnerId: 'learner-simple', countryCode: 'fr', grade: 'CM1', language: 'fr', subject: 'math',
+      topicId: 'topic-1', objectiveId: simpleObjective?.id, objective: simpleObjective?.text,
+    }))).toBe(true);
+    expect(selectUniqueTopicObjective(objectives, { topicId: 'topic-1', expectedTopicId: 'topic-1', grade: 'Sixième' })).toBeNull();
+    expect(selectUniqueTopicObjective(objectives, { topicId: undefined, expectedTopicId: undefined, grade: 'CM1' })).toBeNull();
+    expect(selectUniqueTopicObjective([...objectives, { id: 'objective-cm1-2', level: 'CM1', text: 'Calculer un produit' }], { topicId: 'topic-1', expectedTopicId: 'topic-1', grade: 'CM1' })).toBeNull();
+  });
+
+  it('accepts a unique compatible grouped match and rejects missing, ambiguous or mismatched curriculum context', () => {
+    const profile = { countryCode: 'fr', grade: 'cm1', subject: 'math' };
+    const groupedMatch = selectUniqueTutorSkillMatch([skillMatch()], profile);
+    expect(groupedMatch?.objectiveId).toBe('objective-1');
+    expect(hasMinimumUnifiedStudentContext(buildUnifiedStudentContext({
+      learnerId: 'learner-grouped', countryCode: 'fr', grade: 'CM1', language: 'fr', subject: 'math',
+      topicId: groupedMatch?.topicId, objectiveId: groupedMatch?.objectiveId,
+    }))).toBe(true);
+    expect(selectUniqueTutorSkillMatch([skillMatch({ objectiveId: undefined })], profile)).toBeNull();
+    expect(selectUniqueTutorSkillMatch([skillMatch(), skillMatch({ objectiveId: 'objective-2' })], profile)).toBeNull();
+    expect(selectUniqueTutorSkillMatch([skillMatch({ country: 'be' })], profile)).toBeNull();
+    expect(selectUniqueTutorSkillMatch([skillMatch({ gradeLevel: 'CM2' })], profile)).toBeNull();
+    expect(selectUniqueTutorSkillMatch([skillMatch({ subject: 'science' })], profile)).toBeNull();
   });
 
   it('keeps English users on the existing localized Tutor explanation until unified copy is translated', () => {

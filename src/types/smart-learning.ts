@@ -15,6 +15,7 @@ export type CurriculumSkillMatch = {
   topic?: string;
   topicId?: string;
   objectiveId?: string;
+  objectiveText?: string;
   skillTag: string;
   keywords: string[];
   confidence: number;

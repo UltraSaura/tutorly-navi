@@ -3,6 +3,7 @@ import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { buildPrototypeEngine, parsePrototypeExpression, validatePrototypeEngine } from '@/utils/unifiedArithmeticEngine';
 import type { UnifiedExplainStudentContext } from '@/pages/dev/UnifiedExplainPrototypePage';
 import { isExplanationDemoHost } from '@/features/explanation-v2/previewAccess';
+import type { CurriculumSkillMatch } from '@/types/smart-learning';
 
 export const UNIFIED_TUTOR_EXPLAIN_FLAG = import.meta.env.VITE_UNIFIED_TUTOR_EXPLAIN_ENABLED === 'true';
 
@@ -16,7 +17,39 @@ export function supportsUnifiedTutorLanguage(language: string) {
 }
 
 export function hasMinimumUnifiedStudentContext(context: UnifiedExplainStudentContext | null): context is UnifiedExplainStudentContext {
-  return Boolean(context?.learnerId && context.countryCode && context.grade);
+  return Boolean(context?.learnerId && context.countryCode && context.grade && context.subject && context.topicId && context.objectiveId);
+}
+
+const normalizedContextValue = (value?: string | null) => (value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, '');
+
+/** Use only a unique, high-confidence curriculum match with both authoritative IDs. */
+export function selectUniqueTutorSkillMatch(
+  matches: CurriculumSkillMatch[] | undefined,
+  profile: { countryCode?: string | null; grade?: string | null; subject?: string | null },
+): CurriculumSkillMatch | null {
+  if (!matches?.length || !profile.countryCode || !profile.grade || !profile.subject) return null;
+  const isMath = /^(math|mathematics|mathematiques)$/.test(normalizedContextValue(profile.subject));
+  if (!isMath) return null;
+  const eligible = matches.filter(match =>
+    Boolean(match.topicId && match.objectiveId)
+    && match.confidence >= 0.8
+    && normalizedContextValue(match.country) === normalizedContextValue(profile.countryCode)
+    && normalizedContextValue(match.gradeLevel) === normalizedContextValue(profile.grade)
+    && /^(math|mathematics|mathematiques)$/.test(normalizedContextValue(match.subject))
+  );
+  const unique = new Map(eligible.map(match => [`${match.topicId}:${match.objectiveId}`, match]));
+  return unique.size === 1 ? [...unique.values()][0] : null;
+}
+
+/** A simple homework topic can resolve an objective only when exactly one linked objective applies to the learner's grade. */
+export function selectUniqueTopicObjective<T extends { id: string; level?: string | null }>(
+  objectives: T[] | undefined,
+  input: { topicId?: string | null; expectedTopicId?: string | null; grade?: string | null },
+): T | null {
+  if (!input.topicId || input.topicId !== input.expectedTopicId || !input.grade) return null;
+  const applicable = (objectives ?? []).filter(objective => normalizedContextValue(objective.level) === normalizedContextValue(input.grade));
+  const unique = new Map(applicable.map(objective => [objective.id, objective]));
+  return unique.size === 1 ? [...unique.values()][0] : null;
 }
 
 export function isUnifiedTutorExplainEnabled(hostname = typeof window === 'undefined' ? '' : window.location.hostname, isDev = import.meta.env.DEV) {
@@ -80,6 +113,7 @@ export function buildUnifiedStudentContext(input: {
   teachingMethod?: string;
   mathematicalConvention?: string;
   difficultyBand?: string;
+  prerequisites?: string[];
   previousAttempts?: number[];
 }): UnifiedExplainStudentContext | null {
   if (!input.learnerId) return null;

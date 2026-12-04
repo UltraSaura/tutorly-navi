@@ -21,6 +21,7 @@ export type MultiplicationCheckpointTarget =
   | 'addition-total' | 'addition-digit' | 'addition-carry';
 
 export type MultiplicationCheckpoint = AdaptiveTeachingCheckpoint<MultiplicationCheckpointTarget, 'calculation' | 'sum'> & {
+  role: 'primary' | 'conditional';
   digitStep?: MultiplicationDigitStep;
   sumStep?: MultiplicationAdditionStep;
 };
@@ -44,91 +45,99 @@ function guidanceFor(target: MultiplicationCheckpointTarget, step?: Multiplicati
   return `Les produits partiels s’additionnent colonne par colonne, car seuls les chiffres de même rang peuvent être réunis.`;
 }
 
-function makeDigitCheckpoint(step: MultiplicationDigitStep, stepIndex: number, target: MultiplicationCheckpointTarget, expected: number | string, question: string, hints: [string, string, string]): MultiplicationCheckpoint {
+function makeDigitCheckpoint(step: MultiplicationDigitStep, stepIndex: number, target: MultiplicationCheckpointTarget, expected: number | string, question: string, hints: [string, string, string], role: MultiplicationCheckpoint['role'] = 'conditional'): MultiplicationCheckpoint {
   const eventRef = digitRef(step);
-  return { id: `${eventRef}:${target}`, eventRef, eventKind: 'calculation', stepIndex, target, expectedAnswer: typeof expected === 'number' ? numberAnswer(expected) : expected, question, guidance: guidanceFor(target, step), hints, digitStep: step };
+  return { id: `${eventRef}:${target}`, eventRef, eventKind: 'calculation', stepIndex, target, expectedAnswer: typeof expected === 'number' ? numberAnswer(expected) : expected, question, guidance: guidanceFor(target, step), hints, role, digitStep: step };
 }
 
-function makeSumCheckpoint(step: MultiplicationAdditionStep, stepIndex: number, target: MultiplicationCheckpointTarget, expected: number, question: string, hints: [string, string, string]): MultiplicationCheckpoint {
+function makeSumCheckpoint(step: MultiplicationAdditionStep, stepIndex: number, target: MultiplicationCheckpointTarget, expected: number, question: string, hints: [string, string, string], role: MultiplicationCheckpoint['role'] = 'conditional'): MultiplicationCheckpoint {
   const eventRef = sumRef(step);
-  return { id: `${eventRef}:${target}`, eventRef, eventKind: 'sum', stepIndex, target, expectedAnswer: numberAnswer(expected), question, guidance: guidanceFor(target, undefined, step), hints, sumStep: step };
+  return { id: `${eventRef}:${target}`, eventRef, eventKind: 'sum', stepIndex, target, expectedAnswer: numberAnswer(expected), question, guidance: guidanceFor(target, undefined, step), hints, role, sumStep: step };
 }
 
-/** Derive every answer and stable event reference from the validated integer engine. */
+/** Core teaching path: one meaningful calculation per multiplicand column. */
 export function buildMultiplicationCheckpoints(engine: MultiplicationEngineResult, mode: MultiplicationAssistanceMode): MultiplicationCheckpoint[] {
   const checkpoints: MultiplicationCheckpoint[] = [];
   const scoped = () => checkpoints.map(checkpoint => ({ ...checkpoint, id: `${engine.multiplicand}x${engine.multiplier}:${checkpoint.id}` }));
   engine.digitSteps.forEach((step, stepIndex) => {
     const place = placeName(step.multiplicandColumn);
-    const outputPlace = placeName(step.resultPosition);
     if (mode === 'independent') {
       if (stepIndex === 0) checkpoints.push(makeDigitCheckpoint(step, stepIndex, 'intermediate', step.intermediate,
         `Combien font ${step.multiplicandDigit} × ${step.multiplierDigit} ?`,
-        [`Calcule ${step.multiplierDigit} groupes de ${step.multiplicandDigit}.`, 'Tu peux additionner le même nombre plusieurs fois.', `Vérifie le produit avant de continuer.`]));
+        [`Calcule ${step.multiplierDigit} groupes de ${step.multiplicandDigit}.`, 'Tu peux additionner le même nombre plusieurs fois.', 'Vérifie le produit avant de continuer.'], 'primary'));
       return;
     }
-    if (mode === 'guided') {
-      const authoredCompatibleFirstQuestion = stepIndex === 0;
-      checkpoints.push(makeDigitCheckpoint(step, stepIndex, 'intermediate', step.intermediate,
-        authoredCompatibleFirstQuestion
-          ? `Combien font ${step.multiplicandDigit} × ${step.multiplierDigit} ?`
-          : `Au rang des ${place}, combien font ${step.multiplicandDigit} × ${step.multiplierDigit}${step.incomingCarry ? ` + ${step.incomingCarry} de retenue` : ''} ?`,
-        [`Commence par ${step.multiplicandDigit} × ${step.multiplierDigit}.`, step.incomingCarry ? `Ajoute ensuite la retenue de la colonne précédente : ${step.incomingCarry}.` : `Observe le chiffre des ${place}.`, `Le calcul concerne la colonne des ${place}; vérifie le produit et toute retenue reçue.`]));
-      return;
-    }
-
     checkpoints.push(makeDigitCheckpoint(step, stepIndex, 'intermediate', step.intermediate,
-      `Combien font ${step.multiplicandDigit} × ${step.multiplierDigit}${step.incomingCarry ? ` + ${step.incomingCarry} de retenue` : ''} ?`,
-      [`Commence par ${step.multiplicandDigit} × ${step.multiplierDigit}.`, step.incomingCarry ? `Ajoute ensuite la retenue ${step.incomingCarry} de la colonne précédente.` : 'Calcule le produit des deux chiffres actifs.', 'Vérifie le total avant d’écrire le chiffre et la retenue.']));
-    if (step.incomingCarry > 0) {
-      checkpoints.push(makeDigitCheckpoint(step, stepIndex, 'multiplication-fact', step.multiplicandDigit * step.multiplierDigit,
-        `Sans la retenue, combien font ${step.multiplicandDigit} × ${step.multiplierDigit} ?`,
-        [`Récite la table de ${step.multiplierDigit}.`, `Compte ${step.multiplierDigit} groupes de ${step.multiplicandDigit}.`, 'Vérifie ton produit avec une addition répétée.']));
-      checkpoints.push(makeDigitCheckpoint(step, stepIndex, 'incoming-carry', step.incomingCarry,
-        `Quelle retenue de la colonne précédente faut-il ajouter ?`,
-        ['Regarde le petit chiffre au-dessus de cette colonne.', 'Cette retenue vient du calcul immédiatement à droite.', `Ajoute la retenue au produit, sans la déplacer de rang.`]));
-    }
-    checkpoints.push(makeDigitCheckpoint(step, stepIndex, 'written-digit', step.writtenDigit,
-      `Quel chiffre des unités du calcul faut-il écrire au rang des ${outputPlace} ?`,
-      ['Le chiffre écrit est celui des unités du total.', 'Garde ce chiffre dans la colonne du résultat alignée avec cette étape.', 'Sépare le chiffre écrit de la dizaine éventuellement retenue.']));
-    if (step.outgoingCarry > 0) checkpoints.push(makeDigitCheckpoint(step, stepIndex, 'outgoing-carry', step.outgoingCarry,
-      `Combien d’unités de ${placeName(step.resultPosition + 1)} faut-il reporter vers la colonne suivante ?`,
-      ['Après avoir écrit le chiffre des unités, regarde les dizaines complètes restantes.', 'Dix unités forment une dizaine; dix dizaines forment une centaine.', 'La retenue va dans la colonne immédiatement à gauche.']));
-    checkpoints.push(makeDigitCheckpoint(step, stepIndex, 'place-value', placeName(step.resultPosition),
-      `Dans quelle colonne de résultat écrit-on le chiffre de cette étape ?`,
-      ['Aligne les chiffres de même rang.', `Cette ligne correspond aux ${placeName(step.resultPosition)}.`, 'Repère la colonne directement sous le chiffre actif.']));
-    const rowEndIndex = engine.digitSteps.reduce((last, candidate, candidateIndex) => candidate.row === step.row ? candidateIndex : last, -1);
-    if (step.row > 0 && stepIndex === rowEndIndex) {
-      const partial = engine.partialProducts.find(candidate => candidate.row === step.row);
-      if (partial) checkpoints.push(makeDigitCheckpoint(step, stepIndex, 'partial-product', partial.value,
-        `Quel produit partiel représente la ligne du chiffre ${step.multiplierDigit} du multiplicateur ?`,
-        ['Cette ligne correspond à un rang du multiplicateur.', `Multiplie ${engine.multiplicand} par le chiffre actif.`, 'Décale le produit selon la valeur de position de cette ligne.']));
-    }
+      stepIndex === 0 && step.incomingCarry === 0
+        ? `Combien font ${step.multiplicandDigit} × ${step.multiplierDigit} ?`
+        : `Au rang des ${place}, combien font ${step.multiplicandDigit} × ${step.multiplierDigit}${step.incomingCarry ? ` + ${step.incomingCarry} de retenue` : ''} ?`,
+      [`Commence par ${step.multiplicandDigit} × ${step.multiplierDigit}.`, step.incomingCarry ? `Ajoute ensuite la retenue ${step.incomingCarry} de la colonne précédente.` : `Calcule le produit des chiffres des ${place}.`, 'Vérifie le total de cette colonne avant de continuer.'], 'primary'));
   });
 
   if (mode === 'independent') return scoped();
-  // A single multiplier digit creates one partial product; there is no
-  // addition-of-partial-products task for the learner to solve.
+  // Multi-row multiplication keeps one meaningful total checkpoint per
+  // result column. Digit, carry and place-value questions remain conditional.
   if (engine.partialProducts.length < 2) return scoped();
   engine.additionSteps.forEach((step, stepIndex) => {
     const terms = step.addends.join(' + ');
-    if (mode === 'guided') {
-      checkpoints.push(makeSumCheckpoint(step, stepIndex, 'addition-total', step.total,
-        `Au rang des ${placeName(step.column)}, combien font ${terms}${step.incomingCarry ? ` + ${step.incomingCarry} de retenue` : ''} ?`,
-        ['Additionne uniquement les chiffres alignés dans cette colonne.', step.incomingCarry ? `N’oublie pas la retenue ${step.incomingCarry}.` : 'Vérifie si une retenue arrive de la colonne précédente.', 'Additionne les chiffres des produits partiels puis la retenue éventuelle.']));
-      return;
-    }
     checkpoints.push(makeSumCheckpoint(step, stepIndex, 'addition-total', step.total,
-      `Quel total obtient-on au rang des ${placeName(step.column)} avec ${terms}${step.incomingCarry ? ` et la retenue ${step.incomingCarry}` : ''} ?`,
-      ['Aligne les chiffres de même rang.', 'Ajoute la retenue entrante une seule fois.', 'Additionne les produits partiels de cette colonne.']));
-    checkpoints.push(makeSumCheckpoint(step, stepIndex, 'addition-digit', step.writtenDigit,
-      `Quel chiffre des unités de ce total faut-il écrire au rang des ${placeName(step.column)} ?`,
-      ['Écris le chiffre des unités du total.', 'Le chiffre reste dans la colonne que tu calcules.', 'Sépare le chiffre écrit de la retenue.']));
-    if (step.outgoingCarry > 0) checkpoints.push(makeSumCheckpoint(step, stepIndex, 'addition-carry', step.outgoingCarry,
-      `Quelle retenue faut-il reporter à la colonne suivante ?`,
-      ['Cherche les dizaines complètes du total.', 'Dix unités de cette colonne forment une unité au rang suivant.', 'Reporte seulement les dizaines complètes.']));
+      `Au rang des ${placeName(step.column)}, combien font ${terms}${step.incomingCarry ? ` + ${step.incomingCarry} de retenue` : ''} ?`,
+      ['Additionne uniquement les chiffres alignés dans cette colonne.', step.incomingCarry ? `N’oublie pas la retenue ${step.incomingCarry}.` : 'Vérifie si une retenue arrive de la colonne précédente.', 'Additionne les produits partiels puis la retenue éventuelle.'], 'primary'));
   });
   return scoped();
+}
+
+/** Optional diagnostics are available to the player but never auto-scheduled as a mode checklist. */
+export function buildConditionalMultiplicationCheckpoints(engine: MultiplicationEngineResult, stepIndex: number): MultiplicationCheckpoint[] {
+  const step = engine.digitSteps[stepIndex];
+  if (!step) return [];
+  const place = placeName(step.multiplicandColumn);
+  const outputPlace = placeName(step.resultPosition);
+  const checks: MultiplicationCheckpoint[] = [
+    makeDigitCheckpoint(step, stepIndex, 'intermediate', step.intermediate,
+      `Au rang des ${place}, combien font ${step.multiplicandDigit} × ${step.multiplierDigit}${step.incomingCarry ? ` + ${step.incomingCarry} de retenue` : ''} ?`,
+      [`Commence par ${step.multiplicandDigit} × ${step.multiplierDigit}.`, step.incomingCarry ? `Ajoute ensuite les ${step.incomingCarry} unités du rang reçues.` : `Calcule le produit des chiffres des ${place}.`, 'Vérifie le total de cette colonne.']),
+    makeDigitCheckpoint(step, stepIndex, 'multiplication-fact', step.multiplicandDigit * step.multiplierDigit,
+      `Sans la retenue, combien font ${step.multiplicandDigit} × ${step.multiplierDigit} ?`,
+      [`Compte ${step.multiplierDigit} groupes de ${step.multiplicandDigit}.`, 'Ajoute un groupe à la fois.', 'Compte tous les objets des groupes égaux.']),
+    makeDigitCheckpoint(step, stepIndex, 'written-digit', step.writtenDigit,
+      `Quel chiffre des unités faut-il écrire au rang des ${outputPlace} ?`,
+      ['Le chiffre écrit reste dans la colonne active du résultat.', 'Sépare les unités du total des dizaines complètes.', `Repère la colonne des ${outputPlace}.`]),
+    makeDigitCheckpoint(step, stepIndex, 'place-value', placeName(step.resultPosition),
+      `Dans quelle colonne de résultat écrit-on le chiffre de cette étape ?`,
+      ['Aligne les chiffres de même rang.', `Cette étape écrit au rang des ${outputPlace}.`, 'Suis la colonne active jusqu’à la ligne du résultat.']),
+  ];
+  if (step.incomingCarry > 0) checks.push(makeDigitCheckpoint(step, stepIndex, 'incoming-carry', step.incomingCarry,
+    `Quelle retenue reçue faut-il ajouter aux ${place} ?`,
+    ['Regarde la petite retenue au-dessus de cette colonne.', 'Elle vient du calcul immédiatement à droite.', 'Ajoute-la une seule fois au produit.']));
+  if (step.outgoingCarry > 0) checks.push(makeDigitCheckpoint(step, stepIndex, 'outgoing-carry', step.outgoingCarry,
+    `Combien d’unités du rang suivant faut-il reporter ?`,
+    ['Sépare le chiffre écrit des dizaines complètes.', 'Dix unités de ce rang forment une unité au rang suivant.', 'Regarde le chiffre qui reste à gauche du total.']));
+  const rowEndIndex = engine.digitSteps.reduce((last, candidate, candidateIndex) => candidate.row === step.row ? candidateIndex : last, -1);
+  if (step.row > 0 && stepIndex === rowEndIndex) {
+    const partial = engine.partialProducts.find(candidate => candidate.row === step.row);
+    if (partial) checks.push(makeDigitCheckpoint(step, stepIndex, 'partial-product', partial.value,
+      `Quel produit partiel correspond au chiffre ${step.multiplierDigit} du multiplicateur ?`,
+      ['Cette ligne correspond à un rang du multiplicateur.', `Multiplie ${engine.multiplicand} par le chiffre actif.`, 'Décale le produit selon la valeur de position de cette ligne.']));
+  }
+  return checks.map(checkpoint => ({ ...checkpoint, id: `${engine.multiplicand}x${engine.multiplier}:${checkpoint.id}` }));
+}
+
+/** Conditional digit/carry diagnostics for a partial-product addition event. */
+export function buildConditionalSumCheckpoints(engine: MultiplicationEngineResult, stepIndex: number): MultiplicationCheckpoint[] {
+  if (engine.partialProducts.length < 2) return [];
+  const step = engine.additionSteps[stepIndex];
+  if (!step) return [];
+  const eventRef = sumRef(step);
+  const checkpoints = [
+    makeSumCheckpoint(step, stepIndex, 'addition-digit', step.writtenDigit,
+      `Quel chiffre des unités écrit-on au rang des ${placeName(step.column)} ?`,
+      ['Additionne les chiffres des produits partiels alignés.', 'Ajoute la retenue entrante une seule fois.', 'Écris le chiffre des unités et garde les dizaines complètes.']),
+  ];
+  if (step.incomingCarry > 0) checkpoints.push(makeSumCheckpoint(step, stepIndex, 'addition-carry', step.incomingCarry,
+    `Quelle retenue arrives-tu de la colonne des ${placeName(step.column - 1)} ?`,
+    ['Elle vient de la colonne située juste à droite.', 'Une dizaine complète vaut une unité dans la colonne suivante.', 'Relis la retenue affichée au-dessus de la colonne.']));
+  return checkpoints.map(checkpoint => ({ ...checkpoint, id: `${engine.multiplicand}x${engine.multiplier}:${eventRef}:${checkpoint.target}` }));
 }
 
 export function normalizeCheckpointAnswer(value: string): string {

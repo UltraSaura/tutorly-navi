@@ -47,6 +47,7 @@ interface ExerciseCardProps {
     homeworkLearningRows: SafeHomeworkLearningRow[],
     sourceId: string,
     title?: string,
+    topicId?: string,
   ) => void;
 }
 
@@ -457,7 +458,7 @@ const ExerciseCard = memo<ExerciseCardProps>(({ userMessage, aiResponse, onSubmi
 
   const handleExplanationClick = () => {
     if (onShowExplanation) {
-      onShowExplanation(question, answer || '', isCorrect, homeworkLearningRows, aiResponse.id, question);
+      onShowExplanation(question, answer || '', isCorrect, homeworkLearningRows, aiResponse.id, question, aiResponse.topicId);
     }
   };
 
@@ -764,6 +765,7 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
   const [simpleExplanationLearningRows, setSimpleExplanationLearningRows] = useState<SafeHomeworkLearningRow[]>([]);
   const [simpleExplanationSourceId, setSimpleExplanationSourceId] = useState<string | undefined>(undefined);
   const [simpleExplanationTitle, setSimpleExplanationTitle] = useState<string | undefined>(undefined);
+  const [simpleExplanationTopicId, setSimpleExplanationTopicId] = useState<string | undefined>(undefined);
   const [groupedExplanationLearningRows, setGroupedExplanationLearningRows] = useState<SafeHomeworkLearningRow[]>([]);
   
   const handleShowExplanation = useCallback((
@@ -773,10 +775,12 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
     homeworkLearningRows: SafeHomeworkLearningRow[] = [],
     sourceId?: string,
     title?: string,
+    topicId?: string,
   ) => {
     setSimpleExplanationLearningRows(homeworkLearningRows);
     setSimpleExplanationSourceId(sourceId);
     setSimpleExplanationTitle(title || question);
+    setSimpleExplanationTopicId(topicId);
     teaching.openFor(
       { prompt: question, userAnswer: answer, subject: 'math' },
       {
@@ -970,6 +974,7 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
           setSimpleExplanationLearningRows([]);
           setSimpleExplanationSourceId(undefined);
           setSimpleExplanationTitle(undefined);
+          setSimpleExplanationTopicId(undefined);
         }}
         loading={teaching.loading}
         sections={teaching.sections}
@@ -983,6 +988,7 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
         homeworkLearningRows={simpleExplanationLearningRows}
         homeworkSourceId={simpleExplanationSourceId}
         homeworkTitle={simpleExplanationTitle}
+        topicId={simpleExplanationTopicId}
       />
 
       <GroupedProblemExplanationModal

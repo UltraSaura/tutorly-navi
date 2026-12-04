@@ -91,6 +91,8 @@ try {
     await page.getByRole('button', { name: /Indice/ }).click();
     assert.match(await page.getByTestId('unified-hint').textContent(), /4 \+ 4 \+ 4/);
     await submit(page, expected + 1);
+    await page.getByTestId('multiplication-assistance-options').waitFor();
+    await page.getByRole('button', { name: 'Fermer', exact: true }).click();
     await page.getByTestId('show-guided-demonstration').click();
     assert.match(await page.getByTestId('guided-demonstration').textContent(), /dessine quatre groupes/i);
     assert.doesNotMatch(await page.getByTestId('guided-demonstration').textContent(), /\b12\b/);
@@ -449,7 +451,7 @@ try {
     assert.match(await page.getByTestId('cm1-artifact-review').textContent(), /contenu technique, non approuvé/i);
     assert.equal(await page.getByTestId('unified-hint').count(), 0, 'authored hints stay hidden until requested');
     assert.equal(await page.locator('[data-testid="partial-product-0"]').count(), 0, 'checkpoint result stays hidden before a response');
-    assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 4/);
+    assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
     const firstAnswer = artifact.canonicalExample.left % 10 * artifact.canonicalExample.right;
     await submit(page, firstAnswer + 1);
     assert.equal(await page.getByTestId('unified-feedback').textContent(), authoredFirstEvent.remediation.tooHigh);
@@ -459,6 +461,7 @@ try {
     assert.equal(await page.getByTestId('unified-hint').textContent(), authoredFirstEvent.hints[1]);
     await submit(page, firstAnswer - 1);
     await page.getByTestId('show-guided-demonstration').click();
+    await page.getByRole('button', { name: 'Fermer', exact: true }).click();
     assert.equal((await page.getByTestId('guided-demonstration').locator('p').textContent()).trim(), authoredFirstEvent.remediation.afterRepeatedErrors);
     assert.equal(await page.getByLabel('Aide simulée').inputValue(), 'intensive');
     await page.getByLabel('Aide simulée').selectOption('guided');
@@ -471,6 +474,137 @@ try {
     await page.close();
   }
   console.log(`PASS provider-free review: ${reviewArtifacts.length} exact CM1 artifacts, authored teacher copy/checkpoint/hints/remediation, answer concealment, intensive checkpoints and no database writes`);
+
+  {
+    const videoContext = await browser.newContext({ viewport: { width: 1280, height: 900 }, recordVideo: { dir } });
+    const page = await videoContext.newPage();
+    const apiMethods = [];
+    await page.route('**/rest/v1/**', async route => {
+      apiMethods.push(route.request().method());
+      if (route.request().method() !== 'GET') return route.abort();
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.route('**/functions/v1/**', route => route.abort());
+    await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('unified-checkpoint').waitFor();
+    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
+    await submit(page, 30);
+    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /2 × 5.*3 de retenue/i);
+    await submit(page, 10);
+    await page.getByTestId('incoming-carry-remediation').waitFor();
+    assert.equal(await page.getByTestId('multiplication-visual-assistance').getAttribute('data-assistance-kind'), 'carry');
+    await page.screenshot({ path: `${dir}/phase10c3d-forgotten-carry-1280.png`, fullPage: true });
+    await page.getByRole('button', { name: 'Retenue 2', exact: true }).click();
+    assert.match(await page.getByTestId('multiplication-visual-assistance').getByRole('status').textContent(), /réessaie/i);
+    await page.getByRole('button', { name: 'Retenue 3', exact: true }).click();
+    await page.getByTestId('carry-total-remediation').waitFor();
+    await page.getByLabel('Total avec la retenue').fill('12');
+    await page.getByRole('button', { name: 'Vérifier le total' }).click();
+    assert.match(await page.getByTestId('multiplication-visual-assistance').getByRole('status').textContent(), /Recompte les éléments/i);
+    await page.getByLabel('Total avec la retenue').fill('13');
+    await page.getByRole('button', { name: 'Vérifier le total' }).click();
+    await page.getByTestId('place-value-exchange').waitFor();
+    assert.equal(await page.getByTestId('ten-place-units').locator('[aria-hidden="true"]').count(), 10);
+    await page.getByRole('button', { name: /Échanger 10 unités/ }).click();
+    assert.match(await page.getByTestId('place-value-exchange').textContent(), /1 retenue\(s\) formée\(s\)/);
+    await page.getByRole('button', { name: 'Continuer avec la retenue' }).click();
+    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /1 × 5.*1 de retenue/i);
+    assert.equal(await page.getByTestId('multiplication-checkpoint-progress').textContent(), 'Vérification 1 / 1');
+    assert.ok(apiMethods.every(method => method === 'GET'), `synthetic remediation wrote learner data: ${apiMethods.join(',')}`);
+    await page.close();
+    await videoContext.close();
+    const videoPath = await page.video()?.path();
+    if (videoPath) await fs.copyFile(videoPath, `${dir}/phase10c3d-forgotten-carry-journey.webm`);
+  }
+
+  {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    await page.route('**/rest/v1/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+    await page.route('**/functions/v1/**', route => route.abort());
+    await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[0].artifactId}&mode=guided`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('unified-checkpoint').waitFor();
+    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    await page.getByRole('button', { name: 'Choisir une aide visuelle' }).click();
+    await page.getByRole('button', { name: 'Voir les groupes égaux' }).click();
+    for (let group = 1; group <= 4; group += 1) await page.getByRole('button', { name: `Ajouter le groupe ${group}` }).click();
+    await page.screenshot({ path: `${dir}/phase10c3d-equal-groups-390.png`, fullPage: true });
+    await page.getByLabel('Nombre total dans les groupes').fill('12');
+    await page.getByRole('button', { name: 'Vérifier' }).click();
+    await page.getByTestId('place-value-exchange').waitFor();
+    await page.getByRole('button', { name: /Échanger 10 unités/ }).click();
+    await page.getByRole('button', { name: 'Continuer avec la retenue' }).click();
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct, tu as trouvé 12 avec l’aide visuelle\./);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+    await page.close();
+  }
+  {
+    const page = await browser.newPage({ viewport: { width: 375, height: 812 } });
+    await page.route('**/rest/v1/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+    await page.route('**/functions/v1/**', route => route.abort());
+    await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[1].artifactId}&mode=guided`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('unified-checkpoint').waitFor();
+    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    await page.getByRole('button', { name: 'Choisir une aide visuelle' }).click();
+    await page.getByRole('button', { name: 'Repérer la colonne du résultat' }).click();
+    await page.getByRole('button', { name: 'Colonne centaines' }).click();
+    assert.match(await page.getByTestId('multiplication-visual-assistance').getByRole('status').textContent(), /ne correspond pas/i);
+    await page.getByRole('button', { name: 'Colonne unités' }).click();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 375);
+    await page.screenshot({ path: `${dir}/phase10c3d-place-value-375.png`, fullPage: true });
+    await page.close();
+  }
+  console.log('PASS conditional remediation: intensive 126×5 has 3 primary checks; forgotten carry receives deterministic visual help and place-value exchange; requested equal-groups help works at 390px');
+
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route('**/rest/v1/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+    await page.route('**/functions/v1/**', route => route.abort());
+    await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('unified-checkpoint').waitFor();
+    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    let mandatoryAnswers = 0;
+    for (let frame = 0; frame < 20 && await page.getByTestId('unified-complete').count() === 0; frame += 1) {
+      if (await page.getByTestId('unified-checkpoint').count()) {
+        const question = await page.getByTestId('unified-checkpoint-question').textContent();
+        if (question?.match(/combien font|quel chiffre/i)) mandatoryAnswers += 1;
+        await submit(page, answerFor(question));
+        assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
+      }
+      const next = page.getByRole('button', { name: 'Suivant', exact: true });
+      if (await next.isEnabled()) await next.click();
+    }
+    assert.equal(mandatoryAnswers, 3, `126×5 uninterrupted intensive path should require 3 core column answers, observed ${mandatoryAnswers}`);
+    await page.getByTestId('unified-complete').waitFor();
+    await page.screenshot({ path: `${dir}/phase10c3d-126x5-intensive-complete.png`, fullPage: true });
+    await page.close();
+  }
+
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route('**/rest/v1/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+    await page.route('**/functions/v1/**', route => route.abort());
+    await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('unified-checkpoint').waitFor();
+    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    let mandatoryAnswers = 0;
+    for (let frame = 0; frame < 20 && await page.getByTestId('unified-complete').count() === 0; frame += 1) {
+      if (await page.getByTestId('unified-checkpoint').count()) {
+        const question = await page.getByTestId('unified-checkpoint-question').textContent();
+        if (question?.match(/combien font|quel chiffre/i)) mandatoryAnswers += 1;
+        await submit(page, answerFor(question));
+        assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
+      }
+      const next = page.getByRole('button', { name: 'Suivant', exact: true });
+      if (await next.isEnabled()) await next.click();
+    }
+    assert.equal(mandatoryAnswers, 3, `126×5 uninterrupted intensive path should require 3 core column answers, observed ${mandatoryAnswers}`);
+    await page.getByTestId('unified-complete').waitFor();
+    await page.screenshot({ path: `${dir}/phase10c3d-126x5-intensive-complete.png`, fullPage: true });
+    await page.close();
+  }
 
   for (const width of [320, 375, 390, 447, 1280]) {
     const page = await browser.newPage({ viewport: { width, height: width < 500 ? 844 : 900 } });

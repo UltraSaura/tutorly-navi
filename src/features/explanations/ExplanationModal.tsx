@@ -15,6 +15,8 @@ import { teachingSectionsToInteractivePractice } from './teachingPracticeAdapter
 import { buildUnifiedStudentContext, hasMinimumUnifiedStudentContext, isUnifiedTutorExplainEnabled, resolveUnifiedSimilarExample, supportsUnifiedTutorLanguage } from './unifiedTutorRouting';
 import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
 import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
+import { useTopicObjectives } from '@/hooks/useTopicObjectives';
+import { selectUniqueTopicObjective } from './unifiedTutorRouting';
 
 const UnifiedExplainSession = React.lazy(() => import('@/pages/dev/UnifiedExplainPrototypePage').then(module => ({ default: module.UnifiedExplainSession })));
 
@@ -65,6 +67,7 @@ export function ExplanationModal({
   const { user } = useLearner();
   const { profile } = useUserCurriculumProfile();
   const schoolLevel = useActiveSchoolLevel();
+  const { data: topicObjectives } = useTopicObjectives(topicId);
   const [generatedPractice, setGeneratedPractice] = React.useState<QuizBank | null>(null);
 
   useEffect(() => {
@@ -152,13 +155,22 @@ export function ExplanationModal({
                 const safeExpression = interactivePractice
                   ? resolveUnifiedSimilarExample(originalExercise, interactivePractice.similarProblem)
                   : null;
+                const grade = schoolLevel.source === 'student_profile' ? schoolLevel.activeLevel : profile?.levelCode;
+                const resolvedObjective = selectUniqueTopicObjective(topicObjectives, {
+                  topicId,
+                  expectedTopicId: topicId,
+                  grade,
+                });
                 const studentContext = buildUnifiedStudentContext({
                   learnerId: user?.id,
                   countryCode: profile?.countryCode,
-                  grade: schoolLevel.source === 'student_profile' ? schoolLevel.activeLevel : profile?.levelCode,
+                  grade,
                   language,
-                  subject: subjectSlug,
-                  topicId,
+                  subject: subjectSlug || 'math',
+                  objectiveId: resolvedObjective?.id,
+                  objective: resolvedObjective?.text,
+                  learningObjective: resolvedObjective?.text,
+                  topicId: resolvedObjective ? topicId : undefined,
                 });
                 const useUnifiedTutor = isUnifiedTutorExplainEnabled()
                   && supportsUnifiedTutorLanguage(language)

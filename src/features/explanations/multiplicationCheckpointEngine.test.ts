@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
 import {
   buildMultiplicationCheckpoints,
+  buildConditionalMultiplicationCheckpoints,
+  buildConditionalSumCheckpoints,
   checkpointFeedback,
   classifyMultiplicationResponse,
   chooseInitialMultiplicationAssistance,
@@ -12,8 +14,8 @@ import {
 
 describe('adaptive multiplication checkpoints', () => {
   it('uses a conservative guided default unless mastery and independent evidence agree', () => {
-    expect(chooseInitialMultiplicationAssistance({ evidenceAvailable: false, recentIncorrect: 0, recentHints: 0, independentEvidence: true, transferEvidence: true })).toBe('guided');
-    expect(chooseInitialMultiplicationAssistance({ evidenceAvailable: true, masteryStatus: 'mastered', masteryPercent: 90, recentIncorrect: 0, recentHints: 0, independentEvidence: true, transferEvidence: false })).toBe('independent');
+    expect(chooseInitialMultiplicationAssistance({ evidenceAvailable: false, unresolvedRecent: false, recentIncorrect: 0, recentHints: 0, independentEvidence: true, transferEvidence: true })).toBe('guided');
+    expect(chooseInitialMultiplicationAssistance({ evidenceAvailable: true, masteryStatus: 'mastered', masteryPercent: 90, unresolvedRecent: false, recentIncorrect: 0, recentHints: 0, independentEvidence: true, transferEvidence: false })).toBe('independent');
     expect(chooseInitialMultiplicationAssistance({ evidenceAvailable: true, masteryStatus: 'mastered', masteryPercent: 90, recentIncorrect: 2, recentHints: 2, unresolvedRecent: true, independentEvidence: true, transferEvidence: true })).toBe('intensive');
   });
 
@@ -48,20 +50,31 @@ describe('adaptive multiplication checkpoints', () => {
     expect(guided.some(item => item.eventKind === 'sum')).toBe(false);
   });
 
-  it('derives intensive fact, carry, intermediate, written-digit, place-value and partial-product questions', () => {
+  it('keeps intensive primary work concise and exposes optional diagnostics only on request', () => {
     const engine = buildMultiplicationEngine(24, 13);
     const checks = buildMultiplicationCheckpoints(engine, 'intensive');
-    const targets = new Set(checks.map(item => item.target));
+    expect(checks.every(check => check.role === 'primary')).toBe(true);
+    expect(checks.every(check => check.id.includes(check.eventRef) && check.expectedAnswer.length > 0 && check.hints.length === 3)).toBe(true);
+    const digitDiagnostics = engine.digitSteps.flatMap((_, index) => buildConditionalMultiplicationCheckpoints(engine, index));
+    const sumDiagnostics = engine.additionSteps.flatMap((_, index) => buildConditionalSumCheckpoints(engine, index));
+    const targets = new Set([...digitDiagnostics, ...sumDiagnostics, ...checks].map(item => item.target));
     for (const target of ['multiplication-fact', 'incoming-carry', 'intermediate', 'written-digit', 'outgoing-carry', 'place-value', 'partial-product', 'addition-total', 'addition-digit', 'addition-carry']) {
       expect(targets.has(target as never), `missing target ${target}`).toBe(true);
     }
-    expect(checks.every(check => check.id.includes(check.eventRef) && check.expectedAnswer.length > 0 && check.hints.length === 3)).toBe(true);
+    expect(buildMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 'intensive'))
+      .toHaveLength(3);
+    expect(buildMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 'guided'))
+      .toHaveLength(3);
+    expect(buildMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 'independent'))
+      .toHaveLength(1);
+    expect(digitDiagnostics.find(item => item.target === 'incoming-carry')?.expectedAnswer).toBe('1');
+    expect(sumDiagnostics.some(item => item.target === 'addition-digit')).toBe(true);
   });
 
   it('gives error-specific feedback for forgotten carries and writing the full intermediate', () => {
     const step = buildMultiplicationEngine(126, 5).digitSteps[1];
     const intermediate = buildMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 'intensive').find(item => item.eventRef.endsWith('column1') && item.target === 'intermediate')!;
-    const written = buildMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 'intensive').find(item => item.eventRef.endsWith('column1') && item.target === 'written-digit')!;
+    const written = buildConditionalMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 1).find(item => item.target === 'written-digit')!;
     expect(step.intermediate).toBe(13);
     expect(checkpointFeedback(intermediate, '10')).toContain('manque la retenue 3');
     expect(checkpointFeedback(written, '13')).toContain('chiffre des unités');
@@ -87,7 +100,8 @@ describe('adaptive multiplication checkpoints', () => {
 
   it('derives every calculation and carry target from the engine, including zero and shifted partial products', () => {
     const engine = buildMultiplicationEngine(206, 14);
-    const checkpoints = buildMultiplicationCheckpoints(engine, 'intensive');
+    const checkpoints = engine.digitSteps.flatMap((_, index) => buildConditionalMultiplicationCheckpoints(engine, index));
+    const primaryCheckpoints = buildMultiplicationCheckpoints(engine, 'intensive');
     for (const step of engine.digitSteps) {
       const sameEvent = checkpoints.filter(item => item.eventRef.endsWith(`row${step.row}:column${step.multiplicandColumn}`));
       const intermediate = sameEvent.find(item => item.target === 'intermediate');
@@ -106,6 +120,7 @@ describe('adaptive multiplication checkpoints', () => {
     expect(buildMultiplicationCheckpoints(zeroEngine, 'guided').filter(item => item.eventKind === 'calculation').map(item => item.expectedAnswer)).toContain('0');
     const shifted = checkpoints.find(item => item.target === 'partial-product' && item.digitStep?.row === 1);
     expect(shifted?.expectedAnswer).toBe('2060');
+    expect(primaryCheckpoints.filter(item => item.role === 'primary').length).toBeLessThan(checkpoints.length);
   });
 
   it('only asks addition questions for genuinely separate partial-product rows', () => {
