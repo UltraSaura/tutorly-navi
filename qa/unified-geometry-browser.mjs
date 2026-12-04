@@ -3,6 +3,7 @@ import { mkdir } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 const browser = await chromium.launch({ headless: true });
+const base = process.env.QA_BASE_URL || 'http://127.0.0.1:8080';
 const dir = 'qa/screenshots';
 await mkdir(dir, { recursive: true });
 try {
@@ -10,7 +11,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.goto('http://127.0.0.1:8080/dev/stuwy-explain-unified', { waitUntil: 'domcontentloaded' });
+    await page.goto(`${base}/dev/stuwy-explain-unified`, { waitUntil: 'domcontentloaded' });
     await page.getByRole('button', { name: /distance AB = 5/ }).waitFor();
     await page.getByRole('button', { name: /Géométrie · distance AB = 5/ }).click();
     await page.getByTestId('unified-geometry-artifact-session').waitFor();
@@ -34,7 +35,7 @@ try {
   }
 
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await page.goto('http://127.0.0.1:8080/dev/stuwy-explain-unified', { waitUntil: 'domcontentloaded' });
+  await page.goto(`${base}/dev/stuwy-explain-unified`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: /area:rectangle\(4,3\)/ }).waitFor();
   for (const [label, expectedText] of [
     [/Géométrie · area:rectangle\(4,3\)/, 'Relier aire et dimensions'],

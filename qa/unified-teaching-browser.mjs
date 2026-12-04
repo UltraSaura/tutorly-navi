@@ -461,7 +461,8 @@ try {
     assert.equal(await page.getByTestId('unified-hint').textContent(), authoredFirstEvent.hints[1]);
     await submit(page, firstAnswer - 1);
     await page.getByTestId('show-guided-demonstration').click();
-    await page.getByRole('button', { name: 'Fermer', exact: true }).click();
+    assert.equal(await page.getByTestId('multiplication-visual-assistance').count(), 0, 'requesting the guided demonstration closes the competing visual-help chooser');
+    assert.equal(await page.getByTestId('guided-demonstration').isVisible(), true, 'the requested guided demonstration is visible');
     assert.equal((await page.getByTestId('guided-demonstration').locator('p').textContent()).trim(), authoredFirstEvent.remediation.afterRepeatedErrors);
     assert.equal(await page.getByLabel('Aide simulée').inputValue(), 'intensive');
     await page.getByLabel('Aide simulée').selectOption('guided');
