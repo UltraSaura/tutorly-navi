@@ -1,0 +1,203 @@
+import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+import type { MultiplicationAdditionStep, MultiplicationDigitStep, MultiplicationEngineResult } from '@/utils/unifiedMultiplicationEngine';
+
+export type MultiplicationBoardEvent =
+  | { kind: 'intro' }
+  | { kind: 'calculation'; stepIndex: number; revealCheckpointAnswer: boolean }
+  | { kind: 'sum'; stepIndex: number }
+  | { kind: 'complete' };
+
+function boardCell(position: number, content: ReactNode, className = '', attributes: Record<string, string | undefined> = {}) {
+  return <span key={position} data-position={position} className={cn('flex min-h-9 min-w-0 items-center justify-center rounded-md tabular-nums', className)} {...attributes}>{content}</span>;
+}
+
+function multiplicationCarryState(steps: MultiplicationDigitStep[], row: number, multiplicandLength: number, activeStep: MultiplicationDigitStep | null) {
+  const carries = new Map<number, number>();
+  for (const step of steps) {
+    if (step.row !== row) continue;
+    // Keep an incoming carry visible while its calculation is the active event.
+    // Once playback advances past that event, remove the consumed carry.
+    const isActiveIncomingCarry = activeStep?.row === step.row && activeStep.multiplicandColumn === step.multiplicandColumn;
+    if (step.consumedCarry && !isActiveIncomingCarry) carries.delete(step.multiplicandColumn);
+    if (step.outgoingCarry > 0 && step.carryPosition < multiplicandLength) {
+      carries.set(step.carryPosition, step.outgoingCarry);
+    }
+  }
+  return carries;
+}
+
+function additionCarryState(steps: MultiplicationAdditionStep[], activeStep: MultiplicationAdditionStep | null) {
+  const carries = new Map<number, number>();
+  for (const step of steps) {
+    const isActiveIncomingCarry = activeStep?.column === step.column;
+    if (step.incomingCarry > 0 && !isActiveIncomingCarry) carries.delete(step.column);
+    if (step.outgoingCarry > 0) carries.set(step.column + 1, step.outgoingCarry);
+  }
+  return carries;
+}
+
+export function UnifiedMultiplicationMathBoard({
+  engine,
+  event,
+  expression,
+}: {
+  engine: MultiplicationEngineResult;
+  event: MultiplicationBoardEvent;
+  expression: string;
+}) {
+  const activeStep = event.kind === 'calculation' ? engine.digitSteps[event.stepIndex] ?? null : null;
+  const activeSum = event.kind === 'sum' ? engine.additionSteps[event.stepIndex] ?? null : null;
+  const currentRow = activeStep?.row ?? 0;
+  const isUnansweredCheckpoint = Boolean(activeStep?.multiplicandColumn === 0 && event.kind === 'calculation' && !event.revealCheckpointAnswer);
+  const visibleStepCount = event.kind === 'intro'
+    ? 0
+    : event.kind === 'calculation'
+      ? event.stepIndex + (isUnansweredCheckpoint ? 0 : 1)
+      : engine.digitSteps.length;
+  const visibleSteps = engine.digitSteps.slice(0, visibleStepCount);
+  const visibleAdditionSteps = event.kind === 'intro'
+    ? []
+    : event.kind === 'sum'
+      ? engine.additionSteps.slice(0, event.stepIndex + 1)
+      : event.kind === 'complete'
+        ? engine.additionSteps
+        : [];
+
+  const highestPartialPosition = Math.max(0, ...engine.partialProducts.flatMap(row => Object.keys(row.digitsByResultPosition).map(Number)));
+  const highestResultPosition = Math.max(0, ...Object.keys(engine.resultDigitsByPosition).map(Number));
+  const columns = Math.max(engine.multiplicandDigits.length, engine.multiplierDigits.length, highestPartialPosition + 1, highestResultPosition + 1, 3);
+  // Fixed track widths keep independently sized grid rows on identical place-value centers.
+  const gridStyle = { gridTemplateColumns: `1.5rem repeat(${columns}, 2.25rem)` };
+  const multiplicationCarries = multiplicationCarryState(visibleSteps, currentRow, engine.multiplicandDigits.length, activeStep);
+  const additionCarries = additionCarryState(visibleAdditionSteps, activeSum);
+  const partialRows = engine.partialProducts.flatMap(partial => {
+    const rowSteps = visibleSteps.filter(step => step.row === partial.row);
+    if (rowSteps.length === 0) return [];
+    const digits: Record<number, number> = {};
+    rowSteps.forEach(step => { digits[step.resultPosition] = step.writtenDigit; });
+    if (rowSteps.length === engine.multiplicandDigits.length) {
+      const finalCarry = rowSteps.at(-1)?.outgoingCarry ?? 0;
+      if (finalCarry > 0) digits[engine.multiplicandDigits.length + partial.row] = finalCarry;
+    }
+    return [{ row: partial.row, digits }];
+  });
+  const visibleAdditionDigits: Record<number, number> = {};
+  visibleAdditionSteps.forEach(step => { visibleAdditionDigits[step.column] = step.writtenDigit; });
+  const totalDigits = event.kind === 'complete' ? engine.resultDigitsByPosition : visibleAdditionDigits;
+  const activeColumn = activeStep?.multiplicandColumn;
+  const activeResultPosition = activeStep?.resultPosition;
+  const placeName = (position: number) => position === 0 ? 'unités' : position === 1 ? 'dizaines' : position === 2 ? 'centaines' : `position ${position + 1}`;
+
+  return <div
+    className="w-full min-w-0 rounded-2xl border border-sky-200 bg-sky-50 p-3 shadow-inner dark:border-sky-900 dark:bg-sky-950/30 sm:p-4"
+    data-testid="unified-math-board"
+    data-operation="multiplication"
+    data-active-row={activeStep?.row}
+    data-active-column={activeColumn}
+    data-incoming-carry={activeStep?.incomingCarry}
+    data-event-step-index={event.kind === 'calculation' ? event.stepIndex : undefined}
+  >
+    <div className="mb-3 flex min-w-0 items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200">
+      <span>{event.kind === 'sum' ? 'Addition des produits' : activeStep ? 'Calcul de la colonne active' : event.kind === 'complete' ? 'Calcul terminé' : 'Préparation'}</span>
+      <span className="shrink-0">{expression}</span>
+    </div>
+    <div className="mx-auto w-full max-w-sm overflow-x-auto rounded-xl bg-white px-2 py-4 shadow-sm dark:bg-slate-950 sm:px-4" data-testid="multiplication-board-scroll-region">
+      <div className="mx-auto grid w-fit gap-0.5 text-center font-mono text-xs font-semibold text-slate-500 sm:gap-1 sm:text-sm" style={gridStyle} data-testid="multiplication-carry-row">
+        <span aria-hidden="true" />
+        {Array.from({ length: columns }, (_, index) => {
+          const position = columns - index - 1;
+          const value = multiplicationCarries.get(position);
+          const isIncoming = value !== undefined && activeStep?.multiplicandColumn === position && !isUnansweredCheckpoint;
+          return boardCell(position, value ?? '', value ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100' : '', {
+            'data-carry-value': value === undefined ? undefined : String(value),
+            'data-carry-kind': value === undefined ? undefined : isIncoming ? 'incoming' : 'pending',
+            'data-place-value': placeName(position),
+          });
+        })}
+      </div>
+      <div className="mx-auto grid w-fit gap-0.5 text-center font-mono text-xl font-bold text-slate-900 dark:text-slate-100 sm:gap-1 sm:text-2xl" style={gridStyle} data-testid="multiplicand-row">
+        <span aria-hidden="true" />
+        {Array.from({ length: columns }, (_, index) => {
+          const position = columns - index - 1;
+          const digit = engine.multiplicandDigits[position];
+          const isActive = activeColumn === position;
+          return boardCell(position, digit ?? '', isActive ? 'bg-amber-100 text-amber-950 dark:bg-amber-900/60 dark:text-amber-50' : '', {
+            'data-active-digit': isActive ? 'true' : undefined,
+            'data-digit-value': digit === undefined ? undefined : String(digit),
+            'data-place-value': placeName(position),
+            'aria-label': isActive ? `Chiffre actif des ${placeName(position)} : ${digit}` : undefined,
+          });
+        })}
+      </div>
+      <div className="mx-auto grid w-fit gap-0.5 text-center font-mono text-xl font-bold text-slate-900 dark:text-slate-100 sm:gap-1 sm:text-2xl" style={gridStyle} data-testid="multiplier-row">
+        <span className="text-lg font-sans font-normal text-slate-500" aria-hidden="true">×</span>
+        {Array.from({ length: columns }, (_, index) => {
+          const position = columns - index - 1;
+          const digit = engine.multiplierDigits[position];
+          const isActive = activeStep?.row === position;
+          return boardCell(position, digit ?? '', isActive ? 'bg-amber-100 text-amber-950 dark:bg-amber-900/60 dark:text-amber-50' : '', {
+            'data-active-digit': isActive ? 'true' : undefined,
+            'data-digit-value': digit === undefined ? undefined : String(digit),
+            'data-place-value': placeName(position),
+            'aria-label': isActive ? `Chiffre multiplicateur actif des ${placeName(position)} : ${digit}` : undefined,
+          });
+        })}
+      </div>
+      <div className="my-2 border-t-2 border-slate-400 dark:border-slate-600" />
+      <div className="space-y-1" data-testid="partial-products">
+        {partialRows.map(row => <div className="mx-auto grid w-fit gap-0.5 text-center font-mono text-lg font-bold text-slate-900 dark:text-slate-100 sm:gap-1 sm:text-xl" style={gridStyle} key={row.row} data-testid={`partial-product-${row.row}`} data-partial-row={row.row}>
+          <span className="text-xs font-sans text-slate-400" aria-hidden="true">{row.row > 0 ? '+' : ''}</span>
+          {Array.from({ length: columns }, (_, index) => {
+            const position = columns - index - 1;
+            const isCurrent = activeStep?.row === row.row && activeResultPosition === position;
+            return boardCell(position, row.digits[position] ?? '', isCurrent ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100' : '', {
+              'data-result-position': position,
+              'data-current-result-digit': isCurrent ? 'true' : undefined,
+              'data-place-value': placeName(position),
+            });
+          })}
+        </div>)}
+      </div>
+      {activeStep && <div
+        className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-center font-mono text-sm font-semibold text-slate-800 dark:bg-slate-900 dark:text-slate-100"
+        data-testid="active-multiplication-calculation"
+        data-intermediate={isUnansweredCheckpoint ? undefined : activeStep.intermediate}
+        data-written-digit={isUnansweredCheckpoint ? undefined : activeStep.writtenDigit}
+        data-outgoing-carry={isUnansweredCheckpoint ? undefined : activeStep.outgoingCarry}
+      >
+        <span>{activeStep.multiplicandDigit} × {activeStep.multiplierDigit}{activeStep.incomingCarry > 0 ? ` + ${activeStep.incomingCarry}` : ''} = {isUnansweredCheckpoint ? '?' : activeStep.intermediate}</span>
+        {!isUnansweredCheckpoint && <span className="ml-2 text-emerald-700 dark:text-emerald-300">Écris {activeStep.writtenDigit}{activeStep.outgoingCarry > 0 ? ` · retiens ${activeStep.outgoingCarry}` : ''}</span>}
+      </div>}
+      {activeSum && <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-center font-mono text-sm font-semibold text-slate-800 dark:bg-slate-900 dark:text-slate-100" data-testid="active-multiplication-sum" data-column={activeSum.column} data-total={activeSum.total} data-written-digit={activeSum.writtenDigit} data-incoming-carry={activeSum.incomingCarry} data-outgoing-carry={activeSum.outgoingCarry}>
+        {activeSum.addends.join(' + ')}{activeSum.incomingCarry > 0 ? ` + ${activeSum.incomingCarry}` : ''} = {activeSum.total} · écris {activeSum.writtenDigit}{activeSum.outgoingCarry > 0 ? ` · retiens ${activeSum.outgoingCarry}` : ''}
+      </p>}
+      {engine.partialProducts.length > 1 && visibleAdditionSteps.length > 0 && <>
+        <div className="my-2 border-t-2 border-slate-400 dark:border-slate-600" data-testid="final-addition-separator" />
+        <div className="mx-auto grid w-fit gap-0.5 text-center font-mono text-xs font-semibold text-violet-700 dark:text-violet-200 sm:gap-1" style={gridStyle} data-testid="addition-carry-row">
+          <span aria-hidden="true">+</span>
+          {Array.from({ length: columns }, (_, index) => {
+            const position = columns - index - 1;
+            const value = additionCarries.get(position);
+            return boardCell(position, value ?? '', value ? 'bg-violet-100 dark:bg-violet-900/50' : '', {
+              'data-carry-value': value === undefined ? undefined : String(value),
+              'data-carry-kind': value === undefined ? undefined : activeSum?.column === position ? 'incoming-addition' : 'addition',
+              'data-place-value': placeName(position),
+            });
+          })}
+        </div>
+        <div className="mx-auto grid w-fit gap-0.5 text-center font-mono text-xl font-bold text-emerald-700 dark:text-emerald-300 sm:gap-1 sm:text-2xl" style={gridStyle} data-testid="final-total">
+          <span aria-hidden="true" />
+          {Array.from({ length: columns }, (_, index) => {
+            const position = columns - index - 1;
+            return boardCell(position, totalDigits[position] ?? '', activeSum?.column === position ? 'bg-emerald-100 dark:bg-emerald-900/50' : '', {
+              'data-total-digit': totalDigits[position] === undefined ? undefined : String(totalDigits[position]),
+              'data-place-value': placeName(position),
+            });
+          })}
+        </div>
+      </>}
+      {event.kind === 'complete' && <p className="mt-3 text-center text-sm font-medium text-emerald-800 dark:text-emerald-200" data-testid="multiplication-final-result">{expression} = {engine.product}</p>}
+    </div>
+  </div>;
+}

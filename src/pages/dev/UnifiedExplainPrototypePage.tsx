@@ -3,7 +3,7 @@ import { PageMeta } from '@/components/seo/PageMeta';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { CheckCircle2, ChevronLeft, ChevronRight, Lightbulb, Pause, Play, RotateCcw } from 'lucide-react';
-import { buildMultiplicationEngine, type MultiplicationDigitStep } from '@/utils/unifiedMultiplicationEngine';
+import { UnifiedMultiplicationMathBoard } from '@/features/explanations/UnifiedMultiplicationMathBoard';
 import { buildPrototypeEngine, parsePrototypeExpression, type ColumnArithmeticStep, type PrototypeEngine } from '@/utils/unifiedArithmeticEngine';
 import { PotenceDivisionRenderer, type PotenceStage } from '@/features/explanations/PotenceDivisionRenderer';
 import externalMultiplicationArtifactJson from '@/features/explanations/fixtures/multiplication-33x4.chatgpt.json';
@@ -26,12 +26,13 @@ import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOpera
 
 type PrototypeEvent = { kind: 'intro' } | { kind: 'calculation'; stepIndex: number; divisionStage?: PotenceStage } | { kind: 'sum'; stepIndex: number } | { kind: 'complete' };
 
-const examples = ['33 × 4', '242 × 46', '247 + 185', '758 + 496', '326 − 157', '502 − 178', '84 ÷ 7', '347 ÷ 6', '1256 ÷ 12'] as const;
+const examples = ['33 × 4', '23 × 4', '47 × 3', '126 × 5', '23 × 3', '105 × 4', '99 × 9', '999 × 9', '24 × 13', '206 × 14', '0 × 9', '242 × 46', '247 + 185', '758 + 496', '326 − 157', '502 − 178', '84 ÷ 7', '347 ÷ 6', '1256 ÷ 12'] as const;
 const advancedActivityExamples = existingMathActivityExamples;
 const metadata = { grade: 'CM1', language: 'fr', country: 'FR', curriculum: 'cycle-3', teachingMethod: 'place-value-column' } as const;
 const externalMultiplicationArtifact = externalMultiplicationArtifactJson as unknown as UnifiedTeachingArtifact;
 
 function prototypeCategory(item: string) {
+  if (item.includes('×')) return 'Opérations';
   if (item in geometryTeachingFixtures) return 'Géométrie';
   if (item.startsWith('algebra:')) return 'Algèbre';
   if (item.startsWith('equation:')) return 'Équations';
@@ -109,42 +110,44 @@ function UnifiedMathBoard({ engine, event, expression, revealCheckpoint }: { eng
     const stage = event.kind === 'calculation' ? event.divisionStage || 'subtract' : event.kind === 'complete' ? 'complete' : 'consider';
     return <PotenceDivisionRenderer engine={engine} stepIndex={stepIndex} stage={stage} />;
   }
-  const multiplication = engine.operation === 'multiplication';
+  if (engine.operation === 'multiplication') {
+    const boardEvent = event.kind === 'calculation'
+      ? { kind: 'calculation' as const, stepIndex: event.stepIndex, revealCheckpointAnswer: revealCheckpoint }
+      : event.kind === 'sum'
+        ? { kind: 'sum' as const, stepIndex: event.stepIndex }
+        : event.kind === 'complete'
+          ? { kind: 'complete' as const }
+          : { kind: 'intro' as const };
+    return <UnifiedMultiplicationMathBoard engine={engine.multiplication} event={boardEvent} expression={expression} />;
+  }
   const leftDigits = String(engine.left).split('').map(Number).reverse();
   const rightDigits = String(engine.right).split('').map(Number).reverse();
-  const rawSteps = multiplication ? engine.multiplication.digitSteps : engine.steps as ColumnArithmeticStep[];
+  const rawSteps = engine.steps as ColumnArithmeticStep[];
   const visibleCount = event.kind === 'calculation' ? event.stepIndex + (revealCheckpoint ? 1 : 0) : event.kind === 'intro' ? 0 : rawSteps.length;
   const visibleSteps = rawSteps.slice(0, Math.min(visibleCount, rawSteps.length));
-  const columns = Math.max(leftDigits.length, rightDigits.length, rawSteps.length + 1, Object.keys(multiplication ? engine.multiplication.resultDigitsByPosition : (engine as Extract<PrototypeEngine, { operation: 'addition' | 'subtraction' }>).resultDigits).length, 3);
+  const columns = Math.max(leftDigits.length, rightDigits.length, rawSteps.length + 1, Object.keys(engine.resultDigits).length, 3);
   const gridStyle = { gridTemplateColumns: `2.25rem repeat(${columns}, minmax(2.5rem, 3.5rem))` };
   const active = event.kind === 'calculation' ? rawSteps[Math.min(event.stepIndex, rawSteps.length - 1)] : null;
-  const activeMultiplication = multiplication && event.kind === 'calculation' ? engine.multiplication.digitSteps[event.stepIndex] ?? null : null;
-  const activeColumnStep = (engine.operation === 'addition' || engine.operation === 'subtraction') && event.kind === 'calculation' ? engine.steps[event.stepIndex] ?? null : null;
-  const activeColumn = activeMultiplication?.multiplicandColumn ?? activeColumnStep?.column;
-  const activeRow = activeMultiplication?.row ?? 0;
+  const activeColumnStep = event.kind === 'calculation' ? engine.steps[event.stepIndex] ?? null : null;
+  const activeColumn = activeColumnStep?.column;
   const carryMap = new Map<number, number>();
-  if (multiplication) visibleSteps.filter(step => step.row === activeRow).forEach(step => { if (step.outgoingCarry > 0 && step.carryPosition < leftDigits.length) carryMap.set(step.carryPosition, step.outgoingCarry); });
-  else if (engine.operation === 'addition') visibleSteps.forEach(step => { if ((step as ColumnArithmeticStep).outgoing > 0) carryMap.set((step as ColumnArithmeticStep).column + 1, (step as ColumnArithmeticStep).outgoing); });
+  if (engine.operation === 'addition') visibleSteps.forEach(step => { if (step.outgoing > 0) carryMap.set(step.column + 1, step.outgoing); });
   const resultDigits: Record<number, number> = {};
-  visibleSteps.forEach(step => { resultDigits[multiplication ? (step as MultiplicationDigitStep).resultPosition : (step as ColumnArithmeticStep).column] = multiplication ? (step as MultiplicationDigitStep).writtenDigit : (step as ColumnArithmeticStep).writtenDigit; });
-  if (multiplication && visibleSteps.length === rawSteps.length) { const last = visibleSteps.at(-1)?.outgoingCarry || 0; if (last > 0) resultDigits[leftDigits.length + activeRow] = last; }
-  const partialRows = multiplication ? engine.multiplication.partialProducts.flatMap(partial => { const rowSteps = visibleSteps.filter(step => step.row === partial.row); if (!rowSteps.length) return []; const digits: Record<number, number> = {}; rowSteps.forEach(step => { digits[step.resultPosition] = step.writtenDigit; }); if (rowSteps.length === leftDigits.length && rowSteps.at(-1)?.outgoingCarry) digits[leftDigits.length + partial.row] = rowSteps.at(-1)!.outgoingCarry; return [{ row: partial.row, digits }]; }) : [{ row: 0, digits: resultDigits }];
-  const additionVisible = multiplication && event.kind === 'sum' ? engine.multiplication.additionSteps.slice(0, event.stepIndex + 1) : multiplication && event.kind === 'complete' ? engine.multiplication.additionSteps : [];
-  const additionDigits: Record<number, number> = {}; additionVisible.forEach(step => { additionDigits[step.column] = step.writtenDigit; });
-  const operator = multiplication ? '×' : engine.operation === 'addition' ? '+' : '−';
+  visibleSteps.forEach(step => { resultDigits[step.column] = step.writtenDigit; });
+  const partialRows = [{ row: 0, digits: resultDigits }];
+  const operator = engine.operation === 'addition' ? '+' : '−';
 
   return <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 shadow-inner dark:border-sky-900 dark:bg-sky-950/30" data-testid="unified-math-board"><div className="mb-3 flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200"><span>{event.kind === 'sum' ? 'Addition des produits' : active ? 'Calcul de la colonne active' : event.kind === 'complete' ? 'Calcul terminé' : 'Préparation'}</span><span>{expression}</span></div><div className="mx-auto max-w-sm overflow-hidden rounded-xl bg-white px-3 py-5 shadow-sm dark:bg-slate-950 sm:px-5">
     <div className="grid gap-1 text-center font-mono text-sm font-bold text-slate-600 dark:text-slate-300" style={gridStyle} data-testid="carry-row"><span />{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const value = carryMap.get(position); return cell(position, value ?? '', value && activeColumn === position ? 'bg-amber-100 text-amber-900' : ''); })}</div>
     <div className="grid gap-1 text-center font-mono text-2xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} data-testid="multiplicand-row"><span />{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const digit = leftDigits[leftDigits.length - 1 - position]; return cell(position, digit ?? '', activeColumn === position ? 'bg-amber-100 text-amber-950' : '', activeColumn === position); })}</div>
-    <div className="grid gap-1 text-center font-mono text-2xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} data-testid="multiplier-row"><span className="text-xl font-sans font-normal text-slate-500">{operator}</span>{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const digit = rightDigits[rightDigits.length - 1 - position]; const highlighted = multiplication ? activeMultiplication?.row === position : activeColumn === position; return cell(position, digit ?? '', highlighted ? 'bg-amber-100 text-amber-950' : '', highlighted); })}</div>
+    <div className="grid gap-1 text-center font-mono text-2xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} data-testid="multiplier-row"><span className="text-xl font-sans font-normal text-slate-500">{operator}</span>{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const digit = rightDigits[rightDigits.length - 1 - position]; return cell(position, digit ?? '', activeColumn === position ? 'bg-amber-100 text-amber-950' : '', activeColumn === position); })}</div>
     <div className="my-2 border-t-2 border-slate-400 dark:border-slate-600" />
-    <div className="space-y-1" data-testid="partial-products">{partialRows.map(row => <div className="grid gap-1 text-center font-mono text-xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} key={row.row} data-testid={`partial-product-${row.row}`}><span className="text-xs font-sans text-slate-400">{row.row > 0 ? '+' : ''}</span>{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const isCurrent = active && (multiplication ? (active as MultiplicationDigitStep).resultPosition === position : (active as ColumnArithmeticStep).column === position); return cell(position, row.digits[position] ?? '', isCurrent ? 'bg-emerald-100 text-emerald-900' : ''); })}</div>)}</div>
-    {multiplication && engine.multiplication.partialProducts.length > 1 && additionVisible.length > 0 && <><div className="my-2 border-t-2 border-slate-400 dark:border-slate-600" data-testid="final-addition-separator" /><div className="grid gap-1 text-center font-mono text-2xl font-bold text-emerald-700 dark:text-emerald-300" style={gridStyle} data-testid="final-total"><span />{Array.from({ length: columns }, (_, index) => cell(columns - index - 1, additionDigits[columns - index - 1] ?? ''))}</div></>}
+    <div className="space-y-1" data-testid="partial-products">{partialRows.map(row => <div className="grid gap-1 text-center font-mono text-xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} key={row.row} data-testid={`partial-product-${row.row}`}><span className="text-xs font-sans text-slate-400">{row.row > 0 ? '+' : ''}</span>{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const isCurrent = activeColumnStep?.column === position; return cell(position, row.digits[position] ?? '', isCurrent ? 'bg-emerald-100 text-emerald-900' : ''); })}</div>)}</div>
     {event.kind === 'complete' && <p className="mt-3 text-center text-sm font-medium text-emerald-800 dark:text-emerald-200">{expression} = {engine.result}</p>}
   </div></div>;
 }
 
-function UnifiedExplainSessionCore({ initialExpression = '33 × 4', studentContext, originalHomeworkText, onRetryOriginal, preloadedArtifact, resolvedArtifactMetadata }: UnifiedExplainSessionProps & { preloadedArtifact?: UnifiedTeachingArtifact | null; resolvedArtifactMetadata?: UnifiedArtifactLibraryMetadata | null }) {
+export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', studentContext, originalHomeworkText, onRetryOriginal, preloadedArtifact, resolvedArtifactMetadata }: UnifiedExplainSessionProps & { preloadedArtifact?: UnifiedTeachingArtifact | null; resolvedArtifactMetadata?: UnifiedArtifactLibraryMetadata | null }) {
   const demoMode = !studentContext;
   const [selectedExpression, setSelectedExpression] = useState<string>(initialExpression);
   const [eventIndex, setEventIndex] = useState(0);

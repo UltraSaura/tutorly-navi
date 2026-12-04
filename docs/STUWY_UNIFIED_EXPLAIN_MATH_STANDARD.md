@@ -41,7 +41,7 @@ The provider-free engine tests validate intermediate calculations and final prod
 
 `33 × 4 = 132`, `23 × 4 = 92`, `347 × 6 = 2082`, `242 × 46 = 11132`, `325 × 148 = 48100`, `47 × 36 = 1692`, `205 × 30 = 6150`, `999 × 99 = 98901`, and `123 × 0 = 0`.
 
-The unified prototype remains phase-1 only and continues to use `33 × 4`; the broader corpus protects the reusable engine before expanding the visual selector.
+The development prototype selector includes the required multiplication regressions, while the embedded Tutor session remains free of development selectors. The engine corpus and browser-rendered board corpus are both listed in the correction section below.
 
 ## Phase 2 operation standard
 
@@ -137,3 +137,30 @@ remainder row. The same source digit animates along that column. The overlay
 disappears as the timeline advances. With reduced motion, the arrow and
 destination remain visible without digit movement. An initial prefix regrouping
 has no preceding remainder row and is indicated on the dividend itself.
+
+## Shared multiplication board event alignment
+
+The multiplication engine stores operand digits least-significant-first and
+indexes `multiplicandColumn`, `row`, `carryPosition` and `resultPosition` from
+zero at the units place. The rendered board uses those positions directly;
+the digit arrays must not be reversed again during cell lookup. Each row uses
+the same centered grid origin and fixed digit-cell tracks so carry, operand,
+partial-product and final-sum cells share place-value centers.
+
+While a calculation event is active, its incoming carry remains visible above
+the active operand column. Advancing beyond that event removes the consumed
+carry before the next column is rendered. The current outgoing carry is shown
+in the next multiplicand column; a final carry beyond the operand is written
+as the leading partial-product digit. Carries in the final addition use their
+own row. Zero digits remain explicit. An unanswered checkpoint does not show
+its intermediate, written digit, outgoing carry or partial-product row.
+
+Provider-free browser acceptance renders the actual shared component for
+`23 × 4`, `47 × 3`, `126 × 5`, `23 × 3`, `105 × 4`, `99 × 9`, `999 × 9`,
+`24 × 13`, `206 × 14`, `0 × 9` and `242 × 46`. It checks active operand
+values and positions, incoming/outgoing and consumed carries, result digits,
+partial-product rows, final addition, answer hiding and replay. The embedded
+student layout is tested separately at 320, 375, 390, 447 and 1280px for
+column alignment, visible interaction controls, clipping, overlap and
+horizontal overflow. The three original CM1 artifacts remain unchanged and
+unapproved; their exact authored fixture is replayed through this renderer.

@@ -1,0 +1,214 @@
+[
+  {
+    "schemaVersion": "stuwy.unified-teaching.v1",
+    "artifactId": "chatgpt-fr-cm1-multiplication-23x4-v1",
+    "authoredWith": "ChatGPT",
+    "metadata": {
+      "countryCode": "fr",
+      "curriculum": "Cycle 3",
+      "curriculumVersion": "MENE2504620A",
+      "schoolLevel": "CM1",
+      "language": "fr",
+      "mathematicalConvention": "French written multiplication with place-value columns and carries",
+      "teachingMethod": "place-value-column",
+      "objectiveId": "4cf5868c-d080-4ce0-8417-d2bd840297a0",
+      "learningObjective": "Poser et effectuer des multiplications de deux nombres entiers",
+      "difficultyBand": "two-digit-by-one-digit"
+    },
+    "canonicalExample": {
+      "operation": "multiplication",
+      "expression": "23 × 4",
+      "left": 23,
+      "right": 4
+    },
+    "events": [
+      {
+        "eventRef": "intro",
+        "explanation": "Imagine quatre boîtes contenant chacune 23 crayons. Nous cherchons combien de crayons il y a en tout. Poser la multiplication permet de calculer séparément les unités et les dizaines, sans oublier les échanges entre les colonnes.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Aligner les unités sous les unités et les dizaines dans leur colonne."
+        }
+      },
+      {
+        "eventRef": "multiplication:digit:row0:column0",
+        "explanation": "Chaque boîte contient 2 dizaines et 3 unités. Commençons par les unités : calcule 3 × 4. Si nous obtenons une dizaine entière, nous la plaçons en retenue dans la colonne des dizaines.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Mettre en évidence les deux chiffres des unités dans la multiplication posée."
+        },
+        "question": "Combien font 3 × 4 ?",
+        "hints": [
+          "Imagine quatre groupes de trois crayons.",
+          "Additionne 3 + 3 + 3 + 3."
+        ],
+        "remediation": {
+          "incorrect": "Représente quatre groupes de trois unités. Compte chaque groupe une seule fois.",
+          "tooLow": "Il manque des unités. Vérifie que chaque groupe est complet.",
+          "tooHigh": "Tu as compté trop d’unités. Vérifie le nombre de groupes.",
+          "afterRepeatedErrors": "Dessine les groupes, place les unités dans chacun, puis compte-les une à une."
+        }
+      },
+      {
+        "eventRef": "multiplication:digit:row0:column1",
+        "explanation": "Le calcul des unités a donné 12 : nous avons écrit 2 unités et retenu 1 dizaine. Maintenant, calcule 2 × 4 = 8 dizaines, puis ajoute la retenue : 8 + 1 = 9 dizaines. Écris 9 dans la colonne des dizaines.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Mettre en évidence les deux dizaines, le multiplicateur et la retenue au-dessus des dizaines."
+        }
+      },
+      {
+        "eventRef": "complete",
+        "explanation": "Nous avons 9 dizaines et 2 unités, soit 92 crayons. Vérifions autrement : 4 × 20 = 80 et 4 × 3 = 12. En réunissant 80 et 12, nous retrouvons 92.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Afficher la multiplication terminée et le résultat 92."
+        }
+      }
+    ]
+  },
+  {
+    "schemaVersion": "stuwy.unified-teaching.v1",
+    "artifactId": "chatgpt-fr-cm1-multiplication-47x3-v1",
+    "authoredWith": "ChatGPT",
+    "metadata": {
+      "countryCode": "fr",
+      "curriculum": "Cycle 3",
+      "curriculumVersion": "MENE2504620A",
+      "schoolLevel": "CM1",
+      "language": "fr",
+      "mathematicalConvention": "French written multiplication with place-value columns and carries",
+      "teachingMethod": "place-value-column",
+      "objectiveId": "4cf5868c-d080-4ce0-8417-d2bd840297a0",
+      "learningObjective": "Poser et effectuer des multiplications de deux nombres entiers",
+      "difficultyBand": "two-digit-by-one-digit"
+    },
+    "canonicalExample": {
+      "operation": "multiplication",
+      "expression": "47 × 3",
+      "left": 47,
+      "right": 3
+    },
+    "events": [
+      {
+        "eventRef": "intro",
+        "explanation": "Trois classes disposent chacune de 47 cahiers. Pour connaître le nombre total de cahiers, nous allons multiplier 47 par 3. Nous commençons par les unités pour pouvoir échanger les dizaines complètes avant de calculer la colonne suivante.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Aligner le chiffre 3 sous les unités du nombre 47."
+        }
+      },
+      {
+        "eventRef": "multiplication:digit:row0:column0",
+        "explanation": "Dans 47, le chiffre 7 représente les unités. Calcule 7 × 3. Lorsque le résultat contient des dizaines complètes, nous gardons les unités dans leur colonne et plaçons les dizaines en retenue.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Mettre en évidence les deux chiffres des unités dans la multiplication posée."
+        },
+        "question": "Combien font 7 × 3 ?",
+        "hints": [
+          "Pense à trois groupes de sept cahiers.",
+          "Additionne 7 + 7 + 7."
+        ],
+        "remediation": {
+          "incorrect": "Vérifie que tes trois groupes contiennent chacun sept unités.",
+          "tooLow": "Il manque des unités. Vérifie que chaque groupe est complet.",
+          "tooHigh": "Tu as compté trop d’unités. Vérifie le nombre de groupes.",
+          "afterRepeatedErrors": "Dessine les groupes, place les unités dans chacun, puis compte-les une à une."
+        }
+      },
+      {
+        "eventRef": "multiplication:digit:row0:column1",
+        "explanation": "Nous avons obtenu 21 unités : 1 unité écrite et 2 dizaines en retenue. Multiplie maintenant 4 × 3 = 12 dizaines, puis ajoute les deux dizaines retenues : 12 + 2 = 14 dizaines. Quatorze dizaines correspondent à 1 centaine et 4 dizaines. Écris 4 dans les dizaines et reporte 1 centaine dans la colonne des centaines.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Montrer la retenue des dizaines puis la nouvelle retenue dans la colonne des centaines."
+        }
+      },
+      {
+        "eventRef": "complete",
+        "explanation": "Le résultat est 141 cahiers : 1 centaine, 4 dizaines et 1 unité. Vérifions avec la décomposition de 47 : 40 × 3 = 120 et 7 × 3 = 21. Donc 120 + 21 = 141.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Afficher les trois chiffres du résultat dans leurs colonnes."
+        }
+      }
+    ]
+  },
+  {
+    "schemaVersion": "stuwy.unified-teaching.v1",
+    "artifactId": "chatgpt-fr-cm1-multiplication-126x5-v1",
+    "authoredWith": "ChatGPT",
+    "metadata": {
+      "countryCode": "fr",
+      "curriculum": "Cycle 3",
+      "curriculumVersion": "MENE2504620A",
+      "schoolLevel": "CM1",
+      "language": "fr",
+      "mathematicalConvention": "French written multiplication with place-value columns and carries",
+      "teachingMethod": "place-value-column",
+      "objectiveId": "4cf5868c-d080-4ce0-8417-d2bd840297a0",
+      "learningObjective": "Poser et effectuer des multiplications de deux nombres entiers",
+      "difficultyBand": "three-digit-by-one-digit"
+    },
+    "canonicalExample": {
+      "operation": "multiplication",
+      "expression": "126 × 5",
+      "left": 126,
+      "right": 5
+    },
+    "events": [
+      {
+        "eventRef": "intro",
+        "explanation": "Une école commande cinq lots de 126 feuilles. Nous allons calculer le nombre total de feuilles en multipliant 126 par 5. Le nombre 126 contient une centaine, deux dizaines et six unités. Nous allons traiter ces trois colonnes en commençant par la droite.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Présenter les colonnes centaines, dizaines et unités avec le multiplicateur sous les unités."
+        }
+      },
+      {
+        "eventRef": "multiplication:digit:row0:column0",
+        "explanation": "Commençons avec les six unités de chaque lot. Calcule 6 × 5. Chaque groupe de dix unités devient une dizaine : ces dizaines seront placées en retenue dans la colonne suivante.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Mettre en évidence les deux chiffres des unités dans la multiplication posée."
+        },
+        "question": "Combien font 6 × 5 ?",
+        "hints": [
+          "Imagine cinq groupes de six feuilles.",
+          "Tu peux additionner 6 + 6 + 6 + 6 + 6."
+        ],
+        "remediation": {
+          "incorrect": "Compte les unités de chacun des cinq groupes, sans en oublier.",
+          "tooLow": "Il manque des unités. Vérifie que chaque groupe est complet.",
+          "tooHigh": "Tu as compté trop d’unités. Vérifie le nombre de groupes.",
+          "afterRepeatedErrors": "Dessine les groupes, place les unités dans chacun, puis compte-les une à une."
+        }
+      },
+      {
+        "eventRef": "multiplication:digit:row0:column1",
+        "explanation": "Nous avons obtenu 30 unités : 0 unité à écrire et 3 dizaines à retenir. Le chiffre zéro est important, car il marque la place des unités. Calcule 2 × 5 = 10 dizaines, puis ajoute les trois dizaines retenues : 10 + 3 = 13 dizaines. Écris 3 dizaines et reporte 1 centaine dans la colonne des centaines.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Mettre en évidence le zéro des unités, les dizaines et la nouvelle retenue des centaines."
+        }
+      },
+      {
+        "eventRef": "multiplication:digit:row0:column2",
+        "explanation": "Nous passons aux centaines. Calcule 1 × 5 = 5 centaines, puis ajoute la centaine retenue : 5 + 1 = 6 centaines. Écris 6 dans la colonne des centaines.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Mettre en évidence la centaine, le multiplicateur et la retenue à ajouter."
+        }
+      },
+      {
+        "eventRef": "complete",
+        "explanation": "Nous obtenons 6 centaines, 3 dizaines et 0 unité, soit 630 feuilles. Vérifions en décomposant 126 : 100 × 5 = 500, 20 × 5 = 100 et 6 × 5 = 30. Donc 500 + 100 + 30 = 630.",
+        "visualAid": {
+          "kind": "place-value",
+          "description": "Afficher le résultat 630 en conservant le zéro des unités."
+        }
+      }
+    ]
+  }
+]
