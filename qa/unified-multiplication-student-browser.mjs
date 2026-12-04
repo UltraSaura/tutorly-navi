@@ -333,6 +333,27 @@ try {
     console.log('PASS multi-row 24 × 13 partial products, addition checkpoints and carry concealment');
   }
 
+  // Preserve a zero place while a carry crosses it in ordinary multiplication.
+  {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
+    const context = multiplicationEventsFor(105, 4);
+    await openFirstCheckpoint(page, '105 × 4', 'guided');
+    for (let index = 0; index < context.steps.length; index += 1) {
+      if (index > 0) await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+      const step = context.steps[index];
+      assert.equal(await page.locator(`[data-testid="multiplicand-row"] [data-position="${step.column}"]`).getAttribute('data-digit-value'), String(step.digit));
+      await solveEventChecks(page, step, 4);
+      if (step.column === 1) {
+        assert.equal(await page.locator('[data-testid="multiplicand-row"] [data-position="1"]').innerText(), '0');
+        assert.equal(await page.locator('[data-testid="partial-product-0"] [data-position="1"]').innerText(), '2');
+      }
+    }
+    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    assert.equal(await page.getByTestId('multiplication-final-result').innerText(), '105 × 4 = 420');
+    await page.close();
+    console.log('PASS zero-place preservation and carry across zero in 105 × 4');
+  }
+
   // Repeated struggle offers, but does not reveal, a demonstration. The student explicitly requests it;
   // the next smaller intensive checkpoints are answered independently.
   {
