@@ -582,6 +582,7 @@ function DivisionCheckpointHelp({ divisor, step, showMethod, onShowMethod, canDe
 }) {
   const [factor, setFactor] = useState<number | null>(null);
   const [rounds, setRounds] = useState(0);
+  const [demonstrationRevealed, setDemonstrationRevealed] = useState(false);
   return (
     <div className="mt-3 space-y-3 text-sm">
       <Button type="button" variant="outline" size="sm" aria-expanded={showMethod} onClick={onShowMethod}>Je ne comprends pas la méthode</Button>
@@ -604,7 +605,10 @@ function DivisionCheckpointHelp({ divisor, step, showMethod, onShowMethod, canDe
         </div>
         {factor !== null && <p className="mt-2" role="status">{factor} × {divisor} = {factor * divisor}</p>}
       </details>
-      {canDemonstrate && <Button type="button" size="sm" variant="outline" onClick={onDemonstrate}>Voir une démonstration guidée</Button>}
+      {canDemonstrate && !demonstrationRevealed && <Button type="button" size="sm" variant="outline" onClick={() => { setDemonstrationRevealed(true); onDemonstrate(); }}>Voir une démonstration guidée</Button>}
+      {demonstrationRevealed && <p className="rounded-md bg-amber-50 p-3 text-sm leading-6" data-testid="guided-demonstration">
+        {step.quotientDigit} jetons ont été distribués dans chacune des {divisor} parts : {step.quotientDigit} × {divisor} = {step.product}. Il reste {step.remainder} jeton{step.remainder === 1 ? '' : 's'} à répartir.
+      </p>}
     </div>
   );
 }
