@@ -69,14 +69,7 @@ function makeLabels(label: string, locale = 'fr'): Record<string, string> {
 
 // ----- Fetch & build bundle from DB -----
 async function fetchBundleFromDb(): Promise<CurriculumBundle> {
-  const [
-    { data: countries },
-    { data: levels },
-    { data: subjects },
-    { data: domains },
-    { data: subdomains },
-    { data: objectiveLevels },
-  ] = await Promise.all([
+  const responses = await Promise.all([
     supabase.from('countries').select('code, name').order('name'),
     supabase.from('school_levels').select('country_code, level_code, level_name, sort_order').order('sort_order'),
     supabase.from('subjects').select('id, slug, name, language, country_code, color_scheme, icon_name, is_active, order_index').eq('is_active', true).order('order_index'),
@@ -85,6 +78,22 @@ async function fetchBundleFromDb(): Promise<CurriculumBundle> {
     // distinct objective levels per subject — drives which levels appear under each subject
     supabase.from('objectives').select('level, subject_id_uuid'),
   ]);
+  const failedQuery = responses.find((response) => response.error);
+  if (failedQuery?.error) throw failedQuery.error;
+  const [countriesResult, levelsResult, subjectsResult, domainsResult, subdomainsResult, objectiveLevelsResult] = responses;
+  const countries = countriesResult.data ?? [];
+  const levels = levelsResult.data ?? [];
+  const subjects = subjectsResult.data ?? [];
+  const domains = domainsResult.data ?? [];
+  const subdomains = subdomainsResult.data ?? [];
+  const objectiveLevels = objectiveLevelsResult.data ?? [];
+
+  // Do not replace the bundled fallback with a seemingly successful but
+  // incomplete response. In particular, a missing objectives response would
+  // make every level selector appear empty.
+  if (!countries.length || !levels.length || !subjects.length || !objectiveLevels.length) {
+    throw new Error('Incomplete curriculum response');
+  }
 
   const subjectsByCountry = new Map<string, any[]>();
   (subjects || []).forEach(s => {
@@ -194,6 +203,10 @@ async function fetchBundleFromDb(): Promise<CurriculumBundle> {
       };
     });
 
+  if (!builtCountries.length || builtCountries.some((country) => country.levels.length === 0)) {
+    throw new Error('Curriculum levels could not be built');
+  }
+
   return {
     version: '2.0.0-db',
     schema: 'curriculum-v2',
@@ -207,7 +220,7 @@ async function fetchBundleFromDb(): Promise<CurriculumBundle> {
  */
 export async function primeCurriculumBundle(force = false): Promise<CurriculumBundle> {
   if (primingPromise && !force) return primingPromise;
-  primingPromise = (async () => {
+  const request = (async () => {
     try {
       const bundle = await fetchBundleFromDb();
       cachedBundle = bundle;
@@ -218,7 +231,13 @@ export async function primeCurriculumBundle(force = false): Promise<CurriculumBu
       return cachedBundle;
     }
   })();
-  return primingPromise;
+  primingPromise = request;
+  void request.then(() => {
+    // Let later mounts retry after transient errors instead of sharing a
+    // permanently cached failed or partial load.
+    if (primingPromise === request) primingPromise = null;
+  });
+  return request;
 }
 
 // ===== Public synchronous API (unchanged signatures) =====
