@@ -17,9 +17,9 @@ BEGIN
       'teachingMethod','place-value-column','mathematicalConvention','French written multiplication with place-value columns and carries','difficultyBand','two-digit-by-one-digit'),
     'canonicalExample',jsonb_build_object('operation','multiplication','expression','33 × 4','left',33,'right',4),
     'events',jsonb_build_array(
-      jsonb_build_object('eventRef','intro','explanation','Nous allons poser 33 × 4.'),
+      jsonb_build_object('eventRef','intro','explanation','Nous allons poser 33 × 4 avec des objets contenant plusieurs unités.'),
       jsonb_build_object('eventRef','multiplication:digit:row0:column0','explanation','3 × 4 = 12 unités; je pose 2 et je reporte 1 dizaine.','question','Combien font 3 × 4 ?'),
-      jsonb_build_object('eventRef','multiplication:digit:row0:column1','explanation','3 × 4 = 12 dizaines. 12 + 1 = 13 dizaines; je reporte 1 centaine.'),
+      jsonb_build_object('eventRef','multiplication:digit:row0:column1','explanation','Maintenant, 3 × 4 = 12 dizaines. 12 + 1 = 13 dizaines; je reporte 1 centaine.'),
       jsonb_build_object('eventRef','complete','explanation','Le produit est 132.')));
   INSERT INTO public.pedagogical_example_library(example_signature,exercise_family,teaching_method,country_code,curriculum_key,curriculum_version,grade_level,language,
     learning_objective_id,learning_objective,difficulty_band,mathematical_convention,artifact_schema_version,artifact_kind,artifact,validation_status)
@@ -30,6 +30,16 @@ BEGIN
   IF row_status <> 'technical_validated' THEN RAISE EXCEPTION 'import status incorrect'; END IF;
   SELECT count(*) INTO row_count FROM public.pedagogical_example_library WHERE validation_status='approved';
   IF row_count <> 0 THEN RAISE EXCEPTION 'import auto-approved content'; END IF;
+  -- The unresolved-token guard must reject actual NaN text, not ordinary French words containing "nan".
+  BEGIN
+    INSERT INTO public.pedagogical_example_library(example_signature,exercise_family,teaching_method,country_code,curriculum_key,curriculum_version,grade_level,language,
+      learning_objective_id,learning_objective,difficulty_band,mathematical_convention,artifact_schema_version,artifact_kind,artifact,validation_status)
+    SELECT '33*4',exercise_family,teaching_method,country_code,curriculum_key,curriculum_version,grade_level,language,learning_objective_id,learning_objective,difficulty_band,
+      mathematical_convention,artifact_schema_version,artifact_kind,jsonb_set(artifact,'{events,0,explanation}',to_jsonb('Unresolved NaN placeholder.'::text)),'technical_validated'
+    FROM public.pedagogical_example_library WHERE example_signature='33*4';
+    RAISE EXCEPTION 'unresolved NaN placeholder unexpectedly accepted';
+  EXCEPTION WHEN check_violation THEN NULL;
+  END;
   INSERT INTO public.pedagogical_example_library(example_signature,exercise_family,teaching_method,country_code,curriculum_key,curriculum_version,grade_level,language,
     learning_objective_id,learning_objective,difficulty_band,mathematical_convention,artifact_schema_version,artifact_kind,artifact,validation_status)
   SELECT example_signature,exercise_family,teaching_method,country_code,curriculum_key,curriculum_version,grade_level,language,learning_objective_id,learning_objective,difficulty_band,
