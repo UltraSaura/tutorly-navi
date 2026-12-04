@@ -7,6 +7,7 @@ const dir = process.env.QA_SCREENSHOT_DIR || 'qa/screenshots';
 await fs.mkdir(dir, { recursive: true });
 const browser = await chromium.launch();
 const examples = ['33 × 4', '242 × 46', '247 + 185', '758 + 496', '326 − 157', '502 − 178', '84 ÷ 7', '347 ÷ 6', '1256 ÷ 12'];
+const reviewArtifacts = JSON.parse(await fs.readFile('src/features/explanations/fixtures/cm1-multiplications-review-batch.json', 'utf8'));
 const unresolved = /\b(?:undefined|null|NaN)\b|\{\{[^}]+\}\}|\$\{[^}]+\}/i;
 
 function answerFor(question) {
@@ -55,7 +56,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: width < 500 ? 812 : 900 } });
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
-    await page.goto(`${base}/dev/stuwy-explain-unified`);
+    await page.goto(`${base}/dev/stuwy-explain-unified`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-explain-prototype').waitFor();
     await page.getByRole('button', { name: 'Suivant', exact: true }).waitFor();
     await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
@@ -211,7 +212,7 @@ try {
     const page = await browser.newPage({ viewport: { width, height: width < 500 ? 844 : 900 } });
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
-    await page.goto(`${base}/dev/stuwy-explain-unified`);
+    await page.goto(`${base}/dev/stuwy-explain-unified`, { waitUntil: 'domcontentloaded' });
 
     await page.getByRole('button', { name: /12,35 \+ 2/ }).click();
     await page.getByTestId('unified-number-explain').waitFor();
@@ -426,6 +427,88 @@ try {
     console.log(`PASS ${width}px: arithmetic, fractions, decimals, percentages, proportions; checkpoints, remediation, hint paths, result privacy and responsive overflow`);
     await page.close();
   }
+
+  for (const artifact of reviewArtifacts) {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const apiMethods = [];
+    await page.route('**/rest/v1/**', async route => {
+      apiMethods.push(route.request().method());
+      if (route.request().method() !== 'GET') return route.abort();
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    });
+    await page.route('**/functions/v1/**', route => route.abort());
+    await page.goto(`${base}/dev/stuwy-explain-unified?review=${artifact.artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('cm1-artifact-review').waitFor();
+    await page.getByTestId('unified-checkpoint').waitFor();
+    assert.match(await page.getByTestId('teaching-content-provenance').textContent(), /contenu externe validé/i);
+    assert.equal(await page.getByTestId('unified-teacher-text').getAttribute('data-content-source'), 'external-validated');
+    const authoredFirstEvent = artifact.events.find(event => event.eventRef === 'multiplication:digit:row0:column0');
+    assert.equal(await page.getByTestId('unified-teacher-text').textContent(), authoredFirstEvent.explanation);
+    assert.equal(await page.getByTestId('unified-checkpoint-question').textContent(), authoredFirstEvent.question);
+    assert.match(await page.getByTestId('review-artifact-metadata').textContent(), new RegExp(artifact.metadata.learningObjective));
+    assert.match(await page.getByTestId('cm1-artifact-review').textContent(), /contenu technique, non approuvé/i);
+    assert.equal(await page.getByTestId('unified-hint').count(), 0, 'authored hints stay hidden until requested');
+    assert.equal(await page.locator('[data-testid="partial-product-0"]').count(), 0, 'checkpoint result stays hidden before a response');
+    assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 4/);
+    const firstAnswer = artifact.canonicalExample.left % 10 * artifact.canonicalExample.right;
+    await submit(page, firstAnswer + 1);
+    assert.equal(await page.getByTestId('unified-feedback').textContent(), authoredFirstEvent.remediation.tooHigh);
+    await page.getByRole('button', { name: /Indice/ }).click();
+    assert.equal(await page.getByTestId('unified-hint').textContent(), authoredFirstEvent.hints[0]);
+    await page.getByRole('button', { name: /Indice/ }).click();
+    assert.equal(await page.getByTestId('unified-hint').textContent(), authoredFirstEvent.hints[1]);
+    await submit(page, firstAnswer - 1);
+    await page.getByTestId('show-guided-demonstration').click();
+    assert.equal((await page.getByTestId('guided-demonstration').locator('p').textContent()).trim(), authoredFirstEvent.remediation.afterRepeatedErrors);
+    assert.equal(await page.getByLabel('Aide simulée').inputValue(), 'intensive');
+    await page.getByLabel('Aide simulée').selectOption('guided');
+    await page.waitForFunction(() => document.querySelector('[data-testid="multiplication-checkpoint-progress"]')?.textContent?.includes('1 / 1'));
+    assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
+    await page.getByLabel('Aide simulée').selectOption('independent');
+    await page.waitForFunction(() => document.querySelector('[data-testid="multiplication-checkpoint-progress"]')?.textContent?.includes('1 / 1'));
+    assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
+    assert.ok(apiMethods.every(method => method === 'GET'), `synthetic review attempted a database write: ${apiMethods.join(',')}`);
+    await page.close();
+  }
+  console.log(`PASS provider-free review: ${reviewArtifacts.length} exact CM1 artifacts, authored teacher copy/checkpoint/hints/remediation, answer concealment, intensive checkpoints and no database writes`);
+
+  for (const width of [320, 375, 390, 447, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: width < 500 ? 844 : 900 } });
+    await page.route('**/rest/v1/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+    await page.route('**/functions/v1/**', route => route.abort());
+    await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('unified-checkpoint-question').waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `review selector overflow at ${width}px`);
+    assert.ok(await page.getByLabel('Ta réponse').isVisible(), `answer controls not visible at ${width}px`);
+    assert.ok(await page.getByTestId('unified-math-board').isVisible(), `math board not visible at ${width}px`);
+    await page.close();
+  }
+  console.log('PASS provider-free CM1 review layout at 320, 375, 390, 447, and 1280px');
+
+  {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    await page.route('**/rest/v1/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
+    await page.route('**/functions/v1/**', route => route.abort());
+    await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[0].artifactId}&mode=independent`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('unified-checkpoint-question').waitFor();
+    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    await submit(page, 12);
+    for (let count = 0; count < 10 && await page.getByTestId('unified-complete').count() === 0; count += 1) {
+      if (await page.getByTestId('unified-checkpoint').count()) {
+        const question = await page.getByTestId('unified-checkpoint-question').textContent();
+        await submit(page, answerFor(question));
+      } else {
+        await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+      }
+    }
+    await page.getByTestId('unified-complete').waitFor();
+    await page.getByRole('button', { name: 'Retourner à mon exercice original' }).click();
+    assert.equal(await page.getByTestId('simulated-original-homework').count(), 1);
+    assert.match(await page.getByTestId('simulated-original-homework').textContent(), /44 × 9/);
+    assert.doesNotMatch(await page.getByTestId('simulated-original-homework').textContent(), /396/);
+    await page.close();
+  }
+  console.log('PASS simulated original-homework return: expression is restored without displaying its answer or recording learner data');
 } finally {
   await browser.close();
 }
