@@ -24,7 +24,7 @@ export function FamilyRouteBoundary({ children }: { children: React.ReactNode })
   const teacherRoute = requestingTeacherRoute && (canAccessTeacherPortal || teacherLoading);
   const chooser = pathname === '/family';
   const forbidden = family.isFamily && Boolean(family.activeProfile) &&
-    (chooser || (family.activeProfile?.kind === 'parent' && !parentRoute && !joiningClass && !adminRoute && !teacherRoute) ||
+    (chooser || (family.activeProfile?.kind === 'parent' && !parentRoute && !joiningClass && !adminRoute && !requestingTeacherRoute) ||
       (family.activeProfile?.kind === 'child' && (parentRoute || pathname.startsWith('/admin') || pathname.startsWith('/teacher') || pathname === '/management')));
   useEffect(() => {
     if (forbidden && !loading && !busy) void switchProfile().catch(() => {});
