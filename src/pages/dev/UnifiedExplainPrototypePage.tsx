@@ -20,7 +20,7 @@ import { geometryTeachingFixtures } from '@/features/explanations/geometryTeachi
 import { existingMathActivityExamples } from '@/features/explanations/unifiedExistingMathActivity';
 import { UnifiedExistingMathActivitySession } from '@/features/explanations/UnifiedExistingMathActivitySession';
 import { isUnifiedNumberExpression } from '@/features/explanations/unifiedNumberEngine';
-import { resolveLibraryFirstExample, retrieveApprovedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
+import { resolveLibraryFirstExample, retrieveApprovedUnifiedFractionAdditionArtifact, retrieveApprovedUnifiedTeachingArtifact, type ApprovedFractionAdditionArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum, type StepNarration } from '@/features/explanations/unifiedTeachingNarration';
 
@@ -300,25 +300,56 @@ function UnifiedArithmeticExplainSession(props: UnifiedExplainSessionProps = {})
   return <UnifiedExplainSessionCore {...props} initialExpression={resolution.expression} preloadedArtifact={resolution.artifact} resolvedArtifactMetadata={resolution.metadata} />;
 }
 
+function UnifiedFractionLibrarySession(props: UnifiedExplainSessionProps) {
+  const context = props.studentContext;
+  const expression = props.originalHomeworkText
+    ? extractExpressionFromText(props.originalHomeworkText) ?? props.initialExpression ?? ''
+    : props.initialExpression ?? '';
+  const key = `${context?.learnerId ?? ''}:${context?.topicId ?? ''}:${context?.objectiveId ?? ''}:${expression}:${context?.language ?? 'fr'}`;
+  const [resolution, setResolution] = useState<{ key: string; artifact: ApprovedFractionAdditionArtifact | null } | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (!context?.learnerId || !context.topicId || !context.objectiveId || !expression) {
+      setResolution({ key, artifact: null });
+      return () => { active = false; };
+    }
+    setResolution(null);
+    void retrieveApprovedUnifiedFractionAdditionArtifact({
+      learnerId: context.learnerId,
+      originalExpression: expression,
+      language: context.language,
+      topicId: context.topicId,
+      objectiveId: context.objectiveId,
+    }).then(hit => { if (active) setResolution({ key, artifact: hit?.artifact ?? null }); })
+      .catch(() => { if (active) setResolution({ key, artifact: null }); });
+    return () => { active = false; };
+  }, [key, context?.learnerId, context?.topicId, context?.objectiveId, context?.language, expression]);
+
+  if (!resolution || resolution.key !== key) return <div className="p-4 text-sm" role="status">{context?.language === 'fr' ? 'Recherche d’un exemple de fractions approuvé…' : 'Looking for an approved fraction example…'}</div>;
+  if (!resolution.artifact) return <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-slate-900" data-testid="fraction-artifact-unavailable">
+    <h2 className="font-bold">{context?.language === 'fr' ? 'Aucun exemple de fractions approuvé ne correspond à cet élève.' : 'No approved fraction example matches this learner.'}</h2>
+    <p className="mt-2 text-sm leading-6">{context?.language === 'fr' ? 'Aucun contenu de démonstration local ne sera présenté dans un parcours élève.' : 'Local demonstration content is not shown in a learner session.'}</p>
+    {props.onRetryOriginal && <Button type="button" className="mt-3" onClick={props.onRetryOriginal}>{context?.language === 'fr' ? 'Retourner à l’exercice original' : 'Return to the original exercise'}</Button>}
+  </section>;
+  return <UnifiedFractionExplainSession {...props} authoredArtifact={resolution.artifact} />;
+}
+
 /** Route supported fraction tasks through the same unified explanation entry point. */
 export function UnifiedExplainSession(props: UnifiedExplainSessionProps = {}) {
   const expression = props.initialExpression?.trim() ?? '';
+  const originalFractionExpression = isFractionExplainExpression(expression)
+    ? expression
+    : props.originalHomeworkText?.match(/\d+\s*\/\s*\d+\s*\+\s*\d+\s*\/\s*\d+/)?.[0];
   if (shouldUseGeometryArtifactSession(expression, Boolean(props.studentContext))) return <UnifiedGeometryArtifactSession key={props.initialExpression} {...props} />;
   // Keep the mature development demonstrations available for non-fixture tasks.
   // Real learners always use the authenticated approved-library lookup.
   if (shouldUsePhase7ArtifactSession(expression, Boolean(props.studentContext))) return <UnifiedPhase7ArtifactSession key={props.initialExpression} {...props} />;
   if (shouldUseExistingMathActivityDemo(expression, Boolean(props.studentContext))) return <UnifiedExistingMathActivitySession key={props.initialExpression} {...props} />;
   if (isAdvancedFractionExpression(props.initialExpression ?? '')) return <UnifiedFractionOperationsSession key={props.initialExpression} {...props} />;
-  if (isFractionExplainExpression(props.initialExpression ?? '')) {
-    if (props.studentContext) {
-      const french = props.studentContext.language === 'fr';
-      return <section className="rounded-2xl border border-amber-200 bg-amber-50 p-5 text-slate-900" data-testid="fraction-artifact-unavailable">
-        <h2 className="font-bold">{french ? 'Aucun exemple de fractions approuvé n’est disponible pour cet élève.' : 'No approved fraction example is available for this learner.'}</h2>
-        <p className="mt-2 text-sm leading-6">{french ? 'Le prototype utilise un contenu de démonstration local. Il ne sera proposé à un élève qu’après validation pédagogique et compatibilité avec son curriculum dans la bibliothèque existante.' : 'This prototype uses local demonstration content. It will only be offered to learners after pedagogical approval and curriculum compatibility in the existing library.'}</p>
-        {props.onRetryOriginal && <Button type="button" className="mt-3" onClick={props.onRetryOriginal}>{french ? 'Retourner à l’exercice original' : 'Return to the original exercise'}</Button>}
-      </section>;
-    }
-    return <UnifiedFractionExplainSession key={props.initialExpression} {...props} />;
+  if (originalFractionExpression && isFractionExplainExpression(originalFractionExpression)) {
+    const fractionProps = { ...props, initialExpression: originalFractionExpression };
+    if (props.studentContext) return <UnifiedFractionLibrarySession key={originalFractionExpression} {...fractionProps} />;
+    return <UnifiedFractionExplainSession key={originalFractionExpression} {...fractionProps} />;
   }
   if (isUnifiedNumberExpression(props.initialExpression ?? '')) {
     return <UnifiedNumberExplainSession key={props.initialExpression} {...props} />;

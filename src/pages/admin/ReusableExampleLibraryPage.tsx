@@ -11,7 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { __reusableExampleLibraryTest, validateReusableArtifact } from '@/services/reusableExampleLibrary';
 import type { GroupedRetryPractice } from '@/types/chat';
 import type { OperationType } from '@/utils/operationTypeDetector';
-import { buildUnifiedArtifactDraft, validateImportedUnifiedTeachingArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
+import { buildUnifiedArtifactDraft, expandArtifactImportPayload, prepareUnifiedArtifactImportBatch, validateImportedUnifiedTeachingArtifact, type ArtifactImportPreviewItem, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import type { VersionedUnifiedTeachingArtifact } from '@/features/explanations/unifiedTeachingArtifact';
 
 type ExampleRowBase = {
@@ -54,8 +54,10 @@ export default function ReusableExampleLibraryPage() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editJson, setEditJson] = useState('');
   const [importJson, setImportJson] = useState('');
-  const [importArtifact, setImportArtifact] = useState<VersionedUnifiedTeachingArtifact | null>(null);
-  const [importIssues, setImportIssues] = useState<string[]>([]);
+  const [importFiles, setImportFiles] = useState<File[]>([]);
+  const [importPreview, setImportPreview] = useState<ArtifactImportPreviewItem[]>([]);
+  const [previewingImport, setPreviewingImport] = useState(false);
+  const [importingBatch, setImportingBatch] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [libraryState, setLibraryState] = useState<'loading' | 'ready' | 'not_activated' | 'error'>('loading');
 
@@ -173,53 +175,89 @@ export default function ReusableExampleLibraryPage() {
 
   const previewImport = async () => {
     setError(null);
+    setPreviewingImport(true);
     try {
-      const parsed: unknown = JSON.parse(importJson);
-      const checked = validateImportedUnifiedTeachingArtifact(parsed);
-      const issues = [...checked.issues];
-      if (checked.artifact?.metadata.objectiveId) {
-        const { data: objective, error: objectiveError } = await supabase.from('objectives').select('id,id_new').or(`id.eq.${checked.artifact.metadata.objectiveId},id_new.eq.${checked.artifact.metadata.objectiveId}`).maybeSingle();
-        if (objectiveError) issues.push('The curriculum objective could not be verified against the existing catalogue.');
-        else if (!objective) issues.push('The supplied objective ID does not exist in the curriculum catalogue.');
+      const inputs: Array<{ source: string; value?: unknown; parseError?: string }> = [];
+      const sources = importFiles.length
+        ? await Promise.all(importFiles.map(async (file) => ({ name: file.name, text: await file.text() })))
+        : [{ name: 'Pasted JSON', text: importJson }];
+      for (const source of sources) {
+        try {
+          const parsed: unknown = JSON.parse(source.text);
+          inputs.push(...expandArtifactImportPayload(source.name, parsed));
+        } catch (parseError) {
+          inputs.push({ source: source.name, parseError: parseError instanceof Error ? parseError.message : 'Invalid JSON' });
+        }
       }
-      setImportArtifact(checked.artifact);
-      setImportIssues(issues);
-    } catch (parseError) {
-      setImportArtifact(null);
-      setImportIssues([parseError instanceof Error ? parseError.message : 'Invalid JSON']);
+      let prepared = prepareUnifiedArtifactImportBatch(inputs, rows);
+      const objectiveIds = [...new Set(prepared.filter(item => item.status === 'valid').map(item => item.artifact?.metadata.objectiveId).filter((id): id is string => Boolean(id)))];
+      if (objectiveIds.length) {
+        const { data: objectives, error: objectiveError } = await supabase.from('objectives').select('id,id_new').or(objectiveIds.map(id => `id.eq.${id},id_new.eq.${id}`).join(','));
+        const knownIds = new Set((objectives ?? []).flatMap(objective => [objective.id, objective.id_new].filter((id): id is string => Boolean(id))));
+        prepared = prepared.map(item => {
+          if (item.status !== 'valid' || !item.artifact?.metadata.objectiveId) return item;
+          const id = item.artifact.metadata.objectiveId;
+          const objectiveExists = objectiveError ? false : knownIds.has(id);
+          return objectiveExists ? item : {
+            ...item,
+            status: 'rejected' as const,
+            errors: [...item.errors, objectiveError ? 'The curriculum objective could not be verified against the existing catalogue.' : 'The supplied objective ID does not exist in the curriculum catalogue.'],
+          };
+        });
+      }
+      setImportPreview(prepared);
+    } finally {
+      setPreviewingImport(false);
     }
   };
 
-  const importValidatedArtifact = async () => {
-    if (!importArtifact || importIssues.length) return;
-    const metadata: UnifiedArtifactLibraryMetadata = importArtifact.metadata;
-    const prepared = buildUnifiedArtifactDraft(importArtifact);
-    if (!prepared.draft || prepared.issues.length) { setError(prepared.issues.join('; ') || 'The artifact failed validation.'); return; }
-    const signature = prepared.draft.example_signature;
-    const duplicate = rows.some((row) => row.artifact_kind === 'unified_teaching'
-      && row.example_signature === signature
-      && row.country_code === metadata.countryCode
-      && row.curriculum_key === metadata.curriculum
-      && row.curriculum_version === metadata.curriculumVersion
-      && row.grade_level === metadata.schoolLevel
-      && row.language === metadata.language
-      && row.learning_objective_id === (metadata.objectiveId ?? '')
-      && row.learning_objective === metadata.learningObjective
-      && row.teaching_method === metadata.teachingMethod
-      && row.mathematical_convention === metadata.mathematicalConvention
-      && row.difficulty_band === metadata.difficultyBand
-      && row.artifact_schema_version === importArtifact.schemaVersion);
-    if (duplicate) { setError('An artifact with this expression and complete educational metadata already exists.'); return; }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error: insertError } = await (supabase as any).from('pedagogical_example_library').insert(prepared.draft);
-    if (insertError) setError(insertError.message);
-    else { setImportJson(''); setImportArtifact(null); setImportIssues([]); await refresh(); }
+  const importValidatedArtifacts = async () => {
+    setError(null);
+    setImportingBatch(true);
+    const updated = [...importPreview];
+    for (let index = 0; index < updated.length; index += 1) {
+      const item = updated[index];
+      if (item.status !== 'valid' || !item.draft) continue;
+      try {
+        // The authenticated client preserves the existing content.write RLS path;
+        // the database trigger independently validates and forces a non-approved draft.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { error: insertError } = await (supabase as any).from('pedagogical_example_library').insert(item.draft);
+        if (insertError) {
+          updated[index] = { ...item, status: insertError.code === '23505' ? 'duplicate' : 'failed', errors: [...item.errors, insertError.code === '23505' ? 'A matching artifact was stored concurrently; no existing content was overwritten.' : insertError.message] };
+        } else updated[index] = { ...item, status: 'imported' };
+      } catch (insertError) {
+        updated[index] = { ...item, status: 'failed', errors: [...item.errors, insertError instanceof Error ? insertError.message : 'Import failed unexpectedly.'] };
+      }
+      setImportPreview([...updated]);
+    }
+    setImportingBatch(false);
+    await refresh();
   };
 
   return <div className="space-y-6">
     <PageMeta title="Reusable pedagogical examples" description="Review reusable, privacy-safe Stuwy teaching examples." />
     <div><h1 className="text-3xl font-bold">Reusable pedagogical examples</h1><p className="text-muted-foreground">Technical validation and human approval are separate. Original homework is never stored in this library.</p></div>
-    {hasPermission('content.write') && <Card><CardHeader><CardTitle>Import a ChatGPT UnifiedTeachingArtifact</CardTitle></CardHeader><CardContent className="space-y-3"><p className="text-sm text-muted-foreground">Paste the complete versioned JSON or select a .json file. The authored teaching text is preserved verbatim; import creates a technical-validation draft only.</p><input aria-label="Upload teaching artifact JSON" type="file" accept="application/json,.json" onChange={async event => { const file = event.target.files?.[0]; if (file) { const text = await file.text(); setImportJson(text); setImportArtifact(null); setImportIssues([]); } }} /><Textarea aria-label="Paste UnifiedTeachingArtifact JSON" className="min-h-56 font-mono text-xs" value={importJson} onChange={event => { setImportJson(event.target.value); setImportArtifact(null); setImportIssues([]); }} placeholder="Paste the full artifact JSON" /><div className="flex gap-2"><Button type="button" variant="outline" onClick={previewImport} disabled={!importJson.trim()}>Preview and validate</Button>{importArtifact && importIssues.length === 0 && <Button type="button" onClick={() => void importValidatedArtifact()}>Store technical draft</Button>}</div>{importIssues.length > 0 && <ul className="list-disc space-y-1 pl-5 text-sm text-destructive" role="alert">{importIssues.map(issue => <li key={issue}>{issue}</li>)}</ul>}{importArtifact && importIssues.length === 0 && <div className="rounded border p-3 text-sm" data-testid="unified-artifact-import-preview"><p className="font-semibold">{importArtifact.canonicalExample.expression} · {importArtifact.metadata.countryCode} · {importArtifact.metadata.curriculum} / {importArtifact.metadata.curriculumVersion} · {importArtifact.metadata.schoolLevel} · {importArtifact.metadata.language}</p><p>{importArtifact.metadata.learningObjective} · {importArtifact.metadata.teachingMethod} · {importArtifact.metadata.mathematicalConvention} · {importArtifact.metadata.difficultyBand}</p><div className="mt-3 space-y-2">{importArtifact.events.map(event => <div key={event.eventRef} className="rounded bg-muted/40 p-2"><p className="font-medium">{event.eventRef}</p><p>{event.explanation}</p>{event.question && <p className="mt-1">Question: {event.question}</p>}{event.hints?.map((hint, index) => <p key={`${event.eventRef}-hint-${index}`}>Hint: {hint}</p>)}{event.visualAid && <p>Visual: {event.visualAid.description}</p>}{event.remediation && <p>Remediation: {event.remediation.incorrect}</p>}</div>)}</div><Badge variant="outline">Technically valid · awaits pedagogical review</Badge></div>}</CardContent></Card>}
+    {hasPermission('content.write') && <Card>
+      <CardHeader><CardTitle>Import ChatGPT teaching artifacts</CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-sm text-muted-foreground">Paste one artifact or a JSON array, or select multiple .json files. Each item is validated independently. Imports create technical drafts only; pedagogical approval remains an individual human action.</p>
+        <input aria-label="Upload teaching artifact JSON files" type="file" accept="application/json,.json" multiple onChange={event => { setImportFiles(Array.from(event.target.files ?? [])); setImportJson(''); setImportPreview([]); }} />
+        <Textarea aria-label="Paste UnifiedTeachingArtifact JSON or array" className="min-h-56 font-mono text-xs" value={importJson} onChange={event => { setImportJson(event.target.value); setImportFiles([]); setImportPreview([]); }} placeholder="Paste one complete artifact or a JSON array of artifacts" />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" onClick={() => void previewImport()} disabled={previewingImport || (!importJson.trim() && importFiles.length === 0)}>{previewingImport ? 'Validating…' : 'Preview and validate batch'}</Button>
+          {importPreview.some(item => item.status === 'valid') && <Button type="button" onClick={() => void importValidatedArtifacts()} disabled={importingBatch}>{importingBatch ? 'Importing…' : `Import ${importPreview.filter(item => item.status === 'valid').length} valid draft(s)`}</Button>}
+        </div>
+        {importPreview.length > 0 && <section className="space-y-3 rounded border p-3" data-testid="unified-artifact-import-batch-preview" aria-label="Artifact batch preview">
+          <h2 className="font-semibold">Batch results: {importPreview.filter(item => item.status === 'imported').length} imported · {importPreview.filter(item => item.status === 'rejected').length} rejected · {importPreview.filter(item => item.status === 'duplicate').length} duplicate · {importPreview.filter(item => item.status === 'failed').length} failed · {importPreview.filter(item => item.status === 'valid').length} ready</h2>
+          {importPreview.map((item, index) => <article key={`${item.source}-${index}`} className="space-y-1 rounded bg-muted/30 p-3 text-sm" data-testid="artifact-import-item">
+            <div className="flex flex-wrap items-center gap-2"><strong>{item.artifactId || 'Missing artifact ID'}</strong><Badge variant={item.status === 'valid' || item.status === 'imported' ? 'outline' : 'destructive'}>{item.status === 'valid' ? 'technically valid draft' : item.status}</Badge><span className="text-muted-foreground">{item.source}</span></div>
+            <p>{item.grade || 'Grade missing'} · {item.objective || 'Objective missing'} · {item.operation || 'Operation missing'}</p>
+            {item.errors.length > 0 && <ul className="list-disc pl-5 text-destructive" aria-label={`Errors for ${item.artifactId || item.source}`}>{item.errors.map((message, errorIndex) => <li key={`${errorIndex}-${message}`}>{message}</li>)}</ul>}
+          </article>)}
+        </section>}
+      </CardContent>
+    </Card>}
     {error && libraryState !== 'error' && <p role="alert" className="rounded border border-destructive p-3 text-destructive">{error}</p>}
     <Card><CardHeader><CardTitle>Filters</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-4">
       <select aria-label="Validation status" value={status} onChange={(event) => setStatus(event.target.value)} className="rounded border bg-background px-3 py-2"><option value="all">All statuses</option><option value="technical_validated">Technically validated</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="inactive">Inactive</option></select>

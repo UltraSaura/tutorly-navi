@@ -47,6 +47,85 @@ export type UnifiedArtifactLibraryRow = {
   usage_count: number;
 };
 
+export type ArtifactImportInput = { source: string; value?: unknown; parseError?: string };
+export type ArtifactImportPreviewItem = {
+  source: string;
+  artifact: VersionedUnifiedTeachingArtifact | null;
+  artifactId: string;
+  grade: string;
+  objective: string;
+  operation: string;
+  status: 'valid' | 'rejected' | 'duplicate' | 'imported' | 'failed';
+  errors: string[];
+  draft: ReturnType<typeof buildUnifiedArtifactDraft>['draft'];
+};
+
+export function expandArtifactImportPayload(source: string, value: unknown): ArtifactImportInput[] {
+  return (Array.isArray(value) ? value : [value]).map((item, index) => ({
+    source: Array.isArray(value) ? `${source} · item ${index + 1}` : source,
+    value: item,
+  }));
+}
+
+function artifactDraftDuplicateKey(draft: NonNullable<ArtifactImportPreviewItem['draft']>) {
+  return [draft.example_signature, draft.artifact_kind, draft.artifact_schema_version, draft.exercise_family,
+    draft.teaching_method, draft.country_code, draft.curriculum_key, draft.curriculum_version, draft.grade_level,
+    draft.language, draft.learning_objective_id, draft.learning_objective, draft.mathematical_convention,
+    draft.difficulty_band].join('|');
+}
+
+export function prepareUnifiedArtifactImportBatch(
+  inputs: ArtifactImportInput[],
+  existingRows: UnifiedArtifactLibraryRow[],
+): ArtifactImportPreviewItem[] {
+  const seenKeys = new Set<string>();
+  const seenArtifactIds = new Set<string>();
+  for (const row of existingRows) {
+    if (row.artifact_kind !== 'unified_teaching') continue;
+    const built = buildUnifiedArtifactDraft(row.artifact);
+    if (built.draft) seenKeys.add(artifactDraftDuplicateKey(built.draft));
+    const id = (row.artifact as { artifactId?: unknown } | null)?.artifactId;
+    if (typeof id === 'string' && id.trim()) seenArtifactIds.add(id.trim());
+  }
+
+  return inputs.map((input) => {
+    const parsedId = input.value && typeof input.value === 'object' && 'artifactId' in input.value
+      ? String((input.value as { artifactId?: unknown }).artifactId ?? '') : '';
+    const checked = input.parseError
+      ? { artifact: null, issues: [input.parseError] }
+      : validateImportedUnifiedTeachingArtifact(input.value);
+    const artifact = checked.artifact;
+    const built = artifact ? buildUnifiedArtifactDraft(artifact) : { draft: null, issues: [] as string[] };
+    const errors = [...checked.issues, ...built.issues];
+    const draft = built.draft;
+    const metadata = artifact?.metadata;
+    const artifactId = metadata && artifact ? artifact.artifactId : parsedId;
+    let status: ArtifactImportPreviewItem['status'] = errors.length || !artifact || !draft ? 'rejected' : 'valid';
+    if (status === 'valid' && draft) {
+      const key = artifactDraftDuplicateKey(draft);
+      if (seenKeys.has(key) || (artifactId && seenArtifactIds.has(artifactId))) {
+        status = 'duplicate';
+        errors.push(seenArtifactIds.has(artifactId) ? 'Artifact ID already exists in this batch or library.' : 'Matching canonical example and educational metadata already exist in this batch or library.');
+      } else {
+        seenKeys.add(key);
+        if (artifactId) seenArtifactIds.add(artifactId);
+      }
+    }
+    const canonical = artifact?.canonicalExample as (Record<string, unknown> | undefined);
+    return {
+      source: input.source,
+      artifact,
+      artifactId,
+      grade: metadata?.schoolLevel ?? '',
+      objective: metadata?.learningObjective ?? '',
+      operation: String(canonical?.operation ?? canonical?.task ?? canonical?.family ?? ''),
+      status,
+      errors,
+      draft,
+    };
+  });
+}
+
 export function isUnifiedTeachingArtifact(value: unknown): value is VersionedUnifiedTeachingArtifact {
   if (!value || typeof value !== 'object') return false;
   const artifact = value as Partial<VersionedUnifiedTeachingArtifact>;
@@ -181,6 +260,12 @@ export function unifiedArtifactRowMatches(row: UnifiedArtifactLibraryRow, metada
   const checked = validateImportedUnifiedTeachingArtifact(row.artifact);
   if (checked.issues.length || !checked.artifact) return false;
   const artifact = checked.artifact;
+  const artifactMetadata = artifact.metadata;
+  if (artifactMetadata.countryCode !== row.country_code || artifactMetadata.curriculum !== row.curriculum_key
+    || artifactMetadata.curriculumVersion !== row.curriculum_version || artifactMetadata.schoolLevel !== row.grade_level
+    || artifactMetadata.language !== row.language || (artifactMetadata.objectiveId ?? '') !== row.learning_objective_id
+    || artifactMetadata.learningObjective !== row.learning_objective || artifactMetadata.teachingMethod !== row.teaching_method
+    || artifactMetadata.mathematicalConvention !== row.mathematical_convention || artifactMetadata.difficultyBand !== row.difficulty_band) return false;
   const built = buildUnifiedArtifactDraft(artifact).draft;
   if (!built || built.example_signature !== row.example_signature) return false;
   const normalize = (value: string) => value.replace(/[\s,]/g, '').toLowerCase();
@@ -191,8 +276,12 @@ export function unifiedArtifactRowMatches(row: UnifiedArtifactLibraryRow, metada
   }
   if (artifact.schemaVersion === 'stuwy.unified-teaching.v2') {
     const original = parseFractionAdditionExpression(originalExpression);
-    if (!original) return true;
-    return buildFractionAdditionEngine(original).resultExpression !== artifact.canonicalExample.expression;
+    if (!original) return false;
+    const example = parseFractionAdditionExpression(artifact.canonicalExample.expression);
+    if (!example) return false;
+    const originalResult = buildFractionAdditionEngine(original).total;
+    const exampleResult = buildFractionAdditionEngine(example).total;
+    return originalResult.numerator * exampleResult.denominator !== exampleResult.numerator * originalResult.denominator;
   }
   if(artifact.schemaVersion==='stuwy.unified-teaching.v4'){
     const original=parseUnifiedFractionExpression(originalExpression);if(!original)return true;
@@ -236,6 +325,44 @@ export async function retrieveApprovedUnifiedTeachingArtifact(input: {
     usage_count: data.usageCount ?? 0,
   } as UnifiedArtifactLibraryRow, resolvedMetadata, input.originalExpression)) return null;
   return { artifact: checked.artifact, metadata: resolvedMetadata };
+}
+
+export type ApprovedFractionAdditionArtifact = Extract<VersionedUnifiedTeachingArtifact, { schemaVersion: 'stuwy.unified-teaching.v2' }>;
+
+export async function retrieveApprovedUnifiedFractionAdditionArtifact(input: {
+  learnerId: string;
+  originalExpression: string;
+  language: 'fr' | 'en';
+  topicId: string;
+  objectiveId?: string;
+}): Promise<{ artifact: ApprovedFractionAdditionArtifact; metadata: UnifiedArtifactLibraryMetadata } | null> {
+  const { data, error } = await supabase.functions.invoke('ai-chat', {
+    body: {
+      requestMode: 'unifiedTeachingArtifactLookup',
+      language: input.language,
+      learnerId: input.learnerId,
+      originalExpression: input.originalExpression,
+      topicId: input.topicId,
+      objectiveId: input.objectiveId,
+    },
+  });
+  if (error || !data || data.unifiedTeachingArtifactUnavailable || data.providerCalls !== 0) return null;
+  const metadata = data.resolvedMetadata as UnifiedArtifactLibraryMetadata | undefined;
+  if (!metadata || metadata.language !== input.language || (input.objectiveId && metadata.objectiveId !== input.objectiveId)) return null;
+  const checked = validateImportedUnifiedTeachingArtifact(data.artifact);
+  if (!checked.artifact || checked.artifact.schemaVersion !== 'stuwy.unified-teaching.v2' || checked.issues.length) return null;
+  const row = {
+    ...data.metadata,
+    id: data.id,
+    artifact: checked.artifact,
+    artifact_kind: 'unified_teaching' as const,
+    validation_status: 'approved' as const,
+    quality_score: data.qualityScore ?? 0,
+    usage_count: data.usageCount ?? 0,
+  } as UnifiedArtifactLibraryRow;
+  return unifiedArtifactRowMatches(row, metadata, input.originalExpression)
+    ? { artifact: checked.artifact, metadata }
+    : null;
 }
 
 /** Provider-free cache lookup for v3 numerical artifacts; student context is resolved server-side. */

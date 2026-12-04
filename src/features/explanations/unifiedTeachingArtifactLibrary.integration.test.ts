@@ -1,13 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import fixture from './fixtures/multiplication-33x4.chatgpt.json';
 import fractionV4Fixture from './fixtures/fraction-subtraction-3-4-minus-1-4-v4.chatgpt.json';
-import { getUnifiedTeachingArtifactEvent, multiplicationDigitEventRef, type UnifiedTeachingArtifact } from './unifiedTeachingArtifact';
+import fractionV2Fixture from './fixtures/fraction-addition-3-4-plus-1-2.chatgpt.json';
+import { getUnifiedTeachingArtifactEvent, multiplicationDigitEventRef, type UnifiedFractionTeachingArtifact, type UnifiedTeachingArtifact } from './unifiedTeachingArtifact';
 import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
 import { buildUnifiedFractionTask, parseUnifiedFractionExpression } from './unifiedFractionOperations';
 import { isCompatibleApprovedAdvancedFractionRow } from './unifiedAdvancedFractionLookup';
 import type { UnifiedAdvancedFractionTeachingArtifact } from './unifiedTeachingArtifact';
 import {
   buildUnifiedArtifactDraft,
+  expandArtifactImportPayload,
+  prepareUnifiedArtifactImportBatch,
+  retrieveApprovedUnifiedFractionAdditionArtifact,
   retrieveApprovedUnifiedAdvancedFractionTeachingArtifact,
   retrieveApprovedUnifiedTeachingArtifact,
   resolveLibraryFirstExample,
@@ -29,6 +33,25 @@ function makeRow(status: UnifiedArtifactLibraryRow['validation_status'] = 'techn
 }
 
 describe('UnifiedTeachingArtifact library lifecycle without providers', () => {
+  it('previews mixed batch items, reports malformed artifacts, and marks repeated batch entries as duplicates', () => {
+    const items = expandArtifactImportPayload('pasted JSON', [authored, fractionV2Fixture, authored, null]);
+    const preview = prepareUnifiedArtifactImportBatch(items, []);
+    expect(preview.map(item => item.status)).toEqual(['valid', 'valid', 'duplicate', 'rejected']);
+    expect(preview[0]).toMatchObject({ artifactId: authored.artifactId, grade: authored.metadata.schoolLevel, operation: 'multiplication' });
+    expect(preview[1]).toMatchObject({ artifactId: 'chatgpt-fr-cm2-fraction-addition-3-4-plus-1-2-v1', operation: 'fraction-addition' });
+    expect(preview[2].errors[0]).toMatch(/already exists/i);
+    expect(preview[3].errors).toContain('invalid UnifiedTeachingArtifact schema');
+    expect(preview.slice(0, 2).every(item => item.draft?.validation_status === 'technical_validated')).toBe(true);
+    expect(preview.slice(0, 2).every(item => item.draft?.pedagogical_approved_at === null)).toBe(true);
+  });
+
+  it('detects an artifact already stored under the complete library identity', () => {
+    const stored = makeRow('approved');
+    const preview = prepareUnifiedArtifactImportBatch([{ source: 'one.json', value: authored }], [stored]);
+    expect(preview[0].status).toBe('duplicate');
+    expect(preview[0].errors).toContain('Artifact ID already exists in this batch or library.');
+  });
+
   it('imports the authored fixture verbatim as a technical draft, then retrieves it only after approval', () => {
     const built = buildUnifiedArtifactDraft(authored);
     expect(built.issues).toEqual([]);
@@ -89,6 +112,22 @@ describe('UnifiedTeachingArtifact library lifecycle without providers', () => {
       { requestMode: 'unifiedTeachingArtifactLookup', language: 'fr', learnerId: 'learner-b', originalExpression: '44 × 9', topicId: 'topic-id', objectiveId: metadata.objectiveId },
     ]);
     expect(invokeMock.mock.results.every(result => result.type === 'return')).toBe(true);
+  });
+
+  it('retrieves an approved v2 fraction-addition artifact and rejects expression/result collisions', async () => {
+    const artifact = fractionV2Fixture as unknown as UnifiedFractionTeachingArtifact;
+    const built = buildUnifiedArtifactDraft(artifact);
+    expect(built.issues).toEqual([]);
+    const meta = artifact.metadata;
+    const stored = { ...built.draft!, id: 'fraction-v2-stored', validation_status: 'approved' as const };
+    invokeMock.mockResolvedValue({ data: { artifact, metadata: stored, resolvedMetadata: meta, id: stored.id, qualityScore: 0, usageCount: 1, providerCalls: 0 }, error: null });
+    const request = { learnerId: 'learner-cm2', originalExpression: '2/5 + 1/5', language: 'fr' as const, topicId: 'topic-cm2', objectiveId: meta.objectiveId };
+    const hit = await retrieveApprovedUnifiedFractionAdditionArtifact(request);
+    expect(hit?.artifact).toEqual(artifact);
+    expect(invokeMock.mock.calls.at(-1)?.[1].body.requestMode).toBe('unifiedTeachingArtifactLookup');
+    expect(await retrieveApprovedUnifiedFractionAdditionArtifact({ ...request, originalExpression: '3/4 + 1/2' })).toBeNull();
+    expect(await retrieveApprovedUnifiedFractionAdditionArtifact({ ...request, originalExpression: '1/2 + 3/4' })).toBeNull();
+    expect(invokeMock.mock.calls.every(([, options]) => options.body.learnerId !== 'other-learner')).toBe(true);
   });
 
   it('fails safely when storage is not activated and never requests a provider fallback', async () => {
