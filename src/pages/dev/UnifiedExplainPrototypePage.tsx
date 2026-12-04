@@ -368,7 +368,7 @@ export default function UnifiedExplainPrototypePage() {
   const examples = ['33 × 4', '3/4 + 1/2', '3/4 − 1/4', '3/4 ? 2/3', '2/3 × 3/4', '3/4 ÷ 1/2', '6/8 en fraction simplifiée', '3/4 = ?/8', '7/4 en nombre mixte', '1 3/4 en fraction impropre', 'Placer 3/4 sur la droite', '12,35 + 2', '25 % de 80', '20 sur 80 en pourcentage', '80 après augmentation de 10 %', '80 après réduction de 10 %', '3 → 12 ; 5 → ?', '12 ÷ 3 pour une unité', 'Placer 1,25 sur la droite', 'Décomposer 12,35', '2,05 ? 2,5', '3/4 en écriture décimale', ...advancedActivityExamples, ...Object.keys(geometryTeachingFixtures)];
   return <div>
     <nav className="mx-auto flex max-w-5xl flex-wrap gap-2 px-4 pt-12 sm:pt-4" aria-label="Sélection du prototype pédagogique">
-      {examples.map(item=><Button key={item} type="button" size="sm" variant={example===item?'default':'outline'} onClick={()=>setExample(item)}>{prototypeCategory(item)} · {item}</Button>)}
+      {examples.map(item=><Button key={item} type="button" size="sm" variant={example===item?'default':'outline'} className="h-auto min-h-9 max-w-full whitespace-normal text-left" onClick={()=>setExample(item)}>{prototypeCategory(item)} · {item}</Button>)}
     </nav>
     <UnifiedExplainSession key={example} initialExpression={example} />
   </div>;

@@ -26,6 +26,7 @@ try {
     await page.getByRole('button', { name: 'Vérifier' }).click();
     await page.getByTestId('geometry-authored-completion').waitFor();
     assert.match(await page.getByTestId('geometry-authored-completion').innerText(), /Retourner à l’exercice original/);
+    assert.equal(await page.evaluate(() => document.querySelector('nav')?.scrollWidth), await page.evaluate(() => document.querySelector('nav')?.clientWidth), `prototype selector overflows at ${width}px`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `unexpected horizontal overflow at ${width}px`);
     assert.deepEqual(errors, [], `browser errors at ${width}px`);
     await page.screenshot({ path: `${dir}/phase8-geometry-distance-${width}.png`, fullPage: true });
