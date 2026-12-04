@@ -12,6 +12,13 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 const selectClass = 'w-full rounded-md border border-input bg-background px-3 py-2 text-sm';
+const currentDate = new Date();
+const currentSchoolYearStart = currentDate.getFullYear() - (currentDate.getMonth() < 8 ? 1 : 0);
+const schoolYears = Array.from({ length: 6 }, (_, index) => {
+  const start = currentSchoolYearStart - 2 + index;
+  return `${start}-${start + 1}`;
+});
+const currentSchoolYear = `${currentSchoolYearStart}-${currentSchoolYearStart + 1}`;
 
 export default function CreateClassForm({ onCancel }: { onCancel: () => void }) {
   const ui = useInterfaceTranslation();
@@ -101,9 +108,11 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
             </p>}
             <div className="space-y-2">
               <Label htmlFor="class-year">{ui('School year')}</Label>
-              <Input id="class-year" name="school_year" required placeholder="2026-2027" maxLength={9}
+              <select id="class-year" name="school_year" className={selectClass} required defaultValue={currentSchoolYear}
                 aria-invalid={yearError} aria-describedby={yearError ? 'class-year-error' : undefined}
-                onChange={() => setYearError(false)} />
+                onChange={() => setYearError(false)}>
+                {schoolYears.map((schoolYear) => <option key={schoolYear} value={schoolYear}>{schoolYear}</option>)}
+              </select>
               {yearError && <p id="class-year-error" role="alert">{ui('Enter two consecutive years, such as 2026-2027.')}</p>}
             </div>
           </fieldset>
