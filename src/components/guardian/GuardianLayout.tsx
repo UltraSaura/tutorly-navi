@@ -2,8 +2,9 @@ import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { useState } from 'react';
 import { Outlet, Navigate, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import { useGuardianAuth } from '@/hooks/useGuardianAuth';
+import { useTeacherAuth } from '@/hooks/useTeacherAuth';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
-import { Home, Users, FileText, Globe, Lightbulb, TrendingUp, CreditCard, Settings, Menu, LogOut, UserRound, ShieldCheck } from 'lucide-react';
+import { Home, Users, FileText, Globe, Lightbulb, TrendingUp, CreditCard, Settings, Menu, LogOut, UserRound, ShieldCheck, GraduationCap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
@@ -33,6 +34,7 @@ const GuardianLayout = () => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const { canAccessGuardianPortal, loading } = useGuardianAuth();
   const { canAccessAdmin } = useAdminAuth();
+  const { canAccessTeacherPortal } = useTeacherAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { toast } = useToast();
@@ -131,6 +133,23 @@ const GuardianLayout = () => {
             <span className="font-medium">{ui(item.title)}</span>
           </NavLink>
         ))}
+        {canAccessTeacherPortal && (
+          <NavLink
+            to="/teacher"
+            onClick={() => mobile && setIsMobileMenuOpen(false)}
+            className={({ isActive }) =>
+              cn(
+                "flex items-center gap-3 px-4 py-3 rounded-lg transition-colors",
+                isActive
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-accent hover:text-foreground"
+              )
+            }
+          >
+            <GraduationCap className="h-5 w-5" aria-hidden="true" />
+            <span className="font-medium">{ui("Teacher Portal")}</span>
+          </NavLink>
+        )}
         {canAccessAdmin && (
           <NavLink
             to="/admin"
