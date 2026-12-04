@@ -24,6 +24,23 @@ function answerFor(question) {
   return left - right;
 }
 
+function adaptiveMultiplicationAnswer(question, column) {
+  const placeNames = ['unités', 'dizaines', 'centaines'];
+  let carry = 0;
+  let intermediate = 0;
+  for (let position = 0; position <= column; position += 1) {
+    const digit = Number('33'.at(-1 - position));
+    intermediate = digit * 4 + carry;
+    carry = Math.floor(intermediate / 10);
+  }
+  const calculation = question.match(/combien font (\d+)\s*×\s*(\d+)(?:\s*\+\s*(\d+))?/i);
+  if (calculation) return String(Number(calculation[1]) * Number(calculation[2]) + Number(calculation[3] || 0));
+  if (/quelle retenue|combien d['’]unités/i.test(question)) return String(carry);
+  if (/quel chiffre des unités/i.test(question)) return String(intermediate % 10);
+  if (/quelle colonne/i.test(question)) return placeNames[column];
+  throw new Error(`Unsupported adaptive checkpoint question: ${question}`);
+}
+
 async function clickIfPresent(locator) {
   if (await locator.count()) await locator.click();
 }
@@ -71,27 +88,33 @@ try {
     await page.getByRole('button', { name: /Indice/ }).click();
     assert.match(await page.getByTestId('unified-hint').textContent(), /4 \+ 4 \+ 4/);
     await submit(page, expected + 1);
+    await page.getByTestId('show-guided-demonstration').click();
     assert.match(await page.getByTestId('guided-demonstration').textContent(), /dessine quatre groupes/i);
     assert.doesNotMatch(await page.getByTestId('guided-demonstration').textContent(), /\b12\b/);
-    await submit(page, expected);
-    assert.match(await page.getByTestId('unified-feedback').textContent(), /Correct : 12/);
+    await page.getByRole('button', { name: 'J’ai compris, continuer' }).click();
+    // Complete whichever deterministic checkpoints the adaptive assistance
+    // level presents; the level can ease again after independent success.
+    for (let count = 0; count < 20 && await page.getByTestId('unified-checkpoint-question').count(); count += 1) {
+      const adaptiveQuestion = await page.getByTestId('unified-checkpoint-question').textContent();
+      const activeCell = page.locator('[data-testid="multiplicand-row"] [data-active-digit="true"]');
+      const column = Number(await activeCell.getAttribute('data-position'));
+      const adaptiveAnswer = adaptiveMultiplicationAnswer(adaptiveQuestion, column);
+      await submit(page, adaptiveAnswer);
+      assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/i, `${adaptiveQuestion} should accept ${adaptiveAnswer}`);
+    }
     assert.equal((await page.locator('[data-testid="partial-product-0"]').textContent()).includes('2'), true);
     await page.getByRole('button', { name: 'Suivant', exact: true }).click();
     const carryNarration = await teacher.textContent();
-    const carryStatements = [
-      '3 × 4 = 12 dizaines',
-      '12 + 1 = 13 dizaines',
-      'Écris 3 dizaines',
-      'reporte 1 centaine',
-    ];
-    let previousStatementIndex = -1;
-    for (const statement of carryStatements) {
-      const statementIndex = carryNarration.indexOf(statement);
-      assert(statementIndex > previousStatementIndex, `carry explanation must present the multiplication, incoming carry, written digit, and outgoing carry in order; missing or out of order: ${statement}`);
-      previousStatementIndex = statementIndex;
-    }
+    const carryQuestion = await page.getByTestId('unified-checkpoint-question').textContent();
+    assert.match(carryQuestion, /3 × 4.*1 de retenue/i);
+    assert.match(carryNarration, /colonne des dizaines/i);
+    assert.match(carryNarration, /retenue reçue/i);
+    assert.doesNotMatch(carryNarration, /(?:=\s*13\b|(?:écris|inscris|note)\s+3\s+dizaines)/i, 'the checkpoint answer must remain concealed until the learner responds');
+    assert.equal(await page.locator('[data-testid="multiplicand-row"] [data-position="1"]').getAttribute('data-active-digit'), 'true');
     if (width === 1280) await page.screenshot({ path: `${dir}/unified-external-33x4-carry-desktop.png`, fullPage: true });
     else await page.screenshot({ path: `${dir}/unified-external-33x4-carry-mobile.png`, fullPage: true });
+    await submit(page, answerFor(carryQuestion));
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/i);
 
     for (const expression of examples.slice(1)) {
       await page.getByRole('button', { name: expression, exact: true }).click();
@@ -123,16 +146,28 @@ try {
     }
 
     await page.getByRole('button', { name: '242 × 46', exact: true }).click();
-    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
-    for (let frame = 0; frame < 5 && !(await page.getByTestId('unified-checkpoint').count()); frame++) {
-      await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    while ((await page.getByTestId('multiplication-assistance-mode').textContent()).includes('Pas à pas')) {
+      await page.getByRole('button', { name: 'Moins d’aide' }).click();
     }
-    assert.equal(await page.getByTestId('unified-checkpoint-question').textContent(), 'Combien font 2 × 6 ?');
-    await submit(page, 12);
-    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
-    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
-    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
-    assert.equal(await page.getByTestId('unified-checkpoint-question').textContent(), 'Combien font 2 × 4 ?');
+    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    await clickIfPresent(page.getByRole('button', { name: 'Reprendre' }));
+    let secondPartialProductCheckpointFound = false;
+    for (let frame = 0; frame < 40; frame += 1) {
+      const secondMultiplierDigit = page.locator('[data-testid="multiplier-row"] [data-position="1"]');
+      const question = page.getByTestId('unified-checkpoint-question');
+      if (await secondMultiplierDigit.getAttribute('data-active-digit') === 'true') {
+        if (await question.count()) assert.equal(await question.textContent(), 'Combien font 2 × 4 ?');
+        secondPartialProductCheckpointFound = true;
+        break;
+      }
+      if (await question.count()) await submit(page, answerFor(await question.textContent()));
+      else {
+        const next = page.getByRole('button', { name: 'Suivant', exact: true });
+        assert(await next.isEnabled(), 'partial-product timeline must remain navigable');
+        await next.click();
+      }
+    }
+    assert(secondPartialProductCheckpointFound, 'second multiplier digit highlight was not reached');
     assert.equal(await page.locator('[data-testid="multiplier-row"] [data-position="1"]').getAttribute('data-active-digit'), 'true', 'tens multiplier digit must be highlighted for the second partial product');
     assert.equal(await page.locator('[data-testid="multiplier-row"] [data-position="0"]').getAttribute('data-active-digit'), null, 'the units multiplier digit must not remain highlighted');
     await page.getByRole('button', { name: 'Fractions · 3/4 + 1/2', exact: true }).click();
