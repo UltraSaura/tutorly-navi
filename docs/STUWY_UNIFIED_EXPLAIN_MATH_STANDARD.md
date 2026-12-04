@@ -147,9 +147,10 @@ the digit arrays must not be reversed again during cell lookup. Each row uses
 the same centered grid origin and fixed digit-cell tracks so carry, operand,
 partial-product and final-sum cells share place-value centers.
 
-While a calculation event is active, its incoming carry remains visible above
-the active operand column. Advancing beyond that event removes the consumed
-carry before the next column is rendered. The current outgoing carry is shown
+While a calculation event is active, its incoming carry is visible above the
+active operand column except when that carry is itself the unanswered
+checkpoint. Advancing beyond the event removes a consumed carry before the
+next column is rendered. The current outgoing carry is shown
 in the next multiplicand column; a final carry beyond the operand is written
 as the leading partial-product digit. Carries in the final addition use their
 own row. Zero digits remain explicit. An unanswered checkpoint does not show
@@ -164,3 +165,15 @@ student layout is tested separately at 320, 375, 390, 447 and 1280px for
 column alignment, visible interaction controls, clipping, overlap and
 horizontal overflow. The three original CM1 artifacts remain unchanged and
 unapproved; their exact authored fixture is replayed through this renderer.
+
+## Phase 10C.3B — Adaptive written-multiplication checkpoints
+
+Checkpoint answers are derived from `buildMultiplicationEngine`; the authored teaching artifact remains unchanged. The generic reusable contract is `AdaptiveTeachingCheckpoint<TTarget, TEventKind>` in `src/features/explanations/multiplicationCheckpointEngine.ts`. It carries a stable identifier, deterministic event reference and index, typed target, expected answer, question, guidance and three progressive hints. The current domain adapter is `buildMultiplicationCheckpoints(engine, mode)`, whose target union covers multiplication facts, incoming carries, intermediate totals, written digits, outgoing carries, place value, partial products, and final column additions. This adapter currently implements multiplication only; other mathematical families are not claimed as supported by it.
+
+The session reads objective mastery through `getObjectiveMasterySnapshot(studentId, topicId, objectiveId)` in `src/lib/mastery.ts`, which uses the existing authenticated Supabase client and RLS. Recent evidence is read via `getLearningEvidenceSummary(studentId, topicId, { objectiveId, since })` in `src/services/learningEvidence.ts`. Missing or unavailable evidence chooses guided support; recent unresolved struggle selects intensive support; independent mode requires mastered objective state at 80% or higher and recent independent or transfer evidence. These choices affect only the current session and are not persisted as a student label.
+
+Evidence is written through existing `recordLearningEvidence`, scoped to the student/topic/objective and current session. Session-prefixed `dedupeKey`s prevent replay or repeated submissions from duplicating evidence. Independent and assisted correct responses, incorrect attempts, hints, requested demonstrations, guided completion, and transfer success use distinct event or evidence classes. Synthetic QA sessions do not write student records. The existing `onRetryOriginal` handoff returns to the submitted homework.
+
+An unanswered checkpoint keeps its deterministic answer, current result digit, and outgoing carry out of the rendered board. When an incoming carry itself is the target, the carry cell, board data attribute, and arithmetic narration conceal it until the student responds. Place-value checkpoints do not state the answer in the active digit's accessibility label. Automatic playback pauses at each pending student checkpoint; replay/back navigation retains completed checkpoint state without duplicate evidence.
+
+Knowledge transfer uses a short deterministic same-width multiplication candidate, rejects the teaching expression, original homework expression, and either matching result, and offers a retry-original action afterward. No candidate means no transfer exercise is shown. This is a fixed deterministic candidate set for the multiplication prototype, not a curriculum-wide exercise catalogue or a mandatory homework gate.
