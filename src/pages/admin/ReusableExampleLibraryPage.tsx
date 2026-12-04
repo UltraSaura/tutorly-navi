@@ -11,7 +11,7 @@ import { useAuth } from '@/context/AuthContext';
 import { __reusableExampleLibraryTest, validateReusableArtifact } from '@/services/reusableExampleLibrary';
 import type { GroupedRetryPractice } from '@/types/chat';
 import type { OperationType } from '@/utils/operationTypeDetector';
-import { buildUnifiedArtifactDraft, expandArtifactImportPayload, prepareUnifiedArtifactImportBatch, validateImportedUnifiedTeachingArtifact, type ArtifactImportPreviewItem, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
+import { buildUnifiedArtifactDraft, expandArtifactImportPayload, prepareUnifiedArtifactImportBatch, validateImportedUnifiedTeachingArtifact, verifyArtifactImportObjectives, type ArtifactImportPreviewItem, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import type { VersionedUnifiedTeachingArtifact } from '@/features/explanations/unifiedTeachingArtifact';
 
 type ExampleRowBase = {
@@ -189,22 +189,10 @@ export default function ReusableExampleLibraryPage() {
           inputs.push({ source: source.name, parseError: parseError instanceof Error ? parseError.message : 'Invalid JSON' });
         }
       }
-      let prepared = prepareUnifiedArtifactImportBatch(inputs, rows);
-      const objectiveIds = [...new Set(prepared.filter(item => item.status === 'valid').map(item => item.artifact?.metadata.objectiveId).filter((id): id is string => Boolean(id)))];
-      if (objectiveIds.length) {
+      const prepared = await verifyArtifactImportObjectives(prepareUnifiedArtifactImportBatch(inputs, rows), async (objectiveIds) => {
         const { data: objectives, error: objectiveError } = await supabase.from('objectives').select('id,id_new').or(objectiveIds.map(id => `id.eq.${id},id_new.eq.${id}`).join(','));
-        const knownIds = new Set((objectives ?? []).flatMap(objective => [objective.id, objective.id_new].filter((id): id is string => Boolean(id))));
-        prepared = prepared.map(item => {
-          if (item.status !== 'valid' || !item.artifact?.metadata.objectiveId) return item;
-          const id = item.artifact.metadata.objectiveId;
-          const objectiveExists = objectiveError ? false : knownIds.has(id);
-          return objectiveExists ? item : {
-            ...item,
-            status: 'rejected' as const,
-            errors: [...item.errors, objectiveError ? 'The curriculum objective could not be verified against the existing catalogue.' : 'The supplied objective ID does not exist in the curriculum catalogue.'],
-          };
-        });
-      }
+        return { ids: (objectives ?? []).flatMap(objective => [objective.id, objective.id_new].filter((id): id is string => Boolean(id))), error: objectiveError };
+      });
       setImportPreview(prepared);
     } finally {
       setPreviewingImport(false);

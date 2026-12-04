@@ -30,7 +30,8 @@
     "generate:assets": "node --experimental-strip-types exam-import/scripts/generate-assets.ts",
     "copy:mathlive": "mkdir -p public/mathlive/fonts public/mathlive/sounds && cp -R node_modules/mathlive/dist/fonts/* public/mathlive/fonts/ && cp -R node_modules/mathlive/dist/sounds/* public/mathlive/sounds/ && cp node_modules/mathlive/dist/mathlive-static.css public/mathlive/mathlive-static.css && cp node_modules/mathlive/dist/mathlive-fonts.css public/mathlive/mathlive-fonts.css",
     "postinstall": "npm run copy:mathlive",
-    "test": "vitest"
+    "test": "vitest",
+    "import:teaching-artifacts": "vite-node scripts/import-unified-teaching-artifacts.ts"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",
