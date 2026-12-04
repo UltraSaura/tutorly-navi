@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { useCurriculumSelector } from '@/hooks/useCurriculumSelector';
+import { SCHOOL_LEVELS } from '@/domain/schoolLevels';
 import { teacherClassesKey } from '@/hooks/useTeacherClasses';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,8 @@ const schoolYears = Array.from({ length: 6 }, (_, index) => {
   return `${start}-${start + 1}`;
 });
 const currentSchoolYear = `${currentSchoolYearStart}-${currentSchoolYearStart + 1}`;
+const generalistPrimaryLevels = SCHOOL_LEVELS.slice(0, 5).map(({ code, labelFr }) => ({ id: code, label: labelFr }));
+const generalistPrimaryLevelIds = new Set(generalistPrimaryLevels.map((level) => level.id));
 
 export default function CreateClassForm({ onCancel }: { onCancel: () => void }) {
   const ui = useInterfaceTranslation();
@@ -26,6 +29,14 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
   const queryClient = useQueryClient();
   const curriculum = useCurriculumSelector();
   const { countryCode, levelCode, subjectId } = curriculum.selection;
+  const levels = countryCode.toLowerCase() === 'fr'
+    ? [
+        ...generalistPrimaryLevels.map((primary) =>
+          curriculum.levels.find((level) => level.id.toLowerCase() === primary.id) ?? primary
+        ),
+        ...curriculum.levels.filter((level) => !generalistPrimaryLevelIds.has(level.id.toLowerCase())),
+      ]
+    : curriculum.levels;
   const generalistPrimary = countryCode.toLowerCase() === 'fr' && ['cp', 'ce1', 'ce2', 'cm1', 'cm2'].includes(levelCode.toLowerCase());
   const [yearError, setYearError] = useState(false);
   const create = useMutation({
@@ -93,7 +104,7 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
               <select id="class-level" className={selectClass} value={levelCode} required disabled={!countryCode}
                 onChange={(event) => curriculum.setLevel(event.target.value)}>
                 <option value="">{ui('Select a level')}</option>
-                {curriculum.levels.map((level) => <option key={level.id} value={level.id}>{level.label}</option>)}
+                {levels.map((level) => <option key={level.id} value={level.id}>{level.label}</option>)}
               </select>
             </div>
             {!generalistPrimary ? <div className="space-y-2">
