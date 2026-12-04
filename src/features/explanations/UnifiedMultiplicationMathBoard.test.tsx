@@ -41,6 +41,22 @@ describe('shared multiplication board rendering', () => {
     expect(rowMarkup(consumed, 'multiplication-carry-row')).toMatch(/data-position="2"[^>]*data-carry-value="1"[^>]*data-carry-kind="incoming"/);
   });
 
+  it('conceals the carry and place-value label when either is the pending answer', () => {
+    const carryQuestion = renderBoard(126, 5, {
+      kind: 'calculation', stepIndex: 1, revealCheckpointAnswer: false, concealIncomingCarry: true,
+    });
+    const carryCell = rowMarkup(carryQuestion, 'multiplication-carry-row').match(/<span[^>]*data-position="1"[^>]*>(.*?)<\/span>/)?.[1];
+    expect(carryCell).toBe('');
+    expect(carryQuestion).not.toContain('data-incoming-carry="3"');
+    expect(rowMarkup(carryQuestion, 'active-multiplication-calculation')).toContain('+ ? = ?');
+
+    const placeQuestion = renderBoard(126, 5, {
+      kind: 'calculation', stepIndex: 1, revealCheckpointAnswer: false, concealActivePlaceValue: true,
+    });
+    expect(rowMarkup(placeQuestion, 'multiplicand-row')).toContain('aria-label="Chiffre actif : 2"');
+    expect(rowMarkup(placeQuestion, 'multiplicand-row')).not.toContain('aria-label="Chiffre actif des dizaines');
+  });
+
   it('renders zero digits, extended products, partial products and separate addition carries', () => {
     const zero = renderBoard(105, 4, { kind: 'complete' });
     expect(zero).toContain('105 × 4 = 420');
@@ -48,7 +64,7 @@ describe('shared multiplication board rendering', () => {
     expect(rowMarkup(zero, 'partial-product-0')).toMatch(/data-position="2"[^>]*>4<\/span>/);
     expect(rowMarkup(zero, 'partial-product-0')).toMatch(/data-position="0"[^>]*>0<\/span>/);
 
-    const multiRow = renderBoard(24, 13, { kind: 'sum', stepIndex: 1 });
+    const multiRow = renderBoard(24, 13, { kind: 'sum', stepIndex: 1, revealCheckpointAnswer: true });
     expect(multiRow).toContain('data-testid="partial-product-0"');
     expect(multiRow).toContain('data-testid="partial-product-1"');
     expect(multiRow).toContain('data-testid="addition-carry-row"');

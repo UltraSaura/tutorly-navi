@@ -217,7 +217,11 @@ export async function recordLearningEvidence(input: LearningEvidenceInput): Prom
   return result;
 }
 
-export async function getLearningEvidenceSummary(studentId: string, topicId?: string): Promise<LearningEvidenceSummary> {
+export async function getLearningEvidenceSummary(
+  studentId: string,
+  topicId?: string,
+  options: { objectiveId?: string; since?: string } = {},
+): Promise<LearningEvidenceSummary> {
   const empty: LearningEvidenceSummary = {
     exposedObjectiveIds: [], assistedObjectiveIds: [], independentObjectiveIds: [], transferObjectiveIds: [], reinforcementObjectiveIds: [],
     historicalIncorrectObjectiveIds: [], unresolvedObjectiveIds: [], availability: learningEvidenceEnabled ? 'unavailable' : 'disabled',
@@ -226,6 +230,8 @@ export async function getLearningEvidenceSummary(studentId: string, topicId?: st
   if (!safeUuid(studentId) || !learningEvidenceEnabled) return empty;
   let query = supabase.from('learning_interaction_events').select('objective_id,evidence_class,event_kind,occurred_at').eq('student_id', studentId);
   if (topicId) query = query.eq('topic_id', topicId);
+  if (options.objectiveId) query = query.eq('objective_id', options.objectiveId);
+  if (options.since) query = query.gte('occurred_at', options.since);
   const { data, error } = await query;
   if (error) return empty;
   if (!data?.length) return { ...empty, availability: 'empty' };

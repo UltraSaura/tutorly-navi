@@ -1,5 +1,27 @@
 import { supabase } from '@/integrations/supabase/client';
 
+export type ObjectiveMasterySnapshot = {
+  status: 'not_started' | 'in_progress' | 'mastered';
+  scorePercent: number;
+  attemptsCount: number;
+  lastAttemptAt: string | null;
+};
+
+/** Read the learner's existing topic/objective mastery row under the current RLS session. */
+export async function getObjectiveMasterySnapshot(studentId: string, topicId: string, objectiveId: string): Promise<ObjectiveMasterySnapshot | null> {
+  const { data, error } = await supabase.from('objective_mastery')
+    .select('status,score_percent,attempts_count,last_attempt_at')
+    .eq('student_id', studentId).eq('topic_id', topicId).eq('objective_id', objectiveId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  return {
+    status: data.status as ObjectiveMasterySnapshot['status'],
+    scorePercent: Number(data.score_percent ?? 0),
+    attemptsCount: Number(data.attempts_count ?? 0),
+    lastAttemptAt: data.last_attempt_at ?? null,
+  };
+}
+
 /**
  * Update or create objective mastery record based on task results
  * 

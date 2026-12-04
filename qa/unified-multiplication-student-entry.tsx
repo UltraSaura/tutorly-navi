@@ -11,6 +11,8 @@ import '@/index.css';
 function UnifiedStudentLayoutQa() {
   const [returned, setReturned] = useState(false);
   const expression = new URLSearchParams(window.location.search).get('expression') ?? '23 × 4';
+  const requestedMode = new URLSearchParams(window.location.search).get('assistance') ?? 'guided';
+  const initialAssistanceMode = requestedMode === 'independent' || requestedMode === 'intensive' ? requestedMode : 'guided';
   const artifact = (ownerBatchJson as UnifiedTeachingArtifact[]).find(item => item.canonicalExample.expression === expression);
   const metadata = artifact?.metadata as UnifiedArtifactLibraryMetadata | undefined;
   const context = {
@@ -42,6 +44,8 @@ function UnifiedStudentLayoutQa() {
                 onRetryOriginal={() => setReturned(true)}
                 preloadedArtifact={artifact}
                 resolvedArtifactMetadata={metadata}
+                evidenceMode="synthetic"
+                initialAssistanceMode={initialAssistanceMode}
               />}
         </div>
       </div>

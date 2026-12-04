@@ -4,8 +4,8 @@ import type { MultiplicationAdditionStep, MultiplicationDigitStep, Multiplicatio
 
 export type MultiplicationBoardEvent =
   | { kind: 'intro' }
-  | { kind: 'calculation'; stepIndex: number; revealCheckpointAnswer: boolean }
-  | { kind: 'sum'; stepIndex: number }
+  | { kind: 'calculation'; stepIndex: number; revealCheckpointAnswer: boolean; concealIncomingCarry?: boolean; concealActivePlaceValue?: boolean }
+  | { kind: 'sum'; stepIndex: number; revealCheckpointAnswer?: boolean }
   | { kind: 'complete' };
 
 function boardCell(position: number, content: ReactNode, className = '', attributes: Record<string, string | undefined> = {}) {
@@ -49,7 +49,10 @@ export function UnifiedMultiplicationMathBoard({
   const activeStep = event.kind === 'calculation' ? engine.digitSteps[event.stepIndex] ?? null : null;
   const activeSum = event.kind === 'sum' ? engine.additionSteps[event.stepIndex] ?? null : null;
   const currentRow = activeStep?.row ?? 0;
-  const isUnansweredCheckpoint = Boolean(activeStep?.multiplicandColumn === 0 && event.kind === 'calculation' && !event.revealCheckpointAnswer);
+  const isUnansweredCheckpoint = Boolean(event.kind === 'calculation' && !event.revealCheckpointAnswer);
+  const concealIncomingCarry = Boolean(event.kind === 'calculation' && event.concealIncomingCarry && isUnansweredCheckpoint);
+  const concealActivePlaceValue = Boolean(event.kind === 'calculation' && event.concealActivePlaceValue && isUnansweredCheckpoint);
+  const isUnansweredSum = Boolean(event.kind === 'sum' && !event.revealCheckpointAnswer);
   const visibleStepCount = event.kind === 'intro'
     ? 0
     : event.kind === 'calculation'
@@ -59,7 +62,7 @@ export function UnifiedMultiplicationMathBoard({
   const visibleAdditionSteps = event.kind === 'intro'
     ? []
     : event.kind === 'sum'
-      ? engine.additionSteps.slice(0, event.stepIndex + 1)
+      ? engine.additionSteps.slice(0, event.stepIndex + (isUnansweredSum ? 0 : 1))
       : event.kind === 'complete'
         ? engine.additionSteps
         : [];
@@ -95,7 +98,7 @@ export function UnifiedMultiplicationMathBoard({
     data-operation="multiplication"
     data-active-row={activeStep?.row}
     data-active-column={activeColumn}
-    data-incoming-carry={activeStep?.incomingCarry}
+    data-incoming-carry={concealIncomingCarry ? undefined : activeStep?.incomingCarry}
     data-event-step-index={event.kind === 'calculation' ? event.stepIndex : undefined}
   >
     <div className="mb-3 flex min-w-0 items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200">
@@ -108,10 +111,12 @@ export function UnifiedMultiplicationMathBoard({
         {Array.from({ length: columns }, (_, index) => {
           const position = columns - index - 1;
           const value = multiplicationCarries.get(position);
-          const isIncoming = value !== undefined && activeStep?.multiplicandColumn === position && !isUnansweredCheckpoint;
-          return boardCell(position, value ?? '', value ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100' : '', {
-            'data-carry-value': value === undefined ? undefined : String(value),
-            'data-carry-kind': value === undefined ? undefined : isIncoming ? 'incoming' : 'pending',
+          const hideThisCarry = concealIncomingCarry && activeStep?.multiplicandColumn === position;
+          const isIncoming = value !== undefined && activeStep?.multiplicandColumn === position;
+          const visibleValue = hideThisCarry ? undefined : value;
+          return boardCell(position, visibleValue ?? '', visibleValue ? 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100' : '', {
+            'data-carry-value': visibleValue === undefined ? undefined : String(visibleValue),
+            'data-carry-kind': visibleValue === undefined ? undefined : isIncoming ? 'incoming' : 'pending',
             'data-place-value': placeName(position),
           });
         })}
@@ -126,7 +131,7 @@ export function UnifiedMultiplicationMathBoard({
             'data-active-digit': isActive ? 'true' : undefined,
             'data-digit-value': digit === undefined ? undefined : String(digit),
             'data-place-value': placeName(position),
-            'aria-label': isActive ? `Chiffre actif des ${placeName(position)} : ${digit}` : undefined,
+            'aria-label': isActive ? concealActivePlaceValue ? `Chiffre actif : ${digit}` : `Chiffre actif des ${placeName(position)} : ${digit}` : undefined,
           });
         })}
       </div>
@@ -166,11 +171,11 @@ export function UnifiedMultiplicationMathBoard({
         data-written-digit={isUnansweredCheckpoint ? undefined : activeStep.writtenDigit}
         data-outgoing-carry={isUnansweredCheckpoint ? undefined : activeStep.outgoingCarry}
       >
-        <span>{activeStep.multiplicandDigit} × {activeStep.multiplierDigit}{activeStep.incomingCarry > 0 ? ` + ${activeStep.incomingCarry}` : ''} = {isUnansweredCheckpoint ? '?' : activeStep.intermediate}</span>
+        <span>{activeStep.multiplicandDigit} × {activeStep.multiplierDigit}{activeStep.incomingCarry > 0 ? ` + ${concealIncomingCarry ? '?' : activeStep.incomingCarry}` : ''} = {isUnansweredCheckpoint ? '?' : activeStep.intermediate}</span>
         {!isUnansweredCheckpoint && <span className="ml-2 text-emerald-700 dark:text-emerald-300">Écris {activeStep.writtenDigit}{activeStep.outgoingCarry > 0 ? ` · retiens ${activeStep.outgoingCarry}` : ''}</span>}
       </div>}
-      {activeSum && <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-center font-mono text-sm font-semibold text-slate-800 dark:bg-slate-900 dark:text-slate-100" data-testid="active-multiplication-sum" data-column={activeSum.column} data-total={activeSum.total} data-written-digit={activeSum.writtenDigit} data-incoming-carry={activeSum.incomingCarry} data-outgoing-carry={activeSum.outgoingCarry}>
-        {activeSum.addends.join(' + ')}{activeSum.incomingCarry > 0 ? ` + ${activeSum.incomingCarry}` : ''} = {activeSum.total} · écris {activeSum.writtenDigit}{activeSum.outgoingCarry > 0 ? ` · retiens ${activeSum.outgoingCarry}` : ''}
+      {activeSum && <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-center font-mono text-sm font-semibold text-slate-800 dark:bg-slate-900 dark:text-slate-100" data-testid="active-multiplication-sum" data-column={activeSum.column} data-total={isUnansweredSum ? undefined : activeSum.total} data-written-digit={isUnansweredSum ? undefined : activeSum.writtenDigit} data-incoming-carry={activeSum.incomingCarry} data-outgoing-carry={isUnansweredSum ? undefined : activeSum.outgoingCarry}>
+        {activeSum.addends.join(' + ')}{activeSum.incomingCarry > 0 ? ` + ${activeSum.incomingCarry}` : ''} = {isUnansweredSum ? '?' : `${activeSum.total} · écris ${activeSum.writtenDigit}${activeSum.outgoingCarry > 0 ? ` · retiens ${activeSum.outgoingCarry}` : ''}`}
       </p>}
       {engine.partialProducts.length > 1 && visibleAdditionSteps.length > 0 && <>
         <div className="my-2 border-t-2 border-slate-400 dark:border-slate-600" data-testid="final-addition-separator" />

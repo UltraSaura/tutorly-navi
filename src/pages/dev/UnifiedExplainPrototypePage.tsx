@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PageMeta } from '@/components/seo/PageMeta';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -23,6 +23,9 @@ import { isUnifiedNumberExpression } from '@/features/explanations/unifiedNumber
 import { resolveLibraryFirstExample, retrieveApprovedUnifiedFractionAdditionArtifact, retrieveApprovedUnifiedTeachingArtifact, type ApprovedFractionAdditionArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum, type StepNarration } from '@/features/explanations/unifiedTeachingNarration';
+import { buildMultiplicationCheckpoints, checkpointFeedback, classifyMultiplicationResponse, chooseInitialMultiplicationAssistance, chooseMultiplicationTransfer, decreaseMultiplicationAssistance, increaseMultiplicationAssistance, normalizeCheckpointAnswer, type MultiplicationAssistanceMode, type MultiplicationCheckpoint } from '@/features/explanations/multiplicationCheckpointEngine';
+import { createLearningSessionId, getLearningEvidenceSummary, recordLearningEvidence } from '@/services/learningEvidence';
+import { getObjectiveMasterySnapshot } from '@/lib/mastery';
 
 type PrototypeEvent = { kind: 'intro' } | { kind: 'calculation'; stepIndex: number; divisionStage?: PotenceStage } | { kind: 'sum'; stepIndex: number } | { kind: 'complete' };
 
@@ -74,6 +77,10 @@ export interface UnifiedExplainSessionProps {
   studentContext?: UnifiedExplainStudentContext;
   originalHomeworkText?: string;
   onRetryOriginal?: () => void;
+  /** Synthetic preview sessions never query or write real learner evidence. */
+  evidenceMode?: 'live' | 'synthetic';
+  /** Provider-free QA control; real sessions derive a conservative default from mastery/evidence. */
+  initialAssistanceMode?: MultiplicationAssistanceMode;
 }
 
 function buildEvents(engine: PrototypeEngine): PrototypeEvent[] {
@@ -104,7 +111,7 @@ function isCheckpoint(engine: PrototypeEngine, event: PrototypeEvent) {
 
 function cell(position: number, content: ReactNode, className = '', active = false) { return <span key={position} data-position={position} data-active-digit={active ? 'true' : undefined} className={cn('flex min-h-10 items-center justify-center rounded-lg', className)}>{content}</span>; }
 
-function UnifiedMathBoard({ engine, event, expression, revealCheckpoint }: { engine: PrototypeEngine; event: PrototypeEvent; expression: string; revealCheckpoint: boolean }) {
+function UnifiedMathBoard({ engine, event, expression, revealCheckpoint, checkpointTarget }: { engine: PrototypeEngine; event: PrototypeEvent; expression: string; revealCheckpoint: boolean; checkpointTarget?: MultiplicationCheckpoint['target'] }) {
   if (engine.operation === 'division') {
     const stepIndex = event.kind === 'calculation' ? event.stepIndex : event.kind === 'complete' ? engine.steps.length - 1 : 0;
     const stage = event.kind === 'calculation' ? event.divisionStage || 'subtract' : event.kind === 'complete' ? 'complete' : 'consider';
@@ -112,9 +119,15 @@ function UnifiedMathBoard({ engine, event, expression, revealCheckpoint }: { eng
   }
   if (engine.operation === 'multiplication') {
     const boardEvent = event.kind === 'calculation'
-      ? { kind: 'calculation' as const, stepIndex: event.stepIndex, revealCheckpointAnswer: revealCheckpoint }
+      ? {
+        kind: 'calculation' as const,
+        stepIndex: event.stepIndex,
+        revealCheckpointAnswer: revealCheckpoint,
+        concealIncomingCarry: checkpointTarget === 'incoming-carry',
+        concealActivePlaceValue: checkpointTarget === 'place-value',
+      }
       : event.kind === 'sum'
-        ? { kind: 'sum' as const, stepIndex: event.stepIndex }
+        ? { kind: 'sum' as const, stepIndex: event.stepIndex, revealCheckpointAnswer: revealCheckpoint }
         : event.kind === 'complete'
           ? { kind: 'complete' as const }
           : { kind: 'intro' as const };
@@ -147,7 +160,7 @@ function UnifiedMathBoard({ engine, event, expression, revealCheckpoint }: { eng
   </div></div>;
 }
 
-export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', studentContext, originalHomeworkText, onRetryOriginal, preloadedArtifact, resolvedArtifactMetadata }: UnifiedExplainSessionProps & { preloadedArtifact?: UnifiedTeachingArtifact | null; resolvedArtifactMetadata?: UnifiedArtifactLibraryMetadata | null }) {
+export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', studentContext, originalHomeworkText, onRetryOriginal, preloadedArtifact, resolvedArtifactMetadata, evidenceMode = 'live', initialAssistanceMode }: UnifiedExplainSessionProps & { preloadedArtifact?: UnifiedTeachingArtifact | null; resolvedArtifactMetadata?: UnifiedArtifactLibraryMetadata | null }) {
   const demoMode = !studentContext;
   const [selectedExpression, setSelectedExpression] = useState<string>(initialExpression);
   const [eventIndex, setEventIndex] = useState(0);
@@ -158,6 +171,28 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const [hintLevel, setHintLevel] = useState(0);
   const [attempts, setAttempts] = useState(0);
   const [guided, setGuided] = useState(false);
+  const [demonstrationRevealed, setDemonstrationRevealed] = useState(false);
+  const [increaseSupportAfterCheckpoint, setIncreaseSupportAfterCheckpoint] = useState(false);
+  const [assistanceMode, setAssistanceMode] = useState<MultiplicationAssistanceMode>(initialAssistanceMode ?? 'guided');
+  const [assistanceReady, setAssistanceReady] = useState(!studentContext || evidenceMode === 'synthetic');
+  const [completedCheckpoints, setCompletedCheckpoints] = useState<Set<string>>(() => new Set());
+  const [transferStarted, setTransferStarted] = useState(false);
+  const [transferAnswer, setTransferAnswer] = useState('');
+  const [transferFeedback, setTransferFeedback] = useState<string | null>(null);
+  const [transferSucceeded, setTransferSucceeded] = useState(false);
+  const [transferAttempts, setTransferAttempts] = useState(0);
+  const [transferHints, setTransferHints] = useState(0);
+  const [transferHelpShown, setTransferHelpShown] = useState(false);
+  const [excludedTransferExpressions, setExcludedTransferExpressions] = useState<string[]>([]);
+  const [successfulCheckpointStreak, setSuccessfulCheckpointStreak] = useState(0);
+  const sessionIdRef = useRef(createLearningSessionId());
+  const emittedEvidenceRef = useRef(new Set<string>());
+  const evidenceOrdinalRef = useRef(new Map<string, number>());
+  const nextEvidenceKey = (key: string) => {
+    const next = (evidenceOrdinalRef.current.get(key) ?? 0) + 1;
+    evidenceOrdinalRef.current.set(key, next);
+    return `${key}:${next}`;
+  };
   const [divisionGrade, setDivisionGrade] = useState<'CM1' | 'CM2'>(studentContext?.grade === 'CM1' ? 'CM1' : 'CM2');
   const [independent, setIndependent] = useState(false);
   const [methodHelp, setMethodHelp] = useState(false);
@@ -167,9 +202,87 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const event = events[Math.min(eventIndex, events.length - 1)];
   const isDivision = engine.operation === 'division';
   const multiplicationEngine = engine.operation === 'multiplication' ? engine.multiplication : null;
+  const liveEvidenceEnabled = Boolean(studentContext && evidenceMode === 'live');
+  const evidenceLearnerId = studentContext?.learnerId;
+  const evidenceTopicId = studentContext?.topicId;
+  const evidenceObjectiveId = studentContext?.objectiveId;
+  const emitLearningEvidence = useCallback((
+    key: string,
+    eventKind: Parameters<typeof recordLearningEvidence>[0]['eventKind'],
+    evidenceClass: Parameters<typeof recordLearningEvidence>[0]['evidenceClass'],
+    activityId?: string,
+    metadata: Record<string, unknown> = {},
+  ) => {
+    if (!liveEvidenceEnabled || !studentContext?.learnerId || emittedEvidenceRef.current.has(key)) return;
+    emittedEvidenceRef.current.add(key);
+    void recordLearningEvidence({
+      studentId: studentContext.learnerId,
+      topicId: studentContext.topicId,
+      sessionId: sessionIdRef.current,
+      activityId,
+      objectiveIds: studentContext.objectiveId ? [studentContext.objectiveId] : undefined,
+      eventKind,
+      evidenceClass,
+      dedupeKey: `${sessionIdRef.current}:${key}`,
+      metadata: { activityKind: 'unified-explain', ...metadata },
+    });
+  }, [liveEvidenceEnabled, studentContext?.learnerId, studentContext?.topicId, studentContext?.objectiveId]);
+  useEffect(() => {
+    let active = true;
+    if (!evidenceLearnerId || evidenceMode === 'synthetic') {
+      setAssistanceMode(initialAssistanceMode ?? 'guided');
+      setAssistanceReady(true);
+      return () => { active = false; };
+    }
+    if (!evidenceTopicId || !evidenceObjectiveId) {
+      setAssistanceMode('guided');
+      setAssistanceReady(true);
+      return () => { active = false; };
+    }
+    setAssistanceReady(false);
+    const fallback = window.setTimeout(() => {
+      if (active) { setAssistanceMode('guided'); setAssistanceReady(true); }
+    }, 2500);
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    void Promise.all([
+      getObjectiveMasterySnapshot(evidenceLearnerId, evidenceTopicId, evidenceObjectiveId),
+      getLearningEvidenceSummary(evidenceLearnerId, evidenceTopicId, { objectiveId: evidenceObjectiveId, since }),
+    ]).then(([mastery, evidence]) => {
+      if (!active) return;
+      window.clearTimeout(fallback);
+      setAssistanceMode(chooseInitialMultiplicationAssistance({
+        masteryStatus: mastery?.status,
+        masteryPercent: mastery?.scorePercent,
+        evidenceAvailable: evidence.availability === 'available',
+        unresolvedRecent: evidence.unresolvedObjectiveIds.includes(evidenceObjectiveId),
+        recentIncorrect: evidence.counts.incorrect,
+        recentHints: evidence.counts.hint,
+        independentEvidence: evidence.independentObjectiveIds.includes(evidenceObjectiveId),
+        transferEvidence: evidence.transferObjectiveIds.includes(evidenceObjectiveId),
+      }));
+      setAssistanceReady(true);
+    }).catch(() => {
+      if (!active) return;
+      window.clearTimeout(fallback);
+      setAssistanceMode('guided');
+      setAssistanceReady(true);
+    });
+    return () => { active = false; window.clearTimeout(fallback); };
+  }, [evidenceLearnerId, evidenceTopicId, evidenceObjectiveId, evidenceMode, initialAssistanceMode]);
+  useEffect(() => {
+    if (liveEvidenceEnabled && studentContext?.objectiveId) emitLearningEvidence('exposure', 'concept_exposure', 'exposure', `unified-explain:${selectedExpression}`, { total: 1 });
+  }, [liveEvidenceEnabled, studentContext?.objectiveId, selectedExpression, emitLearningEvidence]);
   const multiplicationStep = engine.operation === 'multiplication' && event.kind === 'calculation' ? engine.multiplication.digitSteps[event.stepIndex] ?? null : null;
   const columnStep = (engine.operation === 'addition' || engine.operation === 'subtraction') && event.kind === 'calculation' ? engine.steps[event.stepIndex] ?? null : null;
   const divisionStep = engine.operation === 'division' && event.kind === 'calculation' ? engine.steps[event.stepIndex] ?? null : null;
+  const allMultiplicationCheckpoints = useMemo(() => multiplicationEngine ? buildMultiplicationCheckpoints(multiplicationEngine, assistanceMode) : [], [multiplicationEngine, assistanceMode]);
+  const currentMultiplicationCheckpoints = allMultiplicationCheckpoints.filter(checkpoint =>
+    (event.kind === 'calculation' && checkpoint.eventKind === 'calculation' && checkpoint.stepIndex === event.stepIndex) ||
+    (event.kind === 'sum' && checkpoint.eventKind === 'sum' && checkpoint.stepIndex === event.stepIndex));
+  const pendingMultiplicationCheckpoint = currentMultiplicationCheckpoints.find(checkpoint => !completedCheckpoints.has(checkpoint.id)) ?? null;
+  const hasPendingMultiplicationCheckpoint = pendingMultiplicationCheckpoint !== null;
+  const completedInCurrentEvent = currentMultiplicationCheckpoints.filter(checkpoint => completedCheckpoints.has(checkpoint.id)).length;
+  const transferTask = multiplicationEngine ? chooseMultiplicationTransfer(multiplicationEngine, originalHomeworkText, excludedTransferExpressions) : null;
   const divisionContext = {
     ...(studentContext ? {
       countryCode: studentContext.countryCode,
@@ -185,9 +298,13 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
     } : previewDivisionContext(divisionGrade)),
     difficulty: methodHelp ? 'method' as const : undefined,
   };
-  const checkpoint = isCheckpoint(engine, event) && !(isDivision && independent);
-  const checkpointRevealed = feedback?.startsWith('Correct') === true;
-  const expected = divisionStep?.quotientDigit ?? multiplicationStep?.intermediate ?? columnStep?.intermediate ?? 0;
+  const checkpoint = engine.operation === 'multiplication'
+    ? Boolean(pendingMultiplicationCheckpoint)
+    : isCheckpoint(engine, event) && !(isDivision && independent);
+  const checkpointRevealed = engine.operation === 'multiplication'
+    ? !pendingMultiplicationCheckpoint || demonstrationRevealed
+    : feedback?.startsWith('Correct') === true;
+  const expected = pendingMultiplicationCheckpoint?.expectedAnswer ?? divisionStep?.quotientDigit ?? multiplicationStep?.intermediate ?? columnStep?.intermediate ?? 0;
   const canAdvance = !paused && (!checkpoint || checkpointRevealed);
   const divisionStage = event.kind === 'calculation' ? event.divisionStage : undefined;
   const learnerArtifactMetadata = resolvedArtifactMetadata ?? null;
@@ -223,11 +340,17 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   } else if (columnStep && (engine.operation === 'addition' || engine.operation === 'subtraction')) {
     stepNarration = narrateColumnOperation(engine.operation, columnStep);
   }
-  const title = event.kind === 'intro' ? 'Regardons un exemple différent' : event.kind === 'complete' ? 'Méthode terminée' : event.kind === 'sum' ? 'Additionnons les produits partiels' : engine.operation === 'division' ? divisionStage === 'consider' ? 'Réunissons les chiffres nécessaires' : divisionStage === 'bring-down' ? 'Abaisser le chiffre suivant' : divisionStage === 'checkpoint' ? 'À toi de trouver le quotient' : 'Construisons la division' : 'Calculons la colonne active';
+  const title = transferStarted && transferTask ? 'À toi de transférer la méthode' : event.kind === 'intro' ? 'Regardons un exemple différent' : event.kind === 'complete' ? 'Méthode terminée' : event.kind === 'sum' ? 'Additionnons les produits partiels' : engine.operation === 'division' ? divisionStage === 'consider' ? 'Réunissons les chiffres nécessaires' : divisionStage === 'bring-down' ? 'Abaisser le chiffre suivant' : divisionStage === 'checkpoint' ? 'À toi de trouver le quotient' : 'Construisons la division' : 'Calculons la colonne active';
   const arithmeticOperation = engine.operation === 'multiplication' || engine.operation === 'addition' || engine.operation === 'subtraction' ? engine.operation : null;
-  const explanation = isDivision
+  const explanation = transferStarted && transferTask
+    ? 'Tu as vu comment multiplier chiffre par chiffre en respectant les colonnes. À toi d’utiliser la même méthode sur un nouvel exemple, sans regarder son résultat.'
+    : isDivision
     ? teachDivision(engine, divisionStage ?? (event.kind === 'complete' ? 'complete' : 'intro'), divisionStep, divisionContext)
-    : authoredEvent?.explanation ?? (checkpoint && !checkpointRevealed && stepNarration?.checkpointExplanation
+    : pendingMultiplicationCheckpoint
+      ? (artifactUsable && authoredEvent?.question && authoredEvent.explanation && pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints[0]?.id
+        ? authoredEvent.explanation
+        : pendingMultiplicationCheckpoint.guidance)
+      : authoredEvent?.explanation ?? (checkpoint && !checkpointRevealed && stepNarration?.checkpointExplanation
       ? stepNarration.checkpointExplanation
       : event.kind === 'intro' && arithmeticOperation
       ? narrateArithmeticIntro(selectedExpression, arithmeticOperation)
@@ -236,20 +359,84 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
         : stepNarration?.explanation ?? '');
   const checkpointQuestion = isDivision && divisionStep
     ? `Combien de groupes de ${engine.right} peux-tu faire avec ${divisionStep.partialDividend} sans dépasser cette quantité ?`
-    : authoredEvent?.question ?? stepNarration?.question ?? '';
-  const hints = isDivision && divisionStep ? divisionHints(divisionStep, engine.right) : authoredEvent?.hints ?? stepNarration?.hints ?? [];
-  const moveTo = (index: number) => { setEventIndex(Math.max(0, Math.min(events.length - 1, index))); setPaused(false); setAutoPlaying(false); setAnswer(''); setFeedback(null); setHintLevel(0); setAttempts(0); setGuided(false); setMethodHelp(false); };
+    : pendingMultiplicationCheckpoint
+      ? pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints[0]?.id && artifactUsable && authoredEvent?.question
+        ? authoredEvent.question
+        : pendingMultiplicationCheckpoint.question
+      : authoredEvent?.question ?? stepNarration?.question ?? '';
+  const hints = isDivision && divisionStep
+    ? divisionHints(divisionStep, engine.right)
+    : pendingMultiplicationCheckpoint
+      ? pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints[0]?.id && artifactUsable && authoredEvent?.hints?.length
+        ? authoredEvent.hints
+        : pendingMultiplicationCheckpoint.hints
+      : authoredEvent?.hints ?? stepNarration?.hints ?? [];
+  useEffect(() => { setAnswer(''); setFeedback(hasPendingMultiplicationCheckpoint ? null : current => current?.startsWith('Correct') ? current : null); setHintLevel(0); setAttempts(0); setGuided(false); setDemonstrationRevealed(false); }, [pendingMultiplicationCheckpoint?.id, hasPendingMultiplicationCheckpoint]);
+  const moveTo = (index: number) => { setEventIndex(Math.max(0, Math.min(events.length - 1, index))); setPaused(false); setAutoPlaying(false); setAnswer(''); setFeedback(null); setHintLevel(0); setAttempts(0); setGuided(false); setDemonstrationRevealed(false); setMethodHelp(false); };
   useEffect(() => { if (checkpoint) { setPaused(true); setAutoPlaying(false); } }, [checkpoint, eventIndex]);
-  useEffect(() => { if (!autoPlaying || paused || checkpoint || event.kind === 'complete') return undefined; const timer = window.setTimeout(() => { setEventIndex(index => Math.min(events.length - 1, index + 1)); }, 900); return () => window.clearTimeout(timer); }, [autoPlaying, paused, checkpoint, event.kind, eventIndex, events.length]);
+  useEffect(() => { if (!assistanceReady || !autoPlaying || paused || checkpoint || event.kind === 'complete') return undefined; const timer = window.setTimeout(() => { setEventIndex(index => Math.min(events.length - 1, index + 1)); }, 900); return () => window.clearTimeout(timer); }, [assistanceReady, autoPlaying, paused, checkpoint, event.kind, eventIndex, events.length]);
+  useEffect(() => {
+    if (event.kind === 'complete') emitLearningEvidence('lesson-complete', 'completion_check', 'completion', `unified-explain:${selectedExpression}`, { total: events.length });
+  }, [event.kind, selectedExpression, events.length, emitLearningEvidence]);
+  const revealGuidedDemonstration = () => {
+    if (!pendingMultiplicationCheckpoint) return;
+    setDemonstrationRevealed(true);
+    emitLearningEvidence(`${pendingMultiplicationCheckpoint.id}:demonstration`, 'demonstration_viewed', 'demonstration', pendingMultiplicationCheckpoint.id, { attempts, hintsUsed: hintLevel });
+  };
+  const continueAfterDemonstration = () => {
+    if (!pendingMultiplicationCheckpoint) return;
+    setCompletedCheckpoints(current => new Set(current).add(pendingMultiplicationCheckpoint.id));
+    emitLearningEvidence(`${pendingMultiplicationCheckpoint.id}:demonstration-complete`, 'guided_completion', 'guided', pendingMultiplicationCheckpoint.id, { attempts, hintsUsed: hintLevel });
+    setAssistanceMode('intensive');
+    setSuccessfulCheckpointStreak(0);
+    setDemonstrationRevealed(false);
+    setGuided(false);
+    setFeedback('Tu as vu la démonstration. Essaie maintenant la prochaine petite étape.');
+    setPaused(false);
+  };
   const submitAnswer = () => {
-    const input = answer.trim().replace(/\s/g, '');
-    if (input === String(expected)) {
+    const input = normalizeCheckpointAnswer(answer);
+    if (input === normalizeCheckpointAnswer(String(expected))) {
       setFeedback(isDivision ? 'Correct. Tu as trouvé la quantité à donner à chaque part.' : `Correct : ${expected}. On peut continuer.`);
       setPaused(false);
+      if (pendingMultiplicationCheckpoint) {
+        setCompletedCheckpoints(current => new Set(current).add(pendingMultiplicationCheckpoint.id));
+        const responseEvidence = classifyMultiplicationResponse({ previousIncorrectAttempts: attempts, hintsUsed: hintLevel, demonstrationViewed: demonstrationRevealed, guidedSupportUsed: guided });
+        const supported = responseEvidence.evidenceClass === 'assisted';
+        emitLearningEvidence(
+          `${pendingMultiplicationCheckpoint.id}:success`,
+          responseEvidence.eventKind,
+          responseEvidence.evidenceClass,
+          pendingMultiplicationCheckpoint.id,
+          { attempts: attempts + 1, hintsUsed: hintLevel, wasCorrect: true },
+        );
+        if (!supported) {
+          const nextStreak = successfulCheckpointStreak + 1;
+          setSuccessfulCheckpointStreak(nextStreak);
+          const remainingInEvent = currentMultiplicationCheckpoints.filter(checkpoint => checkpoint.id !== pendingMultiplicationCheckpoint.id && !completedCheckpoints.has(checkpoint.id)).length;
+          if (nextStreak >= 2 && remainingInEvent === 0 && assistanceMode !== 'independent') setAssistanceMode(decreaseMultiplicationAssistance(assistanceMode));
+        } else setSuccessfulCheckpointStreak(0);
+        if (guided || increaseSupportAfterCheckpoint) {
+          setAssistanceMode('intensive');
+          setIncreaseSupportAfterCheckpoint(false);
+        }
+      }
       return;
     }
     const nextAttempts = attempts + 1;
     setAttempts(nextAttempts);
+    if (pendingMultiplicationCheckpoint) {
+      const authoredRemediationApplies = artifactUsable && pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints[0]?.id && pendingMultiplicationCheckpoint.target === 'intermediate';
+      const numericGuess = Number(input);
+      const authoredFeedback = authoredRemediationApplies && Number.isFinite(numericGuess)
+        ? numericGuess < Number(expected) ? authoredEvent?.remediation?.tooLow : numericGuess > Number(expected) ? authoredEvent?.remediation?.tooHigh : undefined
+        : undefined;
+      setFeedback(authoredFeedback ?? checkpointFeedback(pendingMultiplicationCheckpoint, answer));
+      setSuccessfulCheckpointStreak(0);
+      emitLearningEvidence(nextEvidenceKey(`${pendingMultiplicationCheckpoint.id}:incorrect`), 'incorrect_attempt', 'incorrect', pendingMultiplicationCheckpoint.id, { attempts: nextAttempts, wasCorrect: false });
+      if (nextAttempts >= 2) setGuided(true);
+      return;
+    }
     if (engine.operation === 'division' && divisionStep) {
       setFeedback(divisionFeedback(divisionStep, engine.right, /^\d$/.test(input) ? Number(input) : null, nextAttempts));
       if (nextAttempts >= 2) setMethodHelp(true);
@@ -269,11 +456,36 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       if (nextAttempts >= 2) setGuided(true);
     }
   };
-  const selectExpression = (expression: string) => { setSelectedExpression(expression); setIndependent(false); if (expression === '1256 ÷ 12') setDivisionGrade('CM2'); setEventIndex(0); setPaused(false); setAutoPlaying(true); setAnswer(''); setFeedback(null); setHintLevel(0); setAttempts(0); setGuided(false); setMethodHelp(false); };
+  const selectExpression = (expression: string) => { setSelectedExpression(expression); setIndependent(false); setCompletedCheckpoints(new Set()); setTransferStarted(false); setTransferAnswer(''); setTransferFeedback(null); setTransferSucceeded(false); setTransferAttempts(0); setTransferHints(0); setTransferHelpShown(false); setExcludedTransferExpressions([]); if (expression === '1256 ÷ 12') setDivisionGrade('CM2'); setEventIndex(0); setPaused(false); setAutoPlaying(true); setAnswer(''); setFeedback(null); setHintLevel(0); setAttempts(0); setGuided(false); setDemonstrationRevealed(false); setMethodHelp(false); };
+  const submitTransfer = () => {
+    if (!transferTask) return;
+    const value = Number(normalizeCheckpointAnswer(transferAnswer));
+    const nextAttempts = transferAttempts + 1;
+    setTransferAttempts(nextAttempts);
+    if (value === transferTask.result) {
+      const responseEvidence = classifyMultiplicationResponse({ previousIncorrectAttempts: transferAttempts, hintsUsed: transferHints, demonstrationViewed: transferHelpShown });
+      const supported = responseEvidence.evidenceClass === 'assisted';
+      setTransferFeedback(supported ? 'Calcul réussi avec une aide.' : 'Réussi sans aide : tu as transféré la méthode à un nouvel exemple.');
+      setTransferSucceeded(true);
+      emitLearningEvidence(`transfer:${transferTask.expression}:success`, 'transfer_success', supported ? 'assisted' : 'transfer', `transfer:${transferTask.expression}`, { attempts: nextAttempts, hintsUsed: transferHints, wasCorrect: true });
+      return;
+    }
+    const feedbackText = !Number.isFinite(value)
+      ? 'Entre un résultat entier pour vérifier ton calcul.'
+      : value < transferTask.result
+        ? 'Le résultat est trop petit. Vérifie la multiplication des dizaines et des unités.'
+        : 'Le résultat est trop grand. Reprends les produits partiels et leur valeur de position.';
+    setTransferFeedback(nextAttempts >= 2 ? `${feedbackText} Décompose le nombre en dizaines et unités, puis vérifie chaque produit.` : feedbackText);
+    emitLearningEvidence(nextEvidenceKey(`transfer:${transferTask.expression}:incorrect`), 'incorrect_attempt', 'incorrect', `transfer:${transferTask.expression}`, { attempts: nextAttempts, wasCorrect: false });
+  };
+  const startAnotherTransfer = () => {
+    if (transferTask) setExcludedTransferExpressions(current => [...current, transferTask.expression]);
+    setTransferAnswer(''); setTransferFeedback(null); setTransferSucceeded(false); setTransferAttempts(0); setTransferHints(0); setTransferHelpShown(false);
+  };
 
-  return <main className={demoMode ? "min-h-screen bg-[#F7F8FC] px-4 pb-24 pt-6 text-[#17213C] dark:bg-slate-950 dark:text-slate-100" : "min-h-0 bg-transparent text-foreground"}><PageMeta title="Stuwy Explain · Prototype unifié" description="Prototype Stuwy Explain avec explication et animation synchronisées." />{demoMode && <div className="mx-auto max-w-5xl"><header className="mb-5"><p className="text-sm font-bold text-[#087F68]">Prototype phase 2 · Stuwy Explain</p><h1 className="mt-1 text-2xl font-extrabold sm:text-3xl">Une seule explication, du calcul à l’essai</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[#667085] dark:text-slate-300">Nous travaillons avec un exemple différent : <strong>{selectedExpression}</strong>. Le tableau, l’explication et tes questions avancent ensemble.</p></header></div>}<div className={demoMode ? "mx-auto max-w-5xl" : "w-full"}><section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6" data-testid={demoMode ? "unified-explain-prototype" : "unified-explain-tutor-session"}><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{demoMode ? `Exemple similaire · ${isDivision ? divisionGrade : metadata.grade} · ${metadata.language.toUpperCase()}` : `Exemple similaire · ${studentContext?.grade ?? ""} · ${studentContext?.language.toUpperCase()}`}</p><h2 className="mt-1 text-xl font-bold">{title}</h2></div><span className="rounded-full bg-teal-50 px-3 py-1 text-sm font-semibold text-teal-800 dark:bg-teal-950/40 dark:text-teal-200">Étape {eventIndex} / {events.length - 1}</span></div>{demoMode && <div className="mb-5 flex flex-wrap gap-2" aria-label="Choisir un exemple">{examples.map(expression => <Button key={expression} type="button" size="sm" variant={selectedExpression === expression ? 'default' : 'outline'} onClick={() => selectExpression(expression)}>{expression}</Button>)}</div>}{demoMode && isDivision && <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><label htmlFor="division-preview-grade">Profil de démonstration</label><select id="division-preview-grade" className="rounded border bg-background px-2 py-1" value={divisionGrade} onChange={event => setDivisionGrade(event.target.value === 'CM1' ? 'CM1' : 'CM2')}><option value="CM1" disabled={selectedExpression === '1256 ÷ 12'}>France · CM1</option><option value="CM2">France · CM2</option></select>{selectedExpression === '1256 ÷ 12' && <span>Approfondissement · diviseur à deux chiffres</span>}</div>}<div className="mb-5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuemin={0} aria-valuemax={events.length - 1} aria-valuenow={eventIndex}><div className="h-full rounded-full bg-teal-500 transition-all" style={{ width: `${(eventIndex / Math.max(1, events.length - 1)) * 100}%` }} /></div><div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start"><div className="order-2 min-w-0 space-y-4 lg:order-1"><div className="rounded-xl border border-teal-100 bg-teal-50 p-4 dark:border-teal-900 dark:bg-teal-950/30"><p className="text-xs font-bold uppercase tracking-wide text-teal-800 dark:text-teal-200" data-testid="teaching-content-provenance">{artifactUsable ? 'Explication du professeur · contenu externe validé' : 'Explication du professeur'}</p><p className="mt-2 text-base leading-7 text-slate-800 dark:text-slate-100" data-testid="unified-teacher-text" data-content-source={artifactUsable ? 'external-validated' : 'engine-derived'}>{explanation}</p>{authoredEvent?.visualAid && <p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300" data-testid="authored-visual-aid">{authoredEvent.visualAid.description}</p>}</div>{checkpoint && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/30" data-testid="unified-checkpoint"><p className="text-xs font-bold uppercase tracking-wide text-amber-800 dark:text-amber-200">À toi</p><h3 className="mt-2 font-bold" data-testid="unified-checkpoint-question">{checkpointQuestion}</h3><form className="mt-3 flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); submitAnswer(); }}><input aria-label="Ta réponse" inputMode="numeric" value={answer} onChange={event => setAnswer(event.target.value)} className="h-11 min-w-0 flex-1 rounded-md border border-amber-300 bg-white px-3 text-slate-900" placeholder="Ta réponse" /><Button type="submit" disabled={!answer.trim()}>Valider</Button></form>{feedback && <p role="status" className={cn('mt-3 text-sm font-medium', feedback.startsWith('Correct') ? 'text-emerald-700' : 'text-rose-700')} data-testid="unified-feedback">{feedback}</p>}<div className="mt-3 flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" onClick={() => setHintLevel(level => Math.min(2, level + 1))}><Lightbulb className="mr-1 h-4 w-4" />Indice {hintLevel > 0 ? `(${hintLevel}/2)` : ''}</Button>{guided && <span className="rounded-md bg-white px-3 py-2 text-sm text-slate-700 shadow-sm dark:bg-slate-900 dark:text-slate-200" data-testid="guided-demonstration">{authoredEvent?.remediation?.afterRepeatedErrors ?? (divisionStep && engine.operation === 'division' ? divisionSupport(divisionStep, engine.right) : `Démonstration guidée : ${checkpointQuestion} ${expected}.`)}</span>}</div>{hintLevel > 0 && <p className="mt-2 text-sm text-amber-900 dark:text-amber-100" data-testid="unified-hint">{hints[hintLevel - 1]}</p>}{divisionStep && engine.operation === 'division' && (checkpointRevealed
+  return <main className={demoMode ? "min-h-screen bg-[#F7F8FC] px-4 pb-24 pt-6 text-[#17213C] dark:bg-slate-950 dark:text-slate-100" : "min-h-0 bg-transparent text-foreground"}><PageMeta title="Stuwy Explain · Prototype unifié" description="Prototype Stuwy Explain avec explication et animation synchronisées." />{demoMode && <div className="mx-auto max-w-5xl"><header className="mb-5"><p className="text-sm font-bold text-[#087F68]">Prototype phase 2 · Stuwy Explain</p><h1 className="mt-1 text-2xl font-extrabold sm:text-3xl">Une seule explication, du calcul à l’essai</h1><p className="mt-2 max-w-3xl text-sm leading-6 text-[#667085] dark:text-slate-300">Nous travaillons avec un exemple différent : <strong>{selectedExpression}</strong>. Le tableau, l’explication et tes questions avancent ensemble.</p></header></div>}<div className={demoMode ? "mx-auto max-w-5xl" : "w-full"}><section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-6" data-testid={demoMode ? "unified-explain-prototype" : "unified-explain-tutor-session"}><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{demoMode ? `Exemple similaire · ${isDivision ? divisionGrade : metadata.grade} · ${metadata.language.toUpperCase()}` : `Exemple similaire · ${studentContext?.grade ?? ""} · ${studentContext?.language.toUpperCase()}`}</p><h2 className="mt-1 text-xl font-bold">{title}</h2></div><span className="rounded-full bg-teal-50 px-3 py-1 text-sm font-semibold text-teal-800 dark:bg-teal-950/40 dark:text-teal-200">Étape {eventIndex} / {events.length - 1}</span></div>{multiplicationEngine && <div className="mb-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 px-3 py-2" data-testid="multiplication-assistance-controls"><span className="mr-1 text-sm font-semibold" data-testid="multiplication-assistance-mode">Aide : {assistanceMode === 'independent' ? 'Autonome' : assistanceMode === 'guided' ? 'Guidée' : 'Pas à pas'}</span><Button type="button" size="sm" variant="outline" disabled={assistanceMode === 'independent'} onClick={() => { setAssistanceMode(decreaseMultiplicationAssistance(assistanceMode)); setPaused(true); setAutoPlaying(false); }}>Moins d’aide</Button><Button type="button" size="sm" variant="outline" disabled={assistanceMode === 'intensive'} onClick={() => { setAssistanceMode(increaseMultiplicationAssistance(assistanceMode)); setPaused(true); setAutoPlaying(false); }}>Plus d’aide</Button>{!assistanceReady && <span role="status" className="text-xs text-muted-foreground">Recherche du niveau de maîtrise…</span>}</div>}{demoMode && <div className="mb-5 flex flex-wrap gap-2" aria-label="Choisir un exemple">{examples.map(expression => <Button key={expression} type="button" size="sm" variant={selectedExpression === expression ? 'default' : 'outline'} onClick={() => selectExpression(expression)}>{expression}</Button>)}</div>}{demoMode && isDivision && <div className="mb-4 flex flex-wrap items-center gap-2 text-sm"><label htmlFor="division-preview-grade">Profil de démonstration</label><select id="division-preview-grade" className="rounded border bg-background px-2 py-1" value={divisionGrade} onChange={event => setDivisionGrade(event.target.value === 'CM1' ? 'CM1' : 'CM2')}><option value="CM1" disabled={selectedExpression === '1256 ÷ 12'}>France · CM1</option><option value="CM2">France · CM2</option></select>{selectedExpression === '1256 ÷ 12' && <span>Approfondissement · diviseur à deux chiffres</span>}</div>}<div className="mb-5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="progressbar" aria-valuemin={0} aria-valuemax={events.length - 1} aria-valuenow={eventIndex}><div className="h-full rounded-full bg-teal-500 transition-all" style={{ width: `${(eventIndex / Math.max(1, events.length - 1)) * 100}%` }} /></div><div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] lg:items-start"><div className="order-2 min-w-0 space-y-4 lg:order-1"><div className="rounded-xl border border-teal-100 bg-teal-50 p-4 dark:border-teal-900 dark:bg-teal-950/30"><p className="text-xs font-bold uppercase tracking-wide text-teal-800 dark:text-teal-200" data-testid="teaching-content-provenance">{artifactUsable ? 'Explication du professeur · contenu externe validé' : 'Explication du professeur'}</p><p className="mt-2 text-base leading-7 text-slate-800 dark:text-slate-100" data-testid="unified-teacher-text" data-content-source={artifactUsable ? 'external-validated' : 'engine-derived'}>{explanation}</p>{!pendingMultiplicationCheckpoint && authoredEvent?.visualAid && <p className="mt-2 text-sm leading-6 text-slate-700 dark:text-slate-300" data-testid="authored-visual-aid">{authoredEvent.visualAid.description}</p>}</div>{checkpoint && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900 dark:bg-amber-950/30" data-testid="unified-checkpoint" data-checkpoint-id={pendingMultiplicationCheckpoint?.id} data-checkpoint-target={pendingMultiplicationCheckpoint?.target} data-event-ref={pendingMultiplicationCheckpoint?.eventRef}><div className="flex items-center justify-between gap-2"><p className="text-xs font-bold uppercase tracking-wide text-amber-800 dark:text-amber-200">À toi</p>{pendingMultiplicationCheckpoint && <p className="text-xs text-amber-800" data-testid="multiplication-checkpoint-progress">Vérification {completedInCurrentEvent + 1} / {currentMultiplicationCheckpoints.length}</p>}</div><h3 className="mt-2 font-bold" data-testid="unified-checkpoint-question">{checkpointQuestion}</h3><form className="mt-3 flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); submitAnswer(); }}><input aria-label="Ta réponse" inputMode={pendingMultiplicationCheckpoint?.target === 'place-value' ? 'text' : 'numeric'} value={answer} onChange={event => setAnswer(event.target.value)} className="h-11 min-w-0 flex-1 rounded-md border border-amber-300 bg-white px-3 text-slate-900" placeholder="Ta réponse" /><Button type="submit" disabled={!answer.trim()}>Valider</Button></form>{feedback && <p role="status" className={cn('mt-3 text-sm font-medium', feedback.startsWith('Correct') ? 'text-emerald-700' : 'text-rose-700')} data-testid="unified-feedback">{feedback}</p>}<div className="mt-3 flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={hintLevel >= hints.length} onClick={() => { const next = Math.min(hints.length, hintLevel + 1); setHintLevel(next); if (pendingMultiplicationCheckpoint) { emitLearningEvidence(nextEvidenceKey(`${pendingMultiplicationCheckpoint.id}:hint`), 'hint_used', 'hint', pendingMultiplicationCheckpoint.id, { hintNumber: next, hintsUsed: next }); if (next >= 2) setIncreaseSupportAfterCheckpoint(true); } }}><Lightbulb className="mr-1 h-4 w-4" />Indice {hintLevel > 0 ? `(${hintLevel}/${hints.length})` : ''}</Button>{guided && pendingMultiplicationCheckpoint && !demonstrationRevealed && <Button type="button" size="sm" variant="outline" data-testid="show-guided-demonstration" onClick={revealGuidedDemonstration}>Voir une démonstration guidée</Button>}{demonstrationRevealed && pendingMultiplicationCheckpoint && <div className="w-full rounded-md bg-white px-3 py-2 text-sm text-slate-700 shadow-sm dark:bg-slate-900 dark:text-slate-200" data-testid="guided-demonstration"><p>{authoredEvent?.remediation?.afterRepeatedErrors ?? `Démonstration guidée : ${checkpointQuestion} ${expected}.`}</p><Button type="button" size="sm" className="mt-2" onClick={continueAfterDemonstration}>J’ai compris, continuer</Button></div>}</div>{hintLevel > 0 && <p className="mt-2 text-sm text-amber-900 dark:text-amber-100" data-testid="unified-hint">{hints[hintLevel - 1]}</p>}{divisionStep && engine.operation === 'division' && (checkpointRevealed
     ? <Button className="mt-3" type="button" size="sm" variant="outline" onClick={() => { moveTo(eventIndex + 1); setIndependent(true); }}>Poursuivre en autonomie</Button>
-    : <DivisionCheckpointHelp key={eventIndex} divisor={engine.right} step={divisionStep} showMethod={methodHelp} onShowMethod={() => setMethodHelp(true)} canDemonstrate={attempts >= 2} onDemonstrate={() => setGuided(true)} />)}</div>}{event.kind === 'complete' && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30" data-testid="unified-complete"><div className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-5 w-5 text-emerald-700" /><div><h3 className="font-bold">Méthode terminée</h3><p className="mt-1 text-sm leading-6">Tu peux maintenant retourner à ton exercice original et essayer seul.</p></div></div><Button type="button" className="mt-4 w-full" onClick={() => onRetryOriginal ? onRetryOriginal() : window.history.back()}>Retourner à mon exercice original</Button></div>}</div><div className="order-1 min-w-0 lg:order-2"><UnifiedMathBoard engine={engine} event={event} expression={selectedExpression} revealCheckpoint={checkpointRevealed} /><div className="mt-4 flex flex-wrap items-center justify-center gap-2" aria-label="Contrôles de l’explication"><Button type="button" variant="outline" size="sm" onClick={() => { setIndependent(false); moveTo(0); }}><RotateCcw className="mr-1 h-4 w-4" />Rejouer</Button><Button type="button" variant="outline" size="sm" disabled={eventIndex === 0} onClick={() => moveTo(eventIndex - 1)}><ChevronLeft className="mr-1 h-4 w-4" />Précédent</Button><Button type="button" variant="outline" size="sm" onClick={() => { setAutoPlaying(value => !value); setPaused(false); }}>{autoPlaying ? <Pause className="mr-1 h-4 w-4" /> : <Play className="mr-1 h-4 w-4" />}{autoPlaying ? 'Arrêter la lecture' : 'Lecture automatique'}</Button><Button type="button" variant="outline" size="sm" onClick={() => setPaused(value => !value)}>{paused ? <Play className="mr-1 h-4 w-4" /> : <Pause className="mr-1 h-4 w-4" />}{paused ? 'Reprendre' : 'Pause'}</Button><Button type="button" size="sm" disabled={!canAdvance || eventIndex === events.length - 1} onClick={() => moveTo(eventIndex + 1)}>Suivant<ChevronRight className="ml-1 h-4 w-4" /></Button></div><p className="mt-2 text-center text-xs text-slate-500" aria-live="polite">{paused ? 'Séquence en pause' : autoPlaying ? 'Lecture automatique synchronisée' : 'Séquence en pause manuelle'}</p></div></div></section></div></main>;
+    : <DivisionCheckpointHelp key={eventIndex} divisor={engine.right} step={divisionStep} showMethod={methodHelp} onShowMethod={() => setMethodHelp(true)} canDemonstrate={attempts >= 2} onDemonstrate={() => setGuided(true)} />)}</div>}{multiplicationEngine && !pendingMultiplicationCheckpoint && feedback?.startsWith('Correct') && <p role="status" className="mt-3 text-sm font-medium text-emerald-700" data-testid="unified-feedback">{feedback}</p>}{event.kind === 'complete' && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 dark:border-emerald-900 dark:bg-emerald-950/30" data-testid="unified-complete"><div className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-5 w-5 text-emerald-700" /><div><h3 className="font-bold">Méthode terminée</h3><p className="mt-1 text-sm leading-6">Tu peux essayer un autre calcul pour vérifier ta méthode, ou retourner tout de suite à ton exercice original.</p></div></div>{multiplicationEngine && !transferStarted && transferTask && <div className="mt-4 rounded-lg border border-emerald-200 bg-white p-3" data-testid="transfer-offer"><p className="text-sm font-semibold">Exercice de transfert · même objectif et difficulté</p><p className="mt-1 text-sm">Essaie seul un calcul différent. Son résultat sera vérifié sans aide automatique.</p><Button type="button" className="mt-3 w-full" onClick={() => { setTransferStarted(true); setTransferSucceeded(false); setTransferAnswer(''); setTransferFeedback(null); emitLearningEvidence(`transfer:${transferTask.expression}:exposure`, 'concept_exposure', 'exposure', `transfer:${transferTask.expression}`, { total: 1 }); }}>Essayer un nouvel exemple</Button></div>}{transferStarted && transferTask && <div className="mt-4 rounded-lg border border-emerald-200 bg-white p-3" data-testid="transfer-checkpoint"><h4 className="font-semibold">Calcule {transferTask.expression} = ?</h4>{!transferSucceeded && <form className="mt-3 flex flex-wrap gap-2" onSubmit={event => { event.preventDefault(); submitTransfer(); }}><label className="sr-only" htmlFor="multiplication-transfer-answer">Résultat du nouvel exercice</label><input id="multiplication-transfer-answer" aria-label="Résultat du nouvel exercice" inputMode="numeric" value={transferAnswer} onChange={event => setTransferAnswer(event.target.value)} className="h-11 min-w-0 flex-1 rounded-md border border-emerald-300 bg-white px-3 text-slate-900" /><Button type="submit" disabled={!transferAnswer.trim()}>Vérifier</Button></form>}{transferFeedback && <p role="status" className="mt-3 text-sm font-medium" data-testid="transfer-feedback">{transferFeedback}</p>}{!transferSucceeded && <div className="mt-3 flex flex-wrap gap-2"><Button type="button" size="sm" variant="outline" disabled={transferHints >= 3} onClick={() => { const next = Math.min(3, transferHints + 1); setTransferHints(next); setTransferHelpShown(true); emitLearningEvidence(nextEvidenceKey(`transfer:${transferTask.expression}:hint`), 'hint_used', 'hint', `transfer:${transferTask.expression}`, { hintNumber: next, hintsUsed: next }); }}>Indice {transferHints ? `(${transferHints}/3)` : ''}</Button>{transferAttempts >= 2 && <p className="w-full rounded bg-emerald-50 p-2 text-sm" data-testid="transfer-remediation">Décompose le nombre en dizaines et unités. Calcule chaque produit, puis aligne et additionne les valeurs de position.</p>}{transferHints > 0 && <p className="w-full text-sm" data-testid="transfer-hint">{transferHints === 1 ? `Commence par séparer ${transferTask.left} en dizaines et unités.` : transferHints === 2 ? 'Calcule chaque partie avec le multiplicateur, puis conserve les rangs.' : 'Additionne les produits partiels en alignant unités, dizaines et centaines.'}</p>}{transferAttempts >= 2 && chooseMultiplicationTransfer(multiplicationEngine!, originalHomeworkText, [...excludedTransferExpressions, transferTask.expression]) && <Button type="button" size="sm" variant="outline" onClick={startAnotherTransfer}>Essayer un autre exemple</Button>}</div>}{(transferSucceeded || transferAttempts >= 0) && <Button type="button" className="mt-3 w-full" variant={transferSucceeded ? 'default' : 'outline'} onClick={() => onRetryOriginal ? onRetryOriginal() : window.history.back()}>Retourner à mon exercice original</Button>}</div>}{!transferStarted && <Button type="button" className="mt-4 w-full" variant="outline" onClick={() => onRetryOriginal ? onRetryOriginal() : window.history.back()}>Retourner à mon exercice original</Button>}{multiplicationEngine && !transferTask && <p className="mt-3 text-sm">Aucun nouvel exemple sûr et de difficulté comparable n’est disponible. Tu peux reprendre ton exercice original.</p>}</div>}</div><div className="order-1 min-w-0 lg:order-2">{transferStarted && transferTask ? <UnifiedMultiplicationMathBoard engine={transferTask.engine} event={{ kind: 'calculation', stepIndex: 0, revealCheckpointAnswer: false }} expression={transferTask.expression} /> : <UnifiedMathBoard engine={engine} event={event} expression={selectedExpression} revealCheckpoint={checkpointRevealed} checkpointTarget={pendingMultiplicationCheckpoint?.target} />}<div className="mt-4 flex flex-wrap items-center justify-center gap-2" aria-label="Contrôles de l’explication"><Button type="button" variant="outline" size="sm" onClick={() => { setIndependent(false); setCompletedCheckpoints(new Set()); moveTo(0); }}><RotateCcw className="mr-1 h-4 w-4" />Rejouer</Button><Button type="button" variant="outline" size="sm" disabled={eventIndex === 0} onClick={() => moveTo(eventIndex - 1)}><ChevronLeft className="mr-1 h-4 w-4" />Précédent</Button><Button type="button" variant="outline" size="sm" disabled={checkpoint} onClick={() => { setAutoPlaying(value => !value); setPaused(false); }}>{autoPlaying ? <Pause className="mr-1 h-4 w-4" /> : <Play className="mr-1 h-4 w-4" />}{autoPlaying ? 'Arrêter la lecture' : 'Lecture automatique'}</Button><Button type="button" variant="outline" size="sm" onClick={() => setPaused(value => !value)}>{paused ? <Play className="mr-1 h-4 w-4" /> : <Pause className="mr-1 h-4 w-4" />}{paused ? 'Reprendre' : 'Pause'}</Button><Button type="button" size="sm" disabled={!canAdvance || eventIndex === events.length - 1} onClick={() => moveTo(eventIndex + 1)}>Suivant<ChevronRight className="ml-1 h-4 w-4" /></Button></div><p className="mt-2 text-center text-xs text-slate-500" aria-live="polite">{paused ? 'Séquence en pause' : autoPlaying ? 'Lecture automatique synchronisée' : 'Séquence en pause manuelle'}</p></div></div></section></div></main>;
 }
 
 /** Resolve a compatible approved library artifact before mounting the interactive session. */
