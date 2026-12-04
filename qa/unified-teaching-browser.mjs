@@ -636,6 +636,13 @@ try {
       }
     }
     await page.getByTestId('unified-complete').waitFor();
+    await page.getByRole('button', { name: 'Essayer un nouvel exemple' }).click();
+    const transferQuestion = await page.getByTestId('transfer-checkpoint').locator('h4').textContent();
+    const transferOperands = transferQuestion.match(/(\d+)\s*×\s*(\d+)/);
+    assert(transferOperands, `transfer question should be a concrete multiplication: ${transferQuestion}`);
+    await page.getByLabel('Résultat du nouvel exercice').fill(String(Number(transferOperands[1]) * Number(transferOperands[2])));
+    await page.getByRole('button', { name: 'Vérifier', exact: true }).click();
+    assert.match(await page.getByTestId('transfer-feedback').textContent(), /Réussi sans aide.*transféré/i);
     await page.getByRole('button', { name: 'Retourner à mon exercice original' }).click();
     assert.equal(await page.getByTestId('simulated-original-homework').count(), 1);
     assert.match(await page.getByTestId('simulated-original-homework').textContent(), /44 × 9/);
