@@ -2,7 +2,7 @@ import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { useState } from 'react';
 import { Outlet, Navigate, NavLink, useNavigate } from 'react-router-dom';
 import { useTeacherAuth } from '@/hooks/useTeacherAuth';
-import { Home, Users, Menu, LogOut } from 'lucide-react';
+import { Home, Users, Menu, LogOut, Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 const teacherNavigation = [
   { title: 'Home', url: '/teacher', icon: Home },
   { title: 'My Classes', url: '/teacher/classes', icon: Users },
+  { title: 'Settings', url: '/teacher/settings', icon: Settings },
 ];
 
 export default function TeacherLayout() {
