@@ -1,5 +1,6 @@
 import { isSupportedDivision } from "./quickExplanation";
 import React, { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -12,11 +13,11 @@ import { useLearner } from '@/context/FamilyProfileContext';
 import type { QuizBank } from '@/types/quiz-bank';
 import { InteractiveStudentSession } from './InteractiveStudentSession';
 import { teachingSectionsToInteractivePractice } from './teachingPracticeAdapter';
-import { buildUnifiedStudentContext, hasMinimumUnifiedStudentContext, isUnifiedTutorExplainEnabled, resolveUnifiedSimilarExample, supportsUnifiedTutorLanguage } from './unifiedTutorRouting';
+import { buildUnifiedStudentContext, getUnifiedTutorFallbackReasons, hasMinimumUnifiedStudentContext, isUnifiedTutorExplainEnabled, resolveUnifiedSimilarExample, resolveUniqueTopicObjectiveForExpression, UNIFIED_TUTOR_EXPLAIN_FLAG } from './unifiedTutorRouting';
 import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
 import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
 import { useTopicObjectives } from '@/hooks/useTopicObjectives';
-import { selectUniqueTopicObjective } from './unifiedTutorRouting';
+import { supabase } from '@/integrations/supabase/client';
 
 const UnifiedExplainSession = React.lazy(() => import('@/pages/dev/UnifiedExplainPrototypePage').then(module => ({ default: module.UnifiedExplainSession })));
 
@@ -67,7 +68,30 @@ export function ExplanationModal({
   const { user } = useLearner();
   const { profile } = useUserCurriculumProfile();
   const schoolLevel = useActiveSchoolLevel();
-  const { data: topicObjectives } = useTopicObjectives(topicId);
+  const { data: topicObjectives, isLoading: topicObjectivesLoading } = useTopicObjectives(topicId);
+  const { data: topicCurriculumContext, isLoading: topicContextLoading } = useQuery({
+    queryKey: ['unified-tutor-topic-curriculum', topicId],
+    enabled: Boolean(topicId),
+    staleTime: 10 * 60 * 1000,
+    queryFn: async () => {
+      if (!topicId) return null;
+      // The generated Supabase relationship type omits this valid nested PostgREST select.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data, error } = await (supabase as any)
+        .from('topics')
+        .select('curriculum_country_code,curriculum_level_code,category:learning_categories!inner(subject:subjects!inner(slug))')
+        .eq('id', topicId)
+        .maybeSingle();
+      if (error) throw error;
+      const category = Array.isArray(data?.category) ? data.category[0] : data?.category;
+      const subject = Array.isArray(category?.subject) ? category.subject[0] : category?.subject;
+      return {
+        countryCode: data?.curriculum_country_code ?? null,
+        grade: data?.curriculum_level_code ?? null,
+        subject: subject?.slug ?? null,
+      };
+    },
+  });
   const [generatedPractice, setGeneratedPractice] = React.useState<QuizBank | null>(null);
 
   useEffect(() => {
@@ -156,11 +180,16 @@ export function ExplanationModal({
                   ? resolveUnifiedSimilarExample(originalExercise, interactivePractice.similarProblem)
                   : null;
                 const grade = schoolLevel.source === 'student_profile' ? schoolLevel.activeLevel : profile?.levelCode;
-                const resolvedObjective = selectUniqueTopicObjective(topicObjectives, {
+                const objectiveResolution = resolveUniqueTopicObjectiveForExpression(topicObjectives, {
                   topicId,
                   expectedTopicId: topicId,
                   grade,
+                  countryCode: profile?.countryCode,
+                  topicContext: topicCurriculumContext,
+                  subject: subjectSlug || 'math',
+                  expression: originalExercise,
                 });
+                const resolvedObjective = objectiveResolution.objective;
                 const studentContext = buildUnifiedStudentContext({
                   learnerId: user?.id,
                   countryCode: profile?.countryCode,
@@ -172,32 +201,54 @@ export function ExplanationModal({
                   learningObjective: resolvedObjective?.text,
                   topicId: resolvedObjective ? topicId : undefined,
                 });
-                const useUnifiedTutor = isUnifiedTutorExplainEnabled()
-                  && supportsUnifiedTutorLanguage(language)
-                  && Boolean(interactivePractice && safeExpression && hasMinimumUnifiedStudentContext(studentContext));
+                const routeReasons = getUnifiedTutorFallbackReasons({
+                  flagEnabled: UNIFIED_TUTOR_EXPLAIN_FLAG,
+                  hostname: typeof window === 'undefined' ? '' : window.location.hostname,
+                  isDev: import.meta.env.DEV,
+                  language,
+                  practiceAvailable: Boolean(interactivePractice),
+                  safeExampleAvailable: Boolean(safeExpression),
+                  learnerId: user?.id,
+                  countryCode: profile?.countryCode,
+                  grade,
+                  subject: subjectSlug || 'math',
+                  topicId: resolvedObjective ? topicId : undefined,
+                  objectiveId: resolvedObjective?.id,
+                  objectiveResolutionReason: objectiveResolution.reason,
+                });
+                const useUnifiedTutor = routeReasons.length === 0
+                  && isUnifiedTutorExplainEnabled()
+                  && Boolean(hasMinimumUnifiedStudentContext(studentContext));
+                if (topicId && (topicObjectivesLoading || topicContextLoading)) {
+                  return <div className="p-4 text-sm" role="status" data-testid="unified-tutor-routing-pending">{language === 'fr' ? 'Préparation de l’explication…' : 'Preparing the explanation…'}</div>;
+                }
                 if (useUnifiedTutor && interactivePractice && safeExpression && studentContext) {
                   return <React.Suspense fallback={<div className="p-4 text-sm" role="status">{language === 'fr' ? 'Préparation de l’explication…' : 'Preparing the explanation…'}</div>}>
-                    <UnifiedExplainSession
-                      key={`${studentContext.learnerId}:${homeworkSourceId || homeworkTitle || originalExercise}`}
-                      initialExpression={safeExpression}
-                      studentContext={studentContext}
-                      originalHomeworkText={originalExercise}
-                      onRetryOriginal={onRetryOriginal || handleTryAgain}
-                    />
+                    <div className="contents" data-testid="unified-tutor-explanation-routing" data-route="unified" data-fallback-reasons="">
+                      <UnifiedExplainSession
+                        key={`${studentContext.learnerId}:${homeworkSourceId || homeworkTitle || originalExercise}`}
+                        initialExpression={safeExpression}
+                        studentContext={studentContext}
+                        originalHomeworkText={originalExercise}
+                        onRetryOriginal={onRetryOriginal || handleTryAgain}
+                      />
+                    </div>
                   </React.Suspense>;
                 }
                 return interactivePractice ? (
-                  <div className="min-h-0 flex-1 overflow-y-auto space-y-3">
-                    <InteractiveStudentSession
-                      practice={interactivePractice}
-                      language={language === 'fr' ? 'fr' : 'en'}
-                      onRetryOriginal={onRetryOriginal || handleTryAgain}
-                    />
-                    <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
-                      {interactivePractice.retryPrompt}
+                  <div className="contents" data-testid="unified-tutor-explanation-routing" data-route="legacy" data-fallback-reasons={routeReasons.join(',')}>
+                    <div className="min-h-0 flex-1 overflow-y-auto space-y-3">
+                      <InteractiveStudentSession
+                        practice={interactivePractice}
+                        language={language === 'fr' ? 'fr' : 'en'}
+                        onRetryOriginal={onRetryOriginal || handleTryAgain}
+                      />
+                      <div className="rounded-lg border bg-muted/30 p-3 text-sm text-muted-foreground">
+                        {interactivePractice.retryPrompt}
+                      </div>
                     </div>
                   </div>
-                ) : <TwoCards
+                ) : <div className="contents" data-testid="unified-tutor-explanation-routing" data-route="legacy" data-fallback-reasons={routeReasons.join(',')}><TwoCards
                   s={sections}
                   topicId={topicId}
                   subjectSlug={subjectSlug}
@@ -205,7 +256,7 @@ export function ExplanationModal({
                   onClose={onClose}
                   onRetryOriginal={handleTryAgain}
                   onStartGeneratedPractice={setGeneratedPractice}
-                />;
+                /></div>;
               })()}
             </div>
           ) : (

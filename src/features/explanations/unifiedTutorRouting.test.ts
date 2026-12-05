@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildUnifiedStudentContext,
+  getUnifiedTutorFallbackReasons,
   hasMinimumUnifiedStudentContext,
   isUnifiedTutorExplainEnabledFor,
   resolveUnifiedSimilarExample,
+  resolveUniqueTopicObjectiveForExpression,
   selectUniqueTutorSkillMatch,
   selectUniqueTopicObjective,
   supportsUnifiedTutorLanguage,
@@ -61,6 +63,73 @@ describe('unified Tutor routing', () => {
     expect(selectUniqueTopicObjective([...objectives, { id: 'objective-cm1-2', level: 'CM1', text: 'Calculer un produit' }], { topicId: 'topic-1', expectedTopicId: 'topic-1', grade: 'CM1' })).toBeNull();
   });
 
+  it('resolves a broad CM1 operations topic by the actual arithmetic operation without inventing an objective', () => {
+    const objectives = [
+      { id: 'division', level: 'cm1', text: 'Poser et effectuer des divisions euclidiennes avec un diviseur à un chiffre' },
+      { id: 'decimal-multiplication', level: 'cm1', text: "Poser et effectuer des multiplications d'un nombre décimal par un nombre entier inférieur à 10" },
+      { id: 'integer-multiplication', level: 'cm1', text: 'Poser et effectuer des multiplications de deux nombres entiers' },
+      { id: 'parentheses', level: 'cm1', text: 'Savoir effectuer un calcul contenant des parenthèses' },
+      { id: 'decimal-add-subtract', level: 'cm1', text: 'Poser en colonnes et effectuer des additions et des soustractions de nombres décimaux' },
+      { id: 'estimate', level: 'cm1', text: 'Estimer le résultat d’une opération' },
+    ];
+    const result = resolveUniqueTopicObjectiveForExpression(objectives, {
+      topicId: 'curriculum-topic',
+      expectedTopicId: 'curriculum-topic',
+      grade: 'CM1',
+      countryCode: 'fr',
+      topicContext: { countryCode: 'fr', grade: 'cm1', subject: 'mathematiques' },
+      subject: 'math',
+      expression: '23 × 4',
+    });
+    expect(result.objective?.id).toBe('integer-multiplication');
+    expect(result.candidateCount).toBe(1);
+    expect(getUnifiedTutorFallbackReasons({
+      flagEnabled: true,
+      hostname: 'stuwy-nm3jjz993-stuwy.vercel.app',
+      isDev: false,
+      language: 'fr',
+      practiceAvailable: true,
+      safeExampleAvailable: true,
+      learnerId: 'isolated-test-learner',
+      countryCode: 'fr',
+      grade: 'CM1',
+      subject: 'math',
+      topicId: 'curriculum-topic',
+      objectiveId: result.objective?.id,
+    })).toEqual([]);
+
+    expect(resolveUniqueTopicObjectiveForExpression(objectives, {
+      topicId: 'curriculum-topic', expectedTopicId: 'curriculum-topic', grade: 'CM1',
+      countryCode: 'France', topicContext: { countryCode: 'fr', grade: 'CM1', subject: 'Mathématiques' },
+      subject: 'math', expression: '2,5 × 4',
+    }).objective?.id).toBe('decimal-multiplication');
+  });
+
+  it('keeps safe fallback for a mismatched topic curriculum or ambiguous operation objective', () => {
+    const objectives = [
+      { id: 'a', level: 'CM1', text: 'Effectuer des multiplications de nombres entiers' },
+      { id: 'b', level: 'CM1', text: 'Poser et effectuer des multiplications' },
+    ];
+    const base = {
+      topicId: 'topic-a', expectedTopicId: 'topic-a', grade: 'CM1', countryCode: 'fr',
+      topicContext: { countryCode: 'fr', grade: 'CM1', subject: 'mathematiques' }, subject: 'math', expression: '23 × 4',
+    };
+    expect(resolveUniqueTopicObjectiveForExpression(objectives, base)).toMatchObject({ objective: null, reason: 'ambiguous_operation_objective', candidateCount: 2 });
+    expect(resolveUniqueTopicObjectiveForExpression(objectives, { ...base, topicContext: { ...base.topicContext, countryCode: 'be' } }).reason).toBe('curriculum_context_mismatch');
+    expect(resolveUniqueTopicObjectiveForExpression(objectives, { ...base, topicContext: { ...base.topicContext, subject: 'sciences' } }).reason).toBe('unsupported_subject');
+  });
+
+  it('returns privacy-safe diagnostics for each routing eligibility failure', () => {
+    expect(getUnifiedTutorFallbackReasons({
+      flagEnabled: false, hostname: 'example.com', isDev: false, language: 'en',
+      practiceAvailable: false, safeExampleAvailable: false,
+    })).toEqual(expect.arrayContaining([
+      'feature_flag_disabled', 'preview_host_not_allowed', 'language_not_supported',
+      'interactive_practice_unavailable', 'safe_similar_example_unavailable', 'learner_missing',
+      'country_missing', 'grade_missing', 'subject_missing', 'topic_missing', 'objective_missing',
+    ]));
+  });
+
   it('accepts a unique compatible grouped match and rejects missing, ambiguous or mismatched curriculum context', () => {
     const profile = { countryCode: 'fr', grade: 'cm1', subject: 'math' };
     const groupedMatch = selectUniqueTutorSkillMatch([skillMatch()], profile);
@@ -72,6 +141,7 @@ describe('unified Tutor routing', () => {
     expect(selectUniqueTutorSkillMatch([skillMatch({ objectiveId: undefined })], profile)).toBeNull();
     expect(selectUniqueTutorSkillMatch([skillMatch(), skillMatch({ objectiveId: 'objective-2' })], profile)).toBeNull();
     expect(selectUniqueTutorSkillMatch([skillMatch({ country: 'be' })], profile)).toBeNull();
+    expect(selectUniqueTutorSkillMatch([skillMatch({ country: 'France' })], profile)?.objectiveId).toBe('objective-1');
     expect(selectUniqueTutorSkillMatch([skillMatch({ gradeLevel: 'CM2' })], profile)).toBeNull();
     expect(selectUniqueTutorSkillMatch([skillMatch({ subject: 'science' })], profile)).toBeNull();
   });

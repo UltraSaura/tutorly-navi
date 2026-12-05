@@ -6,6 +6,7 @@ import type {
   RecommendedLearningResourcesInput,
 } from "@/types/smart-learning";
 import { detectOperationType, type OperationType } from "@/utils/operationTypeDetector";
+import { resolveUniqueTopicObjectiveForExpression } from "@/features/explanations/unifiedTutorRouting";
 
 type TopicRow = {
   id: string;
@@ -17,6 +18,7 @@ type TopicRow = {
   curriculum_subject_id: string | null;
   curriculum_domain_id: string | null;
   curriculum_subdomain_id: string | null;
+  category?: unknown;
 };
 
 type ObjectiveRow = {
@@ -130,6 +132,121 @@ const meaningfulTermsFrom = (values: Array<string | null | undefined>) =>
 const compactSkillTag = (...parts: Array<string | null | undefined>) =>
   unique(parts.map((part) => normalize(part).replace(/\s+/g, "-"))).join(":") || "learning-skill";
 
+const normalizedCountryCode = (country?: string | null) => {
+  const value = normalize(country).replace(/\s+/g, "");
+  return value === "france" ? "fr" : value;
+};
+
+function relatedSubjectSlug(topic: TopicRow): string {
+  const categoryValue = (topic as TopicRow & { category?: unknown }).category;
+  const category = Array.isArray(categoryValue) ? categoryValue[0] : categoryValue;
+  const subjectValue = (category as { subject?: unknown } | null)?.subject;
+  const subject = Array.isArray(subjectValue) ? subjectValue[0] : subjectValue;
+  return String((subject as { slug?: string } | null)?.slug || "");
+}
+
+/** Resolve the operation to one authoritative, topic-linked curriculum objective without AI. */
+async function resolveArithmeticCurriculumMatches(
+  input: ExtractLearningContextInput,
+  operation: Exclude<OperationType, "unknown">,
+): Promise<CurriculumSkillMatch[]> {
+  const countryCode = normalizedCountryCode(input.country);
+  const grade = normalize(input.gradeLevel);
+  const subject = normalize(input.subject || "math");
+  if (countryCode !== "fr" || !grade || !/^(math|mathematics|mathematiques|maths)$/.test(subject)) return [];
+
+  // The generated Supabase types omit the nested category → subject relationship.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: topicData, error: topicError } = await (supabase as any)
+    .from("topics")
+    .select("id,name,description,keywords,curriculum_country_code,curriculum_level_code,curriculum_subject_id,curriculum_domain_id,curriculum_subdomain_id,category:learning_categories!inner(subject:subjects!inner(slug))")
+    .eq("is_active", true)
+    .eq("curriculum_country_code", countryCode)
+    .eq("curriculum_level_code", grade)
+    .limit(300);
+  if (topicError) throw topicError;
+
+  const topics = ((topicData || []) as TopicRow[]).filter(topic =>
+    /^(math|mathematics|mathematiques|maths)$/.test(normalize(relatedSubjectSlug(topic)))
+    && normalizedCountryCode(topic.curriculum_country_code) === countryCode
+    && normalize(topic.curriculum_level_code) === grade,
+  );
+  if (topics.length === 0) return [];
+
+  const topicIds = topics.map(topic => topic.id);
+  // This relation is absent from the checked-in generated database typings.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: links, error: linksError } = await (supabase as any)
+    .from("topic_objective_links")
+    .select("topic_id,objective_id")
+    .in("topic_id", topicIds)
+    .limit(2000);
+  if (linksError) throw linksError;
+
+  const objectiveIds = unique(((links || []) as Array<{ objective_id: string }>).map(link => link.objective_id));
+  if (objectiveIds.length === 0) return [];
+  // This relation is absent from the checked-in generated database typings.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: objectiveData, error: objectivesError } = await (supabase as any)
+    .from("objectives")
+    .select("id,text,level,domain,subdomain,subject_id,domain_id,subdomain_id,skill_id,keywords")
+    .in("id", objectiveIds)
+    .limit(2000);
+  if (objectivesError) throw objectivesError;
+
+  const objectivesByTopic = new Map<string, ObjectiveRow[]>();
+  const objectivesById = new Map(((objectiveData || []) as ObjectiveRow[]).map(objective => [objective.id, objective]));
+  for (const link of (links || []) as Array<{ topic_id: string; objective_id: string }>) {
+    const objective = objectivesById.get(link.objective_id);
+    if (!objective) continue;
+    const current = objectivesByTopic.get(link.topic_id) || [];
+    current.push(objective);
+    objectivesByTopic.set(link.topic_id, current);
+  }
+
+  const expression = promptLinesFromLearningText(input.text || "")[0] || input.title || input.text || "";
+  const candidates: CurriculumSkillMatch[] = [];
+  for (const topic of topics) {
+    if (!((objectivesByTopic.get(topic.id) || []).length)) continue;
+    const resolution = resolveUniqueTopicObjectiveForExpression(objectivesByTopic.get(topic.id), {
+      topicId: topic.id,
+      expectedTopicId: topic.id,
+      grade: input.gradeLevel,
+      countryCode,
+      topicContext: {
+        countryCode: topic.curriculum_country_code,
+        grade: topic.curriculum_level_code,
+        subject: relatedSubjectSlug(topic),
+      },
+      subject: relatedSubjectSlug(topic),
+      expression,
+    });
+    const objective = resolution.objective;
+    if (!objective || detectExplicitArithmeticOperation(expression) !== operation) continue;
+    candidates.push({
+      subject: relatedSubjectSlug(topic),
+      gradeLevel: input.gradeLevel,
+      country: topic.curriculum_country_code || countryCode,
+      curriculum: input.curriculum,
+      domain: objective.domain || topic.curriculum_domain_id || undefined,
+      subdomain: objective.subdomain || topic.curriculum_subdomain_id || undefined,
+      topic: topic.name,
+      topicId: topic.id,
+      objectiveId: objective.id,
+      objectiveText: objective.text,
+      skillTag: objective.skill_id || compactSkillTag(topic.curriculum_subject_id, topic.name, objective.text),
+      keywords: unique([...(objective.keywords || []), objective.text, objective.subdomain]).slice(0, 10),
+      confidence: 0.98,
+      studentFriendlyLabel: topic.name,
+      source: input.source,
+      sourceId: input.sourceId,
+    });
+  }
+
+  const uniqueCandidates = new Map(candidates.map(candidate => [`${candidate.topicId}:${candidate.objectiveId}`, candidate]));
+  return uniqueCandidates.size === 1 ? [...uniqueCandidates.values()] : [];
+}
+
 const promptLinesFromLearningText = (text?: string) =>
   (text || "")
     .split("\n")
@@ -225,6 +342,8 @@ export function parseAiSkillExtraction(content: string): {
         reason: parsed.primary.reason ? String(parsed.primary.reason) : undefined,
       },
       secondary: Array.isArray(parsed.secondary)
+        // Provider JSON is runtime-validated rather than represented by a generated schema.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         ? parsed.secondary.slice(0, 3).map((item: any) => ({
             topic: String(item.topic || ""),
             skillTag: String(item.skillTag || item.topic || "learning-skill"),
@@ -486,7 +605,19 @@ Rules: prefer one primary skill, at most 3 secondary skills, curriculum-aligned 
 export async function extractLearningContext(input: ExtractLearningContextInput): Promise<CurriculumSkillMatch[]> {
   try {
     const arithmetic = deterministicArithmeticMatch(input);
-    if (arithmetic.length > 0) return arithmetic;
+    if (arithmetic.length > 0) {
+      const operation = detectExplicitArithmeticOperation([
+        ...promptLinesFromLearningText(input.text || ""),
+        input.title || "",
+        input.description || "",
+        input.text || "",
+      ].filter(Boolean).join(" "));
+      if (operation === "unknown") return arithmetic;
+      const curriculumMatch = input.country && input.gradeLevel
+        ? await resolveArithmeticCurriculumMatches(input, operation)
+        : [];
+      return curriculumMatch.length ? curriculumMatch : arithmetic;
+    }
 
     const deterministic = await deterministicMatch(input);
     if (deterministic[0]?.confidence >= MIN_DETERMINISTIC_CONFIDENCE) {
@@ -630,9 +761,14 @@ export async function getRecommendedLearningResources({
           .select("video_id,progress_type")
           .eq("user_id", studentId)
           .eq("progress_type", "video_completed")
+      // The empty branch mirrors the selected Supabase projection.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       : { data: [] as any[] };
 
+    // Supabase's generated projection types are incomplete for these legacy views.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const completedVideoIds = new Set((progress || []).map((row: any) => row.video_id).filter(Boolean));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const videoRecommendations = ((videos || []) as any[]).map((video) => {
       const best = bestRelevantResourceScore({
         skillMatches,
@@ -665,13 +801,19 @@ export async function getRecommendedLearningResources({
       };
     }).filter(Boolean);
 
+    // The checked-in database types omit this legacy assignment relation.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: assignments } = await (supabase as any)
       .from("quiz_bank_assignments")
       .select("bank_id,topic_id,video_ids,is_active,quiz_banks(id,title,description)")
       .eq("is_active", true)
       .limit(200);
 
+    // Supabase's generated projection types are incomplete for these legacy views.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const quizRecommendations = ((assignments || []) as any[]).map((assignment) => {
+      // The selected video projection is structurally validated below.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const sourceVideos = ((videos || []) as any[]).filter((video) =>
         Array.isArray(assignment.video_ids) && assignment.video_ids.includes(video.id)
       );

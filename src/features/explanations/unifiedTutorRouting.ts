@@ -16,6 +16,162 @@ export function supportsUnifiedTutorLanguage(language: string) {
   return language.toLowerCase().startsWith('fr');
 }
 
+const normalizeCountryCode = (value?: string | null) => {
+  const normalized = normalizedContextValue(value);
+  return normalized === 'france' ? 'fr' : normalized;
+};
+
+const normalizeCurriculumText = (value?: string | null) => (value ?? '')
+  .normalize('NFD')
+  .replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase()
+  .replace(/[^a-z0-9]+/g, ' ')
+  .trim();
+
+export type TutorArithmeticOperation = 'addition' | 'subtraction' | 'multiplication' | 'division';
+
+export function detectTutorArithmeticOperation(expression: string): TutorArithmeticOperation | null {
+  try {
+    const extracted = extractExpressionFromText(expression);
+    if (!extracted) return null;
+    const parsed = parsePrototypeExpression(extracted.replace(/\*/g, '×').replace(/-/g, '−').replace(/\//g, '÷'));
+    return parsed.operation;
+  } catch {
+    return null;
+  }
+}
+
+export type TopicCurriculumContext = {
+  countryCode?: string | null;
+  grade?: string | null;
+  subject?: string | null;
+};
+
+export type TopicObjectiveResolutionReason =
+  | 'topic_mismatch'
+  | 'curriculum_context_mismatch'
+  | 'unsupported_subject'
+  | 'unsupported_expression'
+  | 'no_operation_objective'
+  | 'ambiguous_operation_objective';
+
+export type TopicObjectiveResolution<T> = {
+  objective: T | null;
+  reason?: TopicObjectiveResolutionReason;
+  candidateCount: number;
+};
+
+/** Resolve only an objective already linked to this topic and matching the actual operation. */
+export function resolveUniqueTopicObjectiveForExpression<T extends { id: string; level?: string | null; text?: string | null; domain?: string | null; subdomain?: string | null }>(
+  objectives: T[] | undefined,
+  input: {
+    topicId?: string | null;
+    expectedTopicId?: string | null;
+    grade?: string | null;
+    countryCode?: string | null;
+    topicContext?: TopicCurriculumContext | null;
+    subject?: string | null;
+    expression: string;
+  },
+): TopicObjectiveResolution<T> {
+  if (!input.topicId || input.topicId !== input.expectedTopicId) {
+    return { objective: null, reason: 'topic_mismatch', candidateCount: 0 };
+  }
+  const subject = normalizedContextValue(input.subject);
+  const topicSubject = normalizedContextValue(input.topicContext?.subject);
+  const isMath = /^(math|mathematics|mathematiques|maths)$/.test(subject);
+  const topicIsMath = /^(math|mathematics|mathematiques|maths)$/.test(topicSubject);
+  if (!isMath || !topicIsMath) {
+    return { objective: null, reason: 'unsupported_subject', candidateCount: 0 };
+  }
+  if (
+    !input.grade
+    || !input.countryCode
+    || normalizeCountryCode(input.countryCode) !== normalizeCountryCode(input.topicContext?.countryCode)
+    || normalizedContextValue(input.grade) !== normalizedContextValue(input.topicContext?.grade)
+  ) {
+    return { objective: null, reason: 'curriculum_context_mismatch', candidateCount: 0 };
+  }
+
+  const operation = detectTutorArithmeticOperation(input.expression);
+  if (!operation) return { objective: null, reason: 'unsupported_expression', candidateCount: 0 };
+
+  const operationPatterns: Record<TutorArithmeticOperation, RegExp> = {
+    addition: /\b(addition|additions|additionner|somme|sum)\b/,
+    subtraction: /\b(soustraction|soustractions|soustraire|difference|differences|subtract)\b/,
+    multiplication: /\b(multiplication|multiplications|multiplier|multiples|produit|products)\b/,
+    division: /\b(division|divisions|diviser|divisions|quotient|divide)\b/,
+  };
+  const expression = extractExpressionFromText(input.expression) || input.expression;
+  const hasDecimalOperand = /\d\s*[,.]\s*\d/.test(input.expression) || /\d\s*[,.]\s*\d/.test(expression);
+  const gradeObjectives = (objectives ?? []).filter(objective =>
+    normalizedContextValue(objective.level) === normalizedContextValue(input.grade),
+  );
+  const candidates = gradeObjectives.filter(objective => {
+    const text = normalizeCurriculumText(`${objective.text ?? ''} ${objective.domain ?? ''} ${objective.subdomain ?? ''}`);
+    if (!operationPatterns[operation].test(text)) return false;
+    const isDecimalObjective = /\b(decimal|decimaux|decimale|decimales)\b/.test(text);
+    if (isDecimalObjective !== hasDecimalOperand) return false;
+    return true;
+  });
+  const unique = new Map(candidates.map(objective => [objective.id, objective]));
+  if (unique.size === 1) return { objective: [...unique.values()][0], candidateCount: 1 };
+  return {
+    objective: null,
+    reason: unique.size === 0 ? 'no_operation_objective' : 'ambiguous_operation_objective',
+    candidateCount: unique.size,
+  };
+}
+
+export type UnifiedTutorFallbackReason =
+  | 'feature_flag_disabled'
+  | 'preview_host_not_allowed'
+  | 'language_not_supported'
+  | 'interactive_practice_unavailable'
+  | 'safe_similar_example_unavailable'
+  | 'learner_missing'
+  | 'country_missing'
+  | 'grade_missing'
+  | 'subject_missing'
+  | 'topic_missing'
+  | 'objective_missing'
+  | TopicObjectiveResolutionReason
+  | 'curriculum_skill_match_missing';
+
+/** Reason codes contain eligibility state only; never include learner identifiers or submitted text. */
+export function getUnifiedTutorFallbackReasons(input: {
+  flagEnabled: boolean;
+  hostname: string;
+  isDev: boolean;
+  language: string;
+  practiceAvailable: boolean;
+  safeExampleAvailable: boolean;
+  learnerId?: string | null;
+  countryCode?: string | null;
+  grade?: string | null;
+  subject?: string | null;
+  topicId?: string | null;
+  objectiveId?: string | null;
+  objectiveResolutionReason?: TopicObjectiveResolutionReason;
+  skillMatchAvailable?: boolean;
+}): UnifiedTutorFallbackReason[] {
+  const reasons: UnifiedTutorFallbackReason[] = [];
+  if (!input.flagEnabled) reasons.push('feature_flag_disabled');
+  if (!isExplanationDemoHost(input.hostname, input.isDev)) reasons.push('preview_host_not_allowed');
+  if (!supportsUnifiedTutorLanguage(input.language)) reasons.push('language_not_supported');
+  if (!input.practiceAvailable) reasons.push('interactive_practice_unavailable');
+  if (!input.safeExampleAvailable) reasons.push('safe_similar_example_unavailable');
+  if (!input.learnerId) reasons.push('learner_missing');
+  if (!input.countryCode) reasons.push('country_missing');
+  if (!input.grade) reasons.push('grade_missing');
+  if (!input.subject || !/^(math|mathematics|mathematiques|maths)$/.test(normalizedContextValue(input.subject))) reasons.push('subject_missing');
+  if (!input.topicId) reasons.push('topic_missing');
+  if (!input.objectiveId) {
+    reasons.push(input.objectiveResolutionReason ?? (input.skillMatchAvailable === false ? 'curriculum_skill_match_missing' : 'objective_missing'));
+  }
+  return [...new Set(reasons)];
+}
+
 export function hasMinimumUnifiedStudentContext(context: UnifiedExplainStudentContext | null): context is UnifiedExplainStudentContext {
   return Boolean(context?.learnerId && context.countryCode && context.grade && context.subject && context.topicId && context.objectiveId);
 }
@@ -33,7 +189,7 @@ export function selectUniqueTutorSkillMatch(
   const eligible = matches.filter(match =>
     Boolean(match.topicId && match.objectiveId)
     && match.confidence >= 0.8
-    && normalizedContextValue(match.country) === normalizedContextValue(profile.countryCode)
+    && normalizeCountryCode(match.country) === normalizeCountryCode(profile.countryCode)
     && normalizedContextValue(match.gradeLevel) === normalizedContextValue(profile.grade)
     && /^(math|mathematics|mathematiques)$/.test(normalizedContextValue(match.subject))
   );

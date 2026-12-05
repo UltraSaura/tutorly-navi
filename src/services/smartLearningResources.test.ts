@@ -1,4 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+const supabaseMocks = vi.hoisted(() => ({ from: vi.fn(), invoke: vi.fn() }));
+vi.mock('@/integrations/supabase/client', () => ({
+  supabase: {
+    from: supabaseMocks.from,
+    functions: { invoke: supabaseMocks.invoke },
+  },
+}));
 import {
   __smartLearningResourcesTest,
   extractLearningContext,
@@ -36,6 +43,46 @@ const skillMatch = (overrides: Partial<CurriculumSkillMatch>): CurriculumSkillMa
 });
 
 describe("smart learning resources", () => {
+  beforeEach(() => {
+    supabaseMocks.invoke.mockReset();
+    supabaseMocks.from.mockImplementation((table: string) => {
+      const dataByTable: Record<string, unknown[]> = {
+        topics: [{
+          id: 'fr-cm1-operations', name: 'Les quatre opérations', description: null, keywords: [],
+          curriculum_country_code: 'fr', curriculum_level_code: 'cm1', curriculum_subject_id: 'mathematiques',
+          curriculum_domain_id: null, curriculum_subdomain_id: null,
+          category: { subject: { slug: 'mathematiques' } },
+        }],
+        topic_objective_links: [
+          { topic_id: 'fr-cm1-operations', objective_id: 'division' },
+          { topic_id: 'fr-cm1-operations', objective_id: 'decimal-multiplication' },
+          { topic_id: 'fr-cm1-operations', objective_id: 'integer-multiplication' },
+          { topic_id: 'fr-cm1-operations', objective_id: 'parentheses' },
+          { topic_id: 'fr-cm1-operations', objective_id: 'decimal-add-subtract' },
+          { topic_id: 'fr-cm1-operations', objective_id: 'estimate' },
+        ],
+        objectives: [
+          { id: 'division', level: 'cm1', text: 'Poser et effectuer des divisions euclidiennes avec un diviseur à un chiffre', domain: null, subdomain: 'Division', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'decimal-multiplication', level: 'cm1', text: "Poser et effectuer des multiplications d'un nombre décimal par un nombre entier inférieur à 10", domain: null, subdomain: 'Multiplication décimale', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'integer-multiplication', level: 'cm1', text: 'Poser et effectuer des multiplications de deux nombres entiers', domain: null, subdomain: 'Multiplication', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'parentheses', level: 'cm1', text: 'Savoir effectuer un calcul contenant des parenthèses', domain: null, subdomain: 'Calcul', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'decimal-add-subtract', level: 'cm1', text: 'Poser en colonnes et effectuer des additions et des soustractions de nombres décimaux', domain: null, subdomain: 'Décimaux', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'estimate', level: 'cm1', text: 'Estimer le résultat d’une opération', domain: null, subdomain: 'Calcul', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+        ],
+      };
+      // The test double models PostgREST's fluent thenable query builder.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const query: any = {
+        select: () => query,
+        eq: () => query,
+        limit: () => query,
+        in: () => query,
+        then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => Promise.resolve({ data: dataByTable[table] || [], error: null }).then(resolve, reject),
+      };
+      return query;
+    });
+  });
+
   it("parses and validates JSON-only AI extraction output", () => {
     const parsed = parseAiSkillExtraction(JSON.stringify({
       primary: {
@@ -229,6 +276,20 @@ describe("smart learning resources", () => {
       skillTag: "math:addition",
       studentFriendlyLabel: "Addition",
     });
+  });
+
+  it('resolves an explicit arithmetic skill to a unique topic-linked objective without invoking an AI provider', async () => {
+    const matches = await extractLearningContext({
+      source: 'homework', subject: 'math', gradeLevel: 'CM1', country: 'France',
+      title: 'Multiplication', text: 'Prompt: 23 × 4', responseLanguage: 'fr',
+    });
+
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatchObject({
+      topicId: 'fr-cm1-operations', objectiveId: 'integer-multiplication',
+      country: 'fr', gradeLevel: 'CM1',
+    });
+    expect(supabaseMocks.invoke).not.toHaveBeenCalled();
   });
 
   it("does not force fraction prompts into plain addition", () => {

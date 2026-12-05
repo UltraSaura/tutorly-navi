@@ -10,7 +10,7 @@ import { useLanguage } from '@/context/SimpleLanguageContext';
 import { InteractiveStudentSession } from '@/features/explanations/InteractiveStudentSession';
 import { useLearner } from '@/context/FamilyProfileContext';
 import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
-import { buildUnifiedStudentContext, hasMinimumUnifiedStudentContext, isUnifiedTutorExplainEnabled, resolveUnifiedSimilarExample, selectUniqueTutorSkillMatch, supportsUnifiedTutorLanguage } from '@/features/explanations/unifiedTutorRouting';
+import { buildUnifiedStudentContext, getUnifiedTutorFallbackReasons, hasMinimumUnifiedStudentContext, isUnifiedTutorExplainEnabled, resolveUnifiedSimilarExample, selectUniqueTutorSkillMatch, UNIFIED_TUTOR_EXPLAIN_FLAG } from '@/features/explanations/unifiedTutorRouting';
 import { useUserContext } from '@/hooks/useUserContext';
 import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
 import { isUnder11YearsOld } from '@/utils/gradeLevelMapping';
@@ -243,7 +243,7 @@ const GroupedProblemExplanationModal = ({
     userContext?.country,
     userContext?.student_level,
   ]);
-  const { data: learningResources } = useHomeworkLearningResources(learningResourcesInput);
+  const { data: learningResources, isLoading: learningResourcesLoading } = useHomeworkLearningResources(learningResourcesInput);
   const targetedQuiz = React.useMemo(
     () => learningResources?.recommendations.find((recommendation) => recommendation.type === 'quiz') || null,
     [learningResources?.recommendations]
@@ -271,24 +271,53 @@ const GroupedProblemExplanationModal = ({
     topicId: verifiedTutorSkillMatch?.topicId,
     subject: detectedSubjectSlug || undefined,
   });
-  const useUnifiedTutor = isUnifiedTutorExplainEnabled() && supportsUnifiedTutorLanguage(language) && Boolean(unifiedExpression && hasMinimumUnifiedStudentContext(unifiedStudentContext));
-  const renderInteractiveExplanation = () => useUnifiedTutor && unifiedExpression && unifiedStudentContext
-    ? <React.Suspense fallback={<div className="p-4 text-sm" role="status">{language === 'fr' ? 'Préparation de l’explication…' : 'Preparing the explanation…'}</div>}>
-        <UnifiedExplainSession
-          key={`${learnerId}:${problem?.submissionId || problem?.id}:${rowId || 'all'}`}
-          initialExpression={unifiedExpression}
-          studentContext={unifiedStudentContext}
-          originalHomeworkText={originalExercise}
-          onRetryOriginal={onRetry}
-        />
-      </React.Suspense>
-    : <InteractiveStudentSession practice={practice!} language={language === 'fr' ? 'fr' : 'en'} onRetryOriginal={onRetry} />;
+  const unifiedRouteReasons = getUnifiedTutorFallbackReasons({
+    flagEnabled: UNIFIED_TUTOR_EXPLAIN_FLAG,
+    hostname: typeof window === 'undefined' ? '' : window.location.hostname,
+    isDev: import.meta.env.DEV,
+    language,
+    practiceAvailable: Boolean(practice),
+    safeExampleAvailable: Boolean(unifiedExpression),
+    learnerId,
+    countryCode: profile?.countryCode,
+    grade: gradeSource === 'student_profile' ? activeLevel : profile?.levelCode,
+    subject: detectedSubjectSlug,
+    topicId: verifiedTutorSkillMatch?.topicId,
+    objectiveId: verifiedTutorSkillMatch?.objectiveId,
+    skillMatchAvailable: Boolean(verifiedTutorSkillMatch),
+  });
+  const useUnifiedTutor = unifiedRouteReasons.length === 0
+    && isUnifiedTutorExplainEnabled()
+    && Boolean(unifiedExpression && hasMinimumUnifiedStudentContext(unifiedStudentContext));
+  const renderInteractiveExplanation = () => {
+    if (practice && learningResourcesLoading) {
+      return <div className="p-4 text-sm" role="status" data-testid="unified-tutor-routing-pending">{language === 'fr' ? 'Préparation de l’explication…' : 'Preparing the explanation…'}</div>;
+    }
+    if (useUnifiedTutor && unifiedExpression && unifiedStudentContext) {
+      return <React.Suspense fallback={<div className="p-4 text-sm" role="status">{language === 'fr' ? 'Préparation de l’explication…' : 'Preparing the explanation…'}</div>}>
+        <div className="contents" data-testid="unified-tutor-explanation-routing" data-route="unified" data-fallback-reasons="">
+          <UnifiedExplainSession
+            key={`${learnerId}:${problem?.submissionId || problem?.id}:${rowId || 'all'}`}
+            initialExpression={unifiedExpression}
+            studentContext={unifiedStudentContext}
+            originalHomeworkText={originalExercise}
+            onRetryOriginal={onRetry}
+          />
+        </div>
+      </React.Suspense>;
+    }
+    return <div className="contents" data-testid="unified-tutor-explanation-routing" data-route="legacy" data-fallback-reasons={unifiedRouteReasons.join(',')}>
+      <InteractiveStudentSession practice={practice!} language={language === 'fr' ? 'fr' : 'en'} onRetryOriginal={onRetry} />
+    </div>;
+  };
   const matchedTopicId = targetedQuiz?.sourceId || targetedVideo?.sourceId || primarySkillMatch?.topicId || null;
   const { data: matchedTopicRoute } = useQuery({
     queryKey: ['homework-explanation-topic-route', matchedTopicId],
     queryFn: async (): Promise<{ subjectSlug: string; topicSlug: string } | null> => {
       if (!matchedTopicId) return null;
 
+      // The generated Supabase relationship type omits this valid nested PostgREST select.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data } = await (supabase as any)
         .from('topics')
         .select('slug, category:learning_categories!inner(subject:subjects!inner(slug))')
