@@ -46,9 +46,61 @@ async function clickIfPresent(locator) {
   if (await locator.count()) await locator.click();
 }
 
+async function stopAutoplay(page) {
+  const direct = page.getByRole('button', { name: 'Arrêter la lecture' });
+  if (await direct.isVisible().catch(() => false)) {
+    await direct.click();
+    return;
+  }
+  const options = page.getByRole('button', { name: 'Options de l’explication' });
+  if (await options.isVisible().catch(() => false)) {
+    await options.click();
+    const pause = page.getByRole('menuitem', { name: 'Arrêter la lecture' });
+    if (await pause.isVisible().catch(() => false)) await pause.click();
+    else await page.keyboard.press('Escape');
+  }
+}
+
+async function advanceIfAvailable(page) {
+  const primary = page.getByTestId('unified-primary-continue');
+  if (await primary.isVisible().catch(() => false)) {
+    if (!await primary.isEnabled()) return false;
+    await primary.click();
+    return true;
+  }
+  // Fraction sessions retain their own direct playback bar; arithmetic and
+  // algebra sessions use the compact options menu.
+  const direct = page.getByRole('button', { name: 'Suivant', exact: true });
+  if (await direct.isVisible().catch(() => false)) {
+    if (!await direct.isEnabled()) return false;
+    await direct.click();
+    return true;
+  }
+  const options = page.getByRole('button', { name: 'Options de l’explication' });
+  await options.click();
+  const next = page.getByRole('menuitem', { name: 'Étape suivante' });
+  if (!await next.isVisible().catch(() => false)) {
+    await page.keyboard.press('Escape');
+    return false;
+  }
+  const enabled = await next.isEnabled();
+  if (enabled) await next.click();
+  else await page.keyboard.press('Escape');
+  return enabled;
+}
+
 async function submit(page, value) {
   await page.getByLabel('Ta réponse').fill(String(value));
   await page.getByRole('button', { name: 'Valider', exact: true }).click();
+}
+
+async function submitIfAnswering(page, value) {
+  const input = page.getByLabel('Ta réponse');
+  if (await input.isVisible().catch(() => false)) {
+    await submit(page, value);
+    return true;
+  }
+  return false;
 }
 
 try {
@@ -58,12 +110,16 @@ try {
     page.on('pageerror', error => pageErrors.push(error.message));
     await page.goto(`${base}/dev/stuwy-explain-unified`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-explain-prototype').waitFor();
-    await page.getByRole('button', { name: 'Suivant', exact: true }).waitFor();
-    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    // This corpus verifies the shared teaching engine. The development-only
+    // selector is tested separately and must not consume the student viewport.
+    const selectorChromeCss = '[data-testid="unified-explain-prototype"] > [aria-label="Choisir un exemple"], [data-testid="unified-explain-prototype"] > div:has(#division-preview-grade) { display:none !important }';
+    let selectorChromeStyle = await page.addStyleTag({ content: selectorChromeCss });
+    await page.getByTestId('unified-teacher-text').waitFor();
+    await stopAutoplay(page);
     // Autoplay may already have reached the first student checkpoint before the
     // browser test observes the page. Do not try to advance past an unanswered checkpoint.
     if (await page.getByTestId('unified-checkpoint').count() === 0) {
-      await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+      await advanceIfAvailable(page);
     }
 
     const teacher = page.getByTestId('unified-teacher-text');
@@ -108,7 +164,7 @@ try {
       assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/i, `${adaptiveQuestion} should accept ${adaptiveAnswer}`);
     }
     assert.equal((await page.locator('[data-testid="partial-product-0"]').textContent()).includes('2'), true);
-    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    await advanceIfAvailable(page);
     const carryNarration = await teacher.textContent();
     const carryQuestion = await page.getByTestId('unified-checkpoint-question').textContent();
     assert.match(carryQuestion, /3 × 4.*1 de retenue/i);
@@ -122,8 +178,10 @@ try {
     assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/i);
 
     for (const expression of examples.slice(1)) {
+      await selectorChromeStyle.evaluate(element => element.remove());
       await page.getByRole('button', { name: expression, exact: true }).click();
-      await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+      selectorChromeStyle = await page.addStyleTag({ content: selectorChromeCss });
+      await stopAutoplay(page);
       let frameCount = 0;
       while (!(await page.getByTestId('unified-complete').count())) {
         assert(frameCount++ < 80, `${expression}: timeline did not complete`);
@@ -140,22 +198,21 @@ try {
           assert.doesNotMatch(explanation, answerDisclosure, `${expression}: checkpoint answer leaked in teacher narration`);
           await submit(page, answer);
           assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
-          await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+          await advanceIfAvailable(page);
         } else {
-          const next = page.getByRole('button', { name: 'Suivant', exact: true });
-          assert(await next.isEnabled(), `${expression}: next event is inaccessible`);
-          await next.click();
+          assert(await advanceIfAvailable(page), `${expression}: next event is inaccessible`);
         }
       }
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `${expression}: unexpected horizontal overflow`);
     }
 
+    await selectorChromeStyle.evaluate(element => element.remove());
     await page.getByRole('button', { name: '242 × 46', exact: true }).click();
+    selectorChromeStyle = await page.addStyleTag({ content: selectorChromeCss });
     while ((await page.getByTestId('multiplication-assistance-mode').textContent()).includes('Pas à pas')) {
       await page.getByRole('button', { name: 'Moins d’aide' }).click();
     }
-    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
-    await clickIfPresent(page.getByRole('button', { name: 'Reprendre' }));
+    await stopAutoplay(page);
     let secondPartialProductCheckpointFound = false;
     for (let frame = 0; frame < 40; frame += 1) {
       const secondMultiplierDigit = page.locator('[data-testid="multiplier-row"] [data-position="1"]');
@@ -165,11 +222,12 @@ try {
         secondPartialProductCheckpointFound = true;
         break;
       }
-      if (await question.count()) await submit(page, answerFor(await question.textContent()));
+      if (await question.count()) {
+        const answer = answerFor(await question.textContent());
+        if (!await submitIfAnswering(page, answer)) assert(await advanceIfAvailable(page), 'answered checkpoint must allow continuation');
+      }
       else {
-        const next = page.getByRole('button', { name: 'Suivant', exact: true });
-        assert(await next.isEnabled(), 'partial-product timeline must remain navigable');
-        await next.click();
+        assert(await advanceIfAvailable(page), 'partial-product timeline must remain navigable');
       }
     }
     assert(secondPartialProductCheckpointFound, 'second multiplier digit highlight was not reached');
@@ -194,12 +252,12 @@ try {
     await submit(page, 2);
     assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
     assert.deepEqual(await page.getByTestId('fraction-second-bar').evaluate(element => [element.dataset.numerator, element.dataset.denominator]), ['2', '4'], 'correct response should reveal the equivalent quarter representation');
-    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    await advanceIfAvailable(page);
     assert.equal(await page.getByTestId('unified-checkpoint-question').textContent(), 'Combien font 3 quarts plus 2 quarts ?');
     assert.doesNotMatch(await fractionTeacher.textContent(), /5\/4|font 5/i, 'sum must remain hidden until the addition checkpoint response');
     await submit(page, 5);
     assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
-    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    await advanceIfAvailable(page);
     assert.match(await fractionTeacher.textContent(), /5\/4/);
     assert.equal(await page.getByTestId('unified-complete').count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, 'fraction example: unexpected horizontal overflow');
@@ -231,9 +289,9 @@ try {
     assert.match(await page.getByTestId('unified-hint').textContent(),/chiffre des unités/i);
     await submit(page, '14,35');
     assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/opération inverse/i);
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
     assert.equal(await page.getByTestId('unified-complete').count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     if(width===1280)await page.screenshot({path:`${dir}/unified-decimal-complete-desktop.png`,fullPage:true});
@@ -245,9 +303,9 @@ try {
     assert.doesNotMatch(`${await page.getByTestId('unified-teacher-text').textContent()} ${await page.getByTestId('unified-checkpoint-question').textContent()}`,/=\s*20\b/);
     await submit(page,20);
     assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/Quatre parts de 25 %/);
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/25 % de 80 = 20/);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     if(width===1280)await page.screenshot({path:`${dir}/unified-percent-complete-desktop.png`,fullPage:true});
@@ -259,8 +317,8 @@ try {
     assert.doesNotMatch(await page.getByTestId('number-board').textContent(),/25 %/,'part-to-percentage answer must stay hidden before the response');
     await submit(page,'25 %');
     assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
+    await advanceIfAvailable(page);
     assert.equal(await page.getByTestId('unified-complete').count(),1);
 
     await page.getByRole('button',{name:/3 → 12/}).click();
@@ -268,18 +326,18 @@ try {
     assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'ratio-table');
     await submit(page,20);
     assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/Vérifions la proportion/);
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/12 € ÷ 3 = 4 € par objet/);
     await page.getByRole('button',{name:/12 ÷ 3 pour une unité/}).click();
     await page.getByTestId('unified-checkpoint').waitFor();
     assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'ratio-table');
     await submit(page,4);
     assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/Vérifions le taux unitaire/);
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
     assert.equal(await page.getByTestId('unified-complete').count(),1);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
     assert.deepEqual(pageErrors,[]);
@@ -290,9 +348,9 @@ try {
     await submit(page,8);
     assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
     assert.doesNotMatch(await page.getByTestId('number-board').textContent(),/88/,'answering the variation must not reveal the final increased quantity early');
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/variation vaut 8.*88/);
-    await page.getByRole('button',{name:'Suivant',exact:true}).click();
+    await advanceIfAvailable(page);
     assert.equal(await page.getByTestId('unified-complete').count(),1);
     for (const [expression,answer] of [
       ['3/4 − 1/4','1/2'],['3/4 ? 2/3','>'],['2/3 × 3/4','1/2'],['3/4 ÷ 1/2','3/2'],
@@ -311,8 +369,8 @@ try {
       assert.equal(await page.getByTestId('unified-hint').count(),1);
       await submit(page,answer);
       assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
-      await page.getByRole('button',{name:'Suivant',exact:true}).click();
-      await page.getByRole('button',{name:'Suivant',exact:true}).click();
+      await advanceIfAvailable(page);
+      await advanceIfAvailable(page);
       assert.equal(await page.getByTestId('unified-complete').count(),1,`${expression}: completes through the common session`);
       const finalResult=expression==='3/4 = ?/8'?'6/8':expression==='Placer 3/4 sur la droite'?'3/4':answer;
       assert.equal(await page.getByTestId('fraction-final-result').textContent(),finalResult);
@@ -488,10 +546,10 @@ try {
     await page.route('**/functions/v1/**', route => route.abort());
     await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-checkpoint').waitFor();
-    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    await stopAutoplay(page);
     assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
     await submit(page, 30);
-    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /2 × 5.*3 de retenue/i);
     await submit(page, 10);
     await page.getByTestId('incoming-carry-remediation').waitFor();
@@ -511,7 +569,7 @@ try {
     await page.getByRole('button', { name: /Échanger 10 unités/ }).click();
     assert.match(await page.getByTestId('place-value-exchange').textContent(), /1 retenue\(s\) formée\(s\)/);
     await page.getByRole('button', { name: 'Continuer avec la retenue' }).click();
-    await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+    await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /1 × 5.*1 de retenue/i);
     assert.equal(await page.getByTestId('multiplication-checkpoint-progress').textContent(), 'Vérification 1 / 1');
     assert.ok(apiMethods.every(method => method === 'GET'), `synthetic remediation wrote learner data: ${apiMethods.join(',')}`);
@@ -527,8 +585,8 @@ try {
     await page.route('**/functions/v1/**', route => route.abort());
     await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[0].artifactId}&mode=guided`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-checkpoint').waitFor();
-    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
-    await page.getByRole('button', { name: 'Choisir une aide visuelle' }).click();
+    await stopAutoplay(page);
+    await page.getByTestId('request-multiplication-visual-help').click();
     await page.getByRole('button', { name: 'Voir les groupes égaux' }).click();
     for (let group = 1; group <= 4; group += 1) await page.getByRole('button', { name: `Ajouter le groupe ${group}` }).click();
     await page.screenshot({ path: `${dir}/phase10c3d-equal-groups-390.png`, fullPage: true });
@@ -537,7 +595,7 @@ try {
     await page.getByTestId('place-value-exchange').waitFor();
     await page.getByRole('button', { name: /Échanger 10 unités/ }).click();
     await page.getByRole('button', { name: 'Continuer avec la retenue' }).click();
-    assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct, tu as trouvé 12 avec l’aide visuelle\./);
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /^Réussi avec l’aide visuelle\. Tu peux continuer\./);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
     await page.close();
   }
@@ -547,8 +605,8 @@ try {
     await page.route('**/functions/v1/**', route => route.abort());
     await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[1].artifactId}&mode=guided`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-checkpoint').waitFor();
-    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
-    await page.getByRole('button', { name: 'Choisir une aide visuelle' }).click();
+    await stopAutoplay(page);
+    await page.getByTestId('request-multiplication-visual-help').click();
     await page.getByRole('button', { name: 'Repérer la colonne du résultat' }).click();
     await page.getByRole('button', { name: 'Colonne centaines' }).click();
     assert.match(await page.getByTestId('multiplication-visual-assistance').getByRole('status').textContent(), /ne correspond pas/i);
@@ -565,17 +623,16 @@ try {
     await page.route('**/functions/v1/**', route => route.abort());
     await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-checkpoint').waitFor();
-    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    await stopAutoplay(page);
     let mandatoryAnswers = 0;
     for (let frame = 0; frame < 20 && await page.getByTestId('unified-complete').count() === 0; frame += 1) {
       if (await page.getByTestId('unified-checkpoint').count()) {
         const question = await page.getByTestId('unified-checkpoint-question').textContent();
         if (question?.match(/combien font|quel chiffre/i)) mandatoryAnswers += 1;
-        await submit(page, answerFor(question));
+        await submitIfAnswering(page, answerFor(question));
         assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
       }
-      const next = page.getByRole('button', { name: 'Suivant', exact: true });
-      if (await next.isEnabled()) await next.click();
+      await advanceIfAvailable(page);
     }
     assert.equal(mandatoryAnswers, 3, `126×5 uninterrupted intensive path should require 3 core column answers, observed ${mandatoryAnswers}`);
     await page.getByTestId('unified-complete').waitFor();
@@ -589,17 +646,16 @@ try {
     await page.route('**/functions/v1/**', route => route.abort());
     await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-checkpoint').waitFor();
-    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    await stopAutoplay(page);
     let mandatoryAnswers = 0;
     for (let frame = 0; frame < 20 && await page.getByTestId('unified-complete').count() === 0; frame += 1) {
       if (await page.getByTestId('unified-checkpoint').count()) {
         const question = await page.getByTestId('unified-checkpoint-question').textContent();
         if (question?.match(/combien font|quel chiffre/i)) mandatoryAnswers += 1;
-        await submit(page, answerFor(question));
+        await submitIfAnswering(page, answerFor(question));
         assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
       }
-      const next = page.getByRole('button', { name: 'Suivant', exact: true });
-      if (await next.isEnabled()) await next.click();
+      await advanceIfAvailable(page);
     }
     assert.equal(mandatoryAnswers, 3, `126×5 uninterrupted intensive path should require 3 core column answers, observed ${mandatoryAnswers}`);
     await page.getByTestId('unified-complete').waitFor();
@@ -626,25 +682,25 @@ try {
     await page.route('**/functions/v1/**', route => route.abort());
     await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[0].artifactId}&mode=independent`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-checkpoint-question').waitFor();
-    await clickIfPresent(page.getByRole('button', { name: 'Arrêter la lecture' }));
+    await stopAutoplay(page);
     await submit(page, 12);
     for (let count = 0; count < 10 && await page.getByTestId('unified-complete').count() === 0; count += 1) {
       if (await page.getByTestId('unified-checkpoint').count()) {
         const question = await page.getByTestId('unified-checkpoint-question').textContent();
-        await submit(page, answerFor(question));
+        if (!await submitIfAnswering(page, answerFor(question))) await advanceIfAvailable(page);
       } else {
-        await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+        await advanceIfAvailable(page);
       }
     }
     await page.getByTestId('unified-complete').waitFor();
-    await page.getByRole('button', { name: 'Essayer un nouvel exemple' }).click();
+    await page.getByRole('button', { name: 'Essayer seul' }).click();
     const transferQuestion = await page.getByTestId('transfer-checkpoint').locator('h4').textContent();
     const transferOperands = transferQuestion.match(/(\d+)\s*×\s*(\d+)/);
     assert(transferOperands, `transfer question should be a concrete multiplication: ${transferQuestion}`);
     await page.getByLabel('Résultat du nouvel exercice').fill(String(Number(transferOperands[1]) * Number(transferOperands[2])));
     await page.getByRole('button', { name: 'Vérifier', exact: true }).click();
     assert.match(await page.getByTestId('transfer-feedback').textContent(), /Réussi sans aide.*transféré/i);
-    await page.getByRole('button', { name: 'Retourner à mon exercice original' }).click();
+    await page.getByRole('button', { name: 'Retourner à mon exercice' }).click();
     assert.equal(await page.getByTestId('simulated-original-homework').count(), 1);
     assert.match(await page.getByTestId('simulated-original-homework').textContent(), /44 × 9/);
     assert.doesNotMatch(await page.getByTestId('simulated-original-homework').textContent(), /396/);
