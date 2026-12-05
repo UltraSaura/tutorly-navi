@@ -197,7 +197,7 @@ describe('practice-configured tutor engine', () => {
   ] as const;
 
   it('validates responses, preserves the selected example, and demonstrates after repeated errors', () => {
-    let session = createInteractiveTutorSessionForPractice({ expression: '33 × 4', stages: [...stages] });
+    let session = createInteractiveTutorSessionForPractice({ expression: '33 × 4', stages: [...stages] as unknown as Parameters<typeof createInteractiveTutorSessionForPractice>[0]['stages'] });
     expect(session.question).toContain('44 × 9');
     session = submitTutorResponse(session, 'addition');
     expect(session.state).toBe('feedback');

@@ -30,7 +30,7 @@ function isYoung(level: string | undefined, defaultYoung: boolean): boolean {
 
 /** Questions are computed from the validated math data, never inferred from an AI prompt. */
 export function fractionGuidedQuestion(spec: FractionSpec, phase: number): GuidedQuestion {
-  const steps = expectedFractionSteps(spec.left, spec.right, spec.targetDenominator);
+  const steps = expectedFractionSteps(spec.left as { n: number; d: number }, spec.right as { n: number; d: number }, spec.targetDenominator);
   const unit = namedParts(spec.targetDenominator);
   const colored = spec.targetDenominator === 2 ? 'coloriées' : 'coloriés';
   const young = isYoung(spec.schoolLevel, true);

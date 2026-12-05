@@ -38,7 +38,7 @@ function digitsToRecord(value: number): Record<number, number> {
   return digitsFromRight(value).reduce<Record<number, number>>((record, digit, index) => { record[index] = digit; return record; }, {});
 }
 
-export function buildAdditionEngine(left: number, right: number): Extract<PrototypeEngine, { operation: 'addition' }> {
+export function buildAdditionEngine(left: number, right: number): Extract<PrototypeEngine, { operation: 'addition' | 'subtraction' }> {
   const top = digitsFromRight(left);
   const bottom = digitsFromRight(right);
   const steps: ColumnArithmeticStep[] = [];
@@ -57,7 +57,7 @@ export function buildAdditionEngine(left: number, right: number): Extract<Protot
   return { operation: 'addition', left, right, result: left + right, steps, resultDigits };
 }
 
-export function buildSubtractionEngine(left: number, right: number): Extract<PrototypeEngine, { operation: 'subtraction' }> {
+export function buildSubtractionEngine(left: number, right: number): Extract<PrototypeEngine, { operation: 'addition' | 'subtraction' }> {
   if (left < right) throw new Error('The prototype subtraction engine requires a non-negative result.');
   const top = digitsFromRight(left);
   const bottom = digitsFromRight(right);

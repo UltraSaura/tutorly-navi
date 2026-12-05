@@ -2,12 +2,12 @@ import { initialActivityProgress, learningEvidence, type ActivityProgress, type 
 import { graphToPixel } from './math';
 import { quadraticExpression, quadraticRoots, quadraticValue } from './quadraticFunction';
 
-type Props={spec:Extract<InteractiveActivitySpec,{kind:'quadratic-function'}>;progress?:ActivityProgress;onProgressChange:(value:ActivityProgress)=>void;onComplete:(result:{independent:boolean;attempts:number;hintsUsed:number})=>void};
+type Props={spec:Extract<InteractiveActivitySpec,{kind?:'quadratic-function'}>;progress?:ActivityProgress;onProgressChange:(value:ActivityProgress)=>void;onComplete:(result:{independent:boolean;attempts:number;hintsUsed:number})=>void};
 const control='min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 font-semibold text-slate-800 disabled:opacity-50';
 const PARAMETERS=(value:{a:number;h:number;k:number})=>[value.a,value.h,value.k];
 
 export function QuadraticFunctionActivity({spec,progress,onProgressChange,onComplete}:Props){
-  const p=progress??initialActivityProgress();const evidence=learningEvidence(p);const current={a:p.slope??1,h:p.x,k:p.y};const target=spec.target;
+  const p=progress??initialActivityProgress();const evidence=learningEvidence(p);const current={a:p.slope??1,h:p.x,k:p.y};const target=spec.target as { a: number; h: number; k: number };
   const set=(key:'a'|'h'|'k',value:number)=>{if(p.completed)return;const next={...current,[key]:value};onProgressChange({...p,slope:next.a,x:next.h,y:next.k,correct:null,feedback:''});};
   const matches=PARAMETERS(current).every((value,index)=>value===PARAMETERS(target)[index]);
   const change=(key:'a'|'h'|'k',delta:number)=>{

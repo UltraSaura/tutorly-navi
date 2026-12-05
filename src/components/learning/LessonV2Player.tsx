@@ -223,7 +223,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
   useEffect(() => {
     if (!resume.ready || restoredRef.current) return;
     restoredRef.current = true;
-    const restored = resume.restoredCheckpoint?.state as Partial<NonNullable<typeof checkpoint.state>> | undefined;
+    const restored = resume.restoredCheckpoint?.state as Record<string, any> | undefined;
     if (!restored) return;
     if (typeof restored.sessionId === 'string') {
       sessionId.current = restored.sessionId;

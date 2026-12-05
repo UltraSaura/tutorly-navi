@@ -70,6 +70,7 @@ export type BulkStagingFailure = {
   stage?: string;
   retryCount?: number;
   parseStage?: string;
+  providerDiagnostics?: GenerationErrorDetails['providerDiagnostics'];
 };
 
 export type BulkStagingResult = {

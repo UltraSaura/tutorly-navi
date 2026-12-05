@@ -124,7 +124,7 @@ export function LinearFunctionActivity({ spec, progress, onProgressChange, onCom
     </div>
     {mode === 'demonstration' ? <div className="space-y-2">
       <MathDemonstration title="Comprendre une fonction, pas à pas"
-        steps={functionDemonstrationSteps(spec.target)} onPractice={() => setMode('exploration')}
+        steps={functionDemonstrationSteps(spec.target as { m: number; b: number })} onPractice={() => setMode('exploration')}
         onExposure={() => update({ learningEvidence: { ...evidence, exposure: true, disclosedItems: evidence.disclosedItems.includes('affine-base') ? evidence.disclosedItems : [...evidence.disclosedItems, 'affine-base'] } })}
         practiceLabel="Manipuler la droite" />
       <button type="button" className="min-h-11 rounded-md px-2 text-sm font-semibold text-teal-800 underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700" onClick={enterChallenge}>Je connais déjà : passer directement à l’exercice</button>

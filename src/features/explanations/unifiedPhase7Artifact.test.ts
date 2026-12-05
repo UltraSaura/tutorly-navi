@@ -63,9 +63,9 @@ describe('UnifiedTeachingArtifact v5 Phase 7 family lifecycle',()=>{
     expect(unifiedArtifactRowMatches(row,artifact.metadata,artifact.canonicalExample.expression)).toBe(false);
     expect(phase7ArtifactMatchesOriginal(artifact,supportedSources.systems)).toBe(true);
     expect(phase7ArtifactMatchesOriginal(artifact,'2x + y = 5; x − y = 1')).toBe(false);
-    expect(isCompatibleApprovedPhase7Row(row,artifact.metadata,supportedSources.systems)).toBe(true);
-    expect(isCompatibleApprovedPhase7Row({...row,validation_status:'technical_validated'},artifact.metadata,supportedSources.systems)).toBe(false);
-    expect(isCompatibleApprovedPhase7Row({...row,teaching_method:'unrelated'},artifact.metadata,supportedSources.systems)).toBe(false);
+    expect(isCompatibleApprovedPhase7Row(row,artifact.metadata as unknown as Record<string,string>,supportedSources.systems)).toBe(true);
+    expect(isCompatibleApprovedPhase7Row({...row,validation_status:'technical_validated'},artifact.metadata as unknown as Record<string,string>,supportedSources.systems)).toBe(false);
+    expect(isCompatibleApprovedPhase7Row({...row,teaching_method:'unrelated'},artifact.metadata as unknown as Record<string,string>,supportedSources.systems)).toBe(false);
   });
 
   it('keeps eight fixtures synthetic, then reuses one approved artifact across learners without provider calls',async()=>{

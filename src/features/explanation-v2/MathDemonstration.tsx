@@ -87,7 +87,7 @@ export function MathDemonstration({ title, steps, onPractice, practiceLabel = 'Ã
 
 /** Derive every displayed quantity from the validated exercise, never from generated prose. */
 export function fractionDemonstrationSteps(spec: Extract<InteractiveActivitySpec, { kind?: 'fraction-bar' }>): MathDemonstrationStep[] {
-  const { left, right, targetDenominator: d } = spec;
+  const { left, right, targetDenominator: d } = spec as typeof spec & { left: { n: number; d: number }; right: { n: number; d: number } };
   const { leftParts, rightParts, totalParts } = expectedFractionSteps(left, right, d);
   const quotient = Math.floor(totalParts / d);
   const remainder = totalParts % d;

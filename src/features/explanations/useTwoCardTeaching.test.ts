@@ -19,7 +19,7 @@ describe('buildDeterministicTeachingFallback', () => {
   });
 
   it('uses the borrowing method for subtraction without solving the original', () => {
-    const fallback = buildDeterministicTeachingFallback('52 − 38', 'en');
+    const fallback = buildDeterministicTeachingFallback('52 − 38', 'English');
 
     expect(fallback.example).not.toContain('52 − 38');
     expect(fallback.steps?.[1].body).toMatch(/Exchange|place value|regroup/i);

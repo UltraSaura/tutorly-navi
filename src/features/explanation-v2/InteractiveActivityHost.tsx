@@ -44,7 +44,7 @@ function FractionActivity({ spec, progress, onProgressChange, onComplete }: Prop
   const transferPhase = p.phase >= 2 && !!spec.transfer;
   const conversionPhase = p.phase === 0;
   const active = transferPhase ? { ...spec, ...spec.transfer } : spec;
-  const steps = expectedFractionSteps(active.left, active.right, active.targetDenominator);
+  const steps = expectedFractionSteps(active.left as { n: number; d: number }, active.right as { n: number; d: number }, active.targetDenominator);
   const guidance = fractionGuidedQuestion(active, transferPhase ? 1 : p.phase);
   const evidence = learningEvidence(p);
   const update = (patch: Partial<ActivityProgress>) => onProgressChange({ ...p, ...patch });
@@ -173,7 +173,7 @@ function CoordinateActivity({ spec, progress, onProgressChange, onComplete }: Pr
   const check = () => {
     if (p.completed) return;
     const attempts = p.attempts + 1;
-    if (isPointCorrect(p.x, p.y, target)) {
+    if (isPointCorrect(p.x, p.y, target as { x: number; y: number })) {
       if (!transferPhase && spec.transfer) {
         update({ phase: 1, x: 0, y: 0, attempts, correct: null, feedback: 'Point guidé correctement placé. Essaie maintenant un autre point sans indication de déplacement.', learningEvidence: { ...evidence, guidedCompleted: true, assisted: true } });
       } else {

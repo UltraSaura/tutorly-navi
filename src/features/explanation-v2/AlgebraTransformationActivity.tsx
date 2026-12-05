@@ -18,7 +18,7 @@ export function AlgebraTransformationActivity({ spec, progress, onProgressChange
   const evidence = learningEvidence(p);
   const [showDemonstration, setShowDemonstration] = useState(false);
   const task = useMemo(() => {
-    try { return { value: buildAlgebraTransformation(spec), error: '' }; }
+    try { return { value: buildAlgebraTransformation(spec as Parameters<typeof buildAlgebraTransformation>[0]), error: '' }; }
     catch (error) { return { value: null, error: error instanceof Error ? error.message : 'unsupported_algebra_task' }; }
   }, [spec]);
   if (!task.value) return <p role="alert" data-testid="algebra-transform-error">Cette transformation n’est pas prise en charge : {task.error}</p>;

@@ -157,7 +157,7 @@ export function UnifiedMultiplicationMathBoard({
             const position = columns - index - 1;
             const isCurrent = activeStep?.row === row.row && activeResultPosition === position;
             return boardCell(position, row.digits[position] ?? '', isCurrent ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-100' : '', {
-              'data-result-position': position,
+              'data-result-position': String(position),
               'data-current-result-digit': isCurrent ? 'true' : undefined,
               'data-place-value': placeName(position),
             });

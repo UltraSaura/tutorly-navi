@@ -147,7 +147,7 @@ export default function ReusableExampleLibraryPage() {
       else { setEditingId(null); setEditJson(''); await refresh(); }
       return;
     }
-    const validation = validateReusableArtifact(artifact, {
+    const validation = validateReusableArtifact(artifact as GroupedRetryPractice, {
       sourceSignature: null,
       exerciseFamily: row.exercise_family as OperationType,
       gradeLevel: row.grade_level,
@@ -189,7 +189,7 @@ export default function ReusableExampleLibraryPage() {
           inputs.push({ source: source.name, parseError: parseError instanceof Error ? parseError.message : 'Invalid JSON' });
         }
       }
-      const prepared = await verifyArtifactImportObjectives(prepareUnifiedArtifactImportBatch(inputs, rows), async (objectiveIds) => {
+      const prepared = await verifyArtifactImportObjectives(prepareUnifiedArtifactImportBatch(inputs, rows as unknown as Parameters<typeof prepareUnifiedArtifactImportBatch>[1]), async (objectiveIds) => {
         const { data: objectives, error: objectiveError } = await supabase.from('objectives').select('id,id_new').or(objectiveIds.map(id => `id.eq.${id},id_new.eq.${id}`).join(','));
         return { ids: (objectives ?? []).flatMap(objective => [objective.id, objective.id_new].filter((id): id is string => Boolean(id))), error: objectiveError };
       });
@@ -266,7 +266,7 @@ export default function ReusableExampleLibraryPage() {
       <div className="text-xs text-muted-foreground">{row.country_code} · {row.teaching_method} · {row.mathematical_convention} · {row.difficulty_band}{row.pedagogical_approved_at ? ` · Approved ${new Date(row.pedagogical_approved_at).toLocaleDateString()}` : ''}</div>
       <details className="rounded border p-3"><summary className="cursor-pointer text-sm font-medium">Preview complete teaching artifact</summary><div className="mt-3 space-y-3 text-sm">{row.artifact_kind === 'unified_teaching' ? row.artifact.events.map(event => <div key={`${row.id}-${event.eventRef}`} className="rounded bg-muted/40 p-2"><p className="font-medium">{event.eventRef}</p><p>{event.explanation}</p>{event.question && <p>Question: {event.question}</p>}{event.hints?.map((hint, index) => <p key={index}>Hint: {hint}</p>)}{event.visualAid && <p>Visual: {event.visualAid.description}</p>}{event.remediation && <p>Remediation: {event.remediation.incorrect}</p>}</div>) : <><p>{row.artifact.concept}</p>{row.artifact.animationSteps?.map((step, index) => <div key={`${row.id}-step-${index}`} className="rounded bg-muted/40 p-2"><p className="font-medium">{step.title} · {step.equation}</p><p>{step.explanation}</p></div>)}{row.artifact.understandingCheck && <div className="rounded bg-muted/40 p-2"><p className="font-medium">{row.artifact.understandingCheck.question}</p><p>{row.artifact.understandingCheck.choices.join(' · ')}</p></div>}</>}</div></details>
       {hasPermission('content.write') && <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => editingId === row.id ? (setEditingId(null), setEditJson('')) : beginEdit(row)}>{editingId === row.id ? 'Cancel edit' : 'Edit artifact'}</Button><Button size="sm" variant="outline" onClick={() => updateStatus(row.id, 'rejected')}>Reject</Button><Button size="sm" variant="outline" onClick={() => updateStatus(row.id, 'inactive')}>Deactivate</Button>{hasPermission('content.publish') && <Button size="sm" onClick={() => updateStatus(row.id, 'approved')} disabled={row.validation_status === 'approved' || !row.artifact}>Approve pedagogy</Button>}</div>}
-      {editingId === row.id && hasPermission('content.write') && <div className="space-y-2"><Textarea aria-label={`Edit artifact ${row.artifact?.similarProblem || row.example_signature}`} className="min-h-72 font-mono text-xs" value={editJson} onChange={(event) => setEditJson(event.target.value)} /><Button size="sm" onClick={() => void saveEdit(row)}>Validate and save; clear prior approval</Button></div>}
+      {editingId === row.id && hasPermission('content.write') && <div className="space-y-2"><Textarea aria-label={`Edit artifact ${(row.artifact as GroupedRetryPractice | undefined)?.similarProblem || row.example_signature}`} className="min-h-72 font-mono text-xs" value={editJson} onChange={(event) => setEditJson(event.target.value)} /><Button size="sm" onClick={() => void saveEdit(row)}>Validate and save; clear prior approval</Button></div>}
     </CardContent></Card>)}</div>
     {libraryState === 'ready' && !filtered.length && <p className="rounded border border-dashed p-6 text-center text-muted-foreground">{rows.length ? 'No reusable examples match these filters.' : 'The library is active but contains no saved examples yet.'}</p>}
   </div>;

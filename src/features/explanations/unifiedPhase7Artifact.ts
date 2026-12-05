@@ -30,7 +30,7 @@ function phase7ExpressionMatchesActivity(expression:string,activity:InteractiveA
     if(pairs.length!==activity.points.length)return false;
     return pairs.every((pair,index)=>Number(pair[1].replace(',','.'))===activity.points[index].x&&Number(pair[2].replace(',','.'))===activity.points[index].y);
   }
-  if(activity.kind==='quadratic-function')return clean(expression)===clean(quadraticExpression(activity.target));
+  if(activity.kind==='quadratic-function')return clean(expression)===clean(quadraticExpression(activity.target as { a: number; h: number; k: number }));
   if(activity.kind==='algebra-tiles'){
     const match=expression.match(/(-?\d*)\s*x\s*([+-])\s*(\d+)/i);
     if(!match)return false;
@@ -57,7 +57,7 @@ export function phase7FamilyForActivity(activity: unknown): Phase7ArtifactFamily
 }
 
 export function phase7ExpectedResult(activity: InteractiveActivitySpec): string {
-  if (activity.kind === 'algebra-transformation') return buildAlgebraTransformation(activity).expectedAnswer;
+  if (activity.kind === 'algebra-transformation') return buildAlgebraTransformation(activity as Parameters<typeof buildAlgebraTransformation>[0]).expectedAnswer;
   if (activity.kind === 'linear-relation') {
     if (activity.mode === 'system') {
       const solution = solveLinearSystem(activity.expression);
@@ -78,12 +78,12 @@ export function phase7ExpectedResult(activity: InteractiveActivitySpec): string 
   if (activity.kind === 'coordinate-plane') return `${activity.target.x};${activity.target.y}`;
   if (activity.kind === 'linear-function') return `m=${activity.target.m};b=${activity.target.b}`;
   if (activity.kind === 'line-fit') {
-    const fit = bestDiscreteLineFit(activity.points);
+    const fit = bestDiscreteLineFit(activity.points as Array<{ x: number; y: number }>);
     return `m=${fit.slope.toFixed(1)};b=${fit.intercept.toFixed(1)}`;
   }
   if (activity.kind === 'quadratic-function') {
-    const roots = quadraticRoots(activity.target).map(value => Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6))));
-    return `${quadraticExpression(activity.target)};roots=${roots.join(',') || 'none'}`;
+    const roots = quadraticRoots(activity.target as { a: number; h: number; k: number }).map(value => Number.isInteger(value) ? String(value) : String(Number(value.toFixed(6))));
+    return `${quadraticExpression(activity.target as { a: number; h: number; k: number })};roots=${roots.join(',') || 'none'}`;
   }
   if (activity.kind === 'algebra-tiles') return `x=${activity.target.x};units=${activity.target.units}`;
   throw new Error('unsupported_phase7_activity');
@@ -156,7 +156,7 @@ export function validateUnifiedPhase7TeachingArtifact(value: unknown): string[] 
   }
   if (example.activity.kind === 'algebra-transformation' && norm(example.expression) !== norm(example.activity.expression)) issues.push('algebra expression differs from the activity expression');
   if (example.activity.kind === 'linear-relation' && norm(example.expression) !== norm(example.activity.expression)) issues.push('relation expression differs from the activity expression');
-  if (example.activity.kind === 'quadratic-function' && norm(example.expression) !== norm(quadraticExpression(example.activity.target))) issues.push('quadratic expression differs from the deterministic parameters');
+  if (example.activity.kind === 'quadratic-function' && norm(example.expression) !== norm(quadraticExpression(example.activity.target as { a: number; h: number; k: number }))) issues.push('quadratic expression differs from the deterministic parameters');
   if (!Array.isArray(artifact.events) || artifact.events.length !== 3) return [...issues, 'phase 7 artifact requires intro, checkpoint and completion events'];
   const required: string[] = ['intro','checkpoint','completion'].map(stage => `phase7:${family}:${stage}`);
   const refs: string[] = artifact.events.map(event => event?.eventRef);
@@ -186,7 +186,7 @@ export function phase7ArtifactMatchesOriginal(artifact: UnifiedPhase7TeachingArt
   const activity = artifact.canonicalExample.activity;
   try {
     if (activity.kind === 'algebra-transformation') {
-      const originalResult = buildAlgebraTransformation({ ...activity, expression: originalExpression }).expectedAnswer;
+      const originalResult = buildAlgebraTransformation({ ...activity, expression: originalExpression } as Parameters<typeof buildAlgebraTransformation>[0]).expectedAnswer;
       return norm(originalResult) !== norm(artifact.canonicalExample.expectedResult);
     }
     if (activity.kind === 'linear-relation' && activity.mode !== 'system') {

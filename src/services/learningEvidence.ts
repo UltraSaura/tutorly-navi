@@ -169,7 +169,7 @@ function rows(events: PersistedEvidenceEvent[]) {
 async function insert(events: PersistedEvidenceEvent[]): Promise<boolean> {
   if (!events.length || !learningEvidenceEnabled) return true;
   try {
-    const { error } = await supabase.from('learning_interaction_events').upsert(rows(events), { onConflict: 'event_id', ignoreDuplicates: true });
+    const { error } = await supabase.from('learning_interaction_events').upsert(rows(events) as never, { onConflict: 'event_id', ignoreDuplicates: true });
     return !error;
   } catch {
     return false;

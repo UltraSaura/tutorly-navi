@@ -2,6 +2,7 @@ import { LineGraph } from './LineGraph';
 import { bestDiscreteLineFit, linearRegression, parseRationalAnswer, residuals, sumSquaredError } from './math';
 import { initialActivityProgress, learningEvidence, type ActivityProgress, type InteractiveActivitySpec } from './activityContract';
 import { MathTextTree } from '@/components/math/MathText';
+type Point = { x: number; y: number };
 type Spec = Extract<InteractiveActivitySpec, { kind?: 'line-fit' }>;
 type Props = { spec: Spec; progress?: ActivityProgress; onProgressChange: (p: ActivityProgress) => void; onComplete: (result: { independent: boolean; attempts: number; hintsUsed: number }) => void };
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -11,10 +12,10 @@ export function LineFitActivity({ spec, progress, onProgressChange, onComplete }
   const p = progress ?? initialActivityProgress();
   const evidence = learningEvidence(p);
   const slope = p.slope ?? 0, intercept = p.intercept ?? 0;
-  const optimum = linearRegression(spec.points);
-  const reachable = bestDiscreteLineFit(spec.points);
-  const error = sumSquaredError(spec.points, slope, intercept);
-  const rows = residuals(spec.points, slope, intercept);
+  const optimum = linearRegression(spec.points as Point[]);
+  const reachable = bestDiscreteLineFit(spec.points as Point[]);
+  const error = sumSquaredError(spec.points as Point[], slope, intercept);
+  const rows = residuals(spec.points as Point[], slope, intercept);
   const sample = spec.interpretation?.examplePointIndex ?? 0;
   const question = spec.interpretation?.questionPointIndex ?? Math.min(1, spec.points.length - 1);
   const exampleResidual = rows[sample];
@@ -73,7 +74,7 @@ export function LineFitActivity({ spec, progress, onProgressChange, onComplete }
   return <MathTextTree><div className="space-y-4" data-testid="line-fit-activity">
     <p className="rounded-xl bg-teal-50 p-3 leading-7">{spec.prompt} Les points orange sont des observations. La droite verte est un modèle; ajuste-la pour réduire la somme des carrés des écarts.</p>
     {concept}
-    <LineGraph slope={slope} intercept={intercept} onChange={change} points={spec.points} step={0.1} disabled={p.completed || p.phase !== 0} showResiduals />
+    <LineGraph slope={slope} intercept={intercept} onChange={change} points={spec.points as Point[]} step={0.1} disabled={p.completed || p.phase !== 0} showResiduals />
     <p className="text-sm text-slate-700">Résidu = observé − prévu. Les pointillés violets montrent chaque écart vertical. Un résidu au-dessus de zéro est positif; sous zéro, il est négatif. Leur somme peut s’annuler, alors que la somme de leurs carrés mesure l’écart sans annulation.</p>
     <div className="rounded-xl bg-slate-50 p-3 text-center">
       <p className="font-semibold" data-testid="fit-equation">Ta droite : y = {format(slope)}x {intercept < 0 ? '− ' + format(-intercept) : '+ ' + format(intercept)}</p>

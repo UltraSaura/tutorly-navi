@@ -53,7 +53,7 @@ async function loadAdminDrafts(): Promise<{ data: Draft[] | null; error: unknown
     : { data: [], error: null };
   if (subjectsResult.error) return { data: null, error: subjectsResult.error };
   const topicById = new Map(topics.map((topic) => [topic.id, topic]));
-  const subjectById = new Map((subjectsResult.data ?? []).map((subject: { id: string; name: string }) => [subject.id, subject.name]));
+  const subjectById = new Map<string, string>((subjectsResult.data ?? []).map((subject: { id: string; name: string }) => [subject.id, subject.name]));
   return {
     data: versions.flatMap((version) => {
       const topic = topicById.get(version.topic_id);

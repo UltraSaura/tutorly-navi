@@ -141,7 +141,7 @@ describe('published lesson theme navigation', () => {
 
   it('keeps legacy V2 content accessible without turning it into four fake levels', () => {
     const content = { version: '2.0', lesson_goal: 'Aire', success_criteria: ['Réussir'], prerequisites: [{ id: 'p', description: 'Pré-requis', check_question: 'Combien ?', answer_type: 'numeric', expected_answer: 1, remediation_hint: 'Compte.' }], sequence: [{ id: 'c', type: 'concept', title: 'Concept', content: 'Aire' }], misconceptions: [], mastery: { skills: [], threshold: 0.8 } };
-    const plan = buildThemeLessonPlan({ ...asTheme([{ ...topic('Aires', 'old'), lessonContent: content }], 'Aires'), id: 'aires' });
+    const plan = buildThemeLessonPlan({ ...asTheme([{ ...topic('Aires', 'old'), lessonContent: content as never }], 'Aires'), id: 'aires' });
     expect(plan.v21Levels).toHaveLength(0);
     expect(plan.legacyTopics.map((entry) => entry.topicId)).toEqual(['old']);
   });

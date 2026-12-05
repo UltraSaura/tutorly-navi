@@ -39,4 +39,4 @@
 
 - [x] Analyse integration/stuwy-interactive-lessons history and docs; report latest update and next steps.
 - [x] Fix runtime-breaking missing imports (Tutor interactive session buttons, Maths practice page) and activity type narrowing (270 → 78 type errors).
-- [ ] Remaining 78 type-only errors (mostly loose-mode zod optional fields, LessonV2Player resume state) — not blocking the preview; awaiting go-ahead.
+- [x] Remaining 78 type-only errors fixed (0 left); full suite 1442/1442 passed.

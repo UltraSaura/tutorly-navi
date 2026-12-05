@@ -115,7 +115,7 @@ export function validateExternalLessonImport(input: ExternalLessonImport, topic:
   const contract = validateLessonVersion(input.lesson_content, { topicKind });
   [...contract.canonicalIssues, ...contract.pedagogicalIssues, ...contract.geometryIssues].forEach((issue) => issues.push(issue));
   const canonical = validateLessonV21(input.lesson_content, { prerequisiteFormat: 'staging' });
-  if (!canonical.success) canonical.issues.filter((issue) => !issues.some((existing) => existing.path === issue.path && existing.message === issue.message)).forEach((issue) => issues.push(issue));
+  if (!canonical.success && 'issues' in canonical) canonical.issues.filter((issue) => !issues.some((existing) => existing.path === issue.path && existing.message === issue.message)).forEach((issue) => issues.push(issue));
   return { valid: issues.length === 0, issues, lessonContent: issues.length === 0 ? input.lesson_content : null };
 }
 

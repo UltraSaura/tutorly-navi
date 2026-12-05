@@ -21,7 +21,7 @@ export default function FlashcardPracticePage() {
   const activeSchoolLevel = useActiveSchoolLevel();
   const storageKey = learnerStorageKey(STORAGE_KEY, learnerId);
   const cards = getArithmeticFlashcardsForLevel(activeSchoolLevel.normalizedLevel, language === 'fr' ? 'fr' : 'en');
-  const hasMathCurriculum = curriculum.subjects.some((subject) => /math|mathématiques/i.test(`${subject.slug} ${subject.name}`) && subject.domains.some((domain) => domain.subdomains.some((subdomain) => subdomain.topics.length > 0)));
+  const hasMathCurriculum = curriculum.subjects.some((subject) => /math|mathématiques/i.test(`${subject.slug} ${subject.subjectLabel}`) && subject.domains.some((domain) => domain.subdomains.some((subdomain) => subdomain.topics.length > 0)));
   const [cardIndex, setCardIndex] = useState(0);
   const [answer, setAnswer] = useState('');
   const [result, setResult] = useState<'correct' | 'incorrect' | null>(null);

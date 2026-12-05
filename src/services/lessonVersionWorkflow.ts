@@ -511,7 +511,7 @@ export async function updateDraftVersion(version: LessonVersion, lessonContent: 
   await assertDraftObjectiveBinding(version.topic_id, lessonContent);
   const { data: { user }, error: userError } = await supabase.auth.getUser();
   if (userError || !user) throw new Error('You must be signed in as an admin to edit a lesson draft.');
-  const { data, error } = await supabase.from('topic_lesson_versions').update({ lesson_content: lessonContent, language, updated_at: new Date().toISOString() }).eq('id', version.id).eq('status', 'draft').eq('updated_at', version.updated_at).select('*').single();
+  const { data, error } = await supabase.from('topic_lesson_versions').update({ lesson_content: lessonContent as never, language, updated_at: new Date().toISOString() }).eq('id', version.id).eq('status', 'draft').eq('updated_at', version.updated_at).select('*').single();
   if (error) throw new Error(`Draft edit failed: ${error.message}`);
   return data as unknown as LessonVersion;
 }
