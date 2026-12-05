@@ -132,9 +132,11 @@ export function ExplanationModal({
     if (!open) return;
 
     document.body.classList.add('explanation-modal-open');
+    document.documentElement.classList.add('explanation-modal-open');
 
     return () => {
       document.body.classList.remove('explanation-modal-open');
+      document.documentElement.classList.remove('explanation-modal-open');
     };
   }, [open]);
   
@@ -148,9 +150,9 @@ export function ExplanationModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-      <div className="flex h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-lg md:h-[85vh]">
-        <div className="flex shrink-0 items-center justify-between border-b border-border p-5">
+    <div className={useUnifiedTutor && studentContext ? "fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 p-0 md:items-center md:p-4" : "fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"}>
+      <div className={useUnifiedTutor && studentContext ? "flex h-[100dvh] w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-card shadow-lg md:h-[min(90dvh,820px)] md:max-w-5xl md:rounded-2xl md:border" : "flex h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-lg md:h-[85vh]"}>
+        {!(useUnifiedTutor && studentContext) && <div className="flex shrink-0 items-center justify-between border-b border-border p-5">
           <h3 className="font-semibold text-lg text-foreground">
             {generatedPractice?.title || t("exercises.explanation.modal_title")}
           </h3>
@@ -163,9 +165,9 @@ export function ExplanationModal({
           >
             <X size={16} />
           </Button>
-        </div>
+        </div>}
 
-        <div className={generatedPractice ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-y-auto p-5"}>
+        <div className={useUnifiedTutor && studentContext ? "min-h-0 flex-1 overflow-hidden" : generatedPractice ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 overflow-y-auto p-5"}>
           {generatedPractice ? (
             <QuizOverlay
               bank={generatedPractice}
@@ -191,6 +193,7 @@ export function ExplanationModal({
                     studentContext={studentContext}
                     originalHomeworkText={originalExercise}
                     onRetryOriginal={onRetryOriginal || handleTryAgain}
+                    onClose={onClose}
                   />
                 </div>
               </React.Suspense>

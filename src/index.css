@@ -131,6 +131,15 @@
     transform: translateY(12px);
   }
 
+  body.explanation-modal-open {
+    overflow: hidden;
+  }
+
+  html.explanation-modal-open {
+    height: 100%;
+    overflow: hidden;
+  }
+
   input[type="number"]::-webkit-outer-spin-button,
   input[type="number"]::-webkit-inner-spin-button {
     -webkit-appearance: none;
@@ -405,4 +414,180 @@
 }
 .stuwy-pulse-ring {
   animation: stuwy-pulse-ring 1.4s ease-out infinite;
+}
+
+/* Unified Explain's actual Tutor session: a viewport-bounded learning sheet. */
+@media (max-width: 767px) {
+  [data-testid="unified-explain-tutor-session"] {
+    height: var(--unified-visual-height, 100dvh);
+    max-height: var(--unified-visual-height, 100dvh);
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .unified-responsive-content {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(112px, 1fr) auto;
+    gap: 8px;
+    overflow: hidden;
+  }
+
+  .unified-teacher-column,
+  .unified-math-column {
+    display: contents;
+  }
+
+  .unified-teacher-card {
+    grid-row: 1;
+    padding: 8px 10px;
+  }
+
+  .unified-board-slot,
+  .unified-visual-assistance-canvas {
+    grid-row: 2;
+    min-height: 0;
+    align-self: stretch;
+  }
+
+  .unified-checkpoint,
+  .unified-completion {
+    grid-row: 3;
+    min-height: 0;
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 10px;
+  }
+
+  .unified-playback-controls,
+  .unified-math-column > p[aria-live="polite"] {
+    display: none;
+  }
+
+  [data-testid="unified-math-board"] {
+    height: 100%;
+    padding: 8px;
+    border-radius: 14px;
+  }
+
+  [data-testid="unified-math-board"] > div:first-child {
+    margin-bottom: 4px;
+    font-size: 10px;
+  }
+
+  [data-testid="unified-math-board"] > div:nth-child(2) {
+    max-width: 100%;
+    padding: 6px 8px;
+  }
+
+  [data-testid="unified-math-board"] [data-testid="multiplicand-row"],
+  [data-testid="unified-math-board"] [data-testid="multiplier-row"] {
+    font-size: clamp(1.75rem, 8vw, 2.25rem);
+    line-height: 1.1;
+  }
+
+  [data-testid="unified-checkpoint-question"] {
+    font-size: 15px;
+  }
+
+  [data-testid="unified-checkpoint-expression"] {
+    font-size: 18px;
+  }
+
+  [data-testid="unified-numeric-keypad"] button {
+    min-height: 44px;
+    touch-action: manipulation;
+  }
+
+  [data-testid="unified-options-menu"] {
+    max-height: min(70dvh, 480px);
+    overflow-y: auto;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] .unified-responsive-content {
+    grid-template-rows: auto minmax(143px, 0.3fr) minmax(0, 1.7fr);
+    gap: 5px;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] .unified-teacher-card {
+    padding: 5px 8px;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] .unified-teacher-card p[data-testid="unified-teacher-text"] {
+    font-size: 14px;
+    line-height: 1.125rem;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] .unified-checkpoint {
+    padding: 4px 8px;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] [data-testid="multiplication-checkpoint-progress"] {
+    display: none;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] .unified-checkpoint > div[aria-live="polite"] {
+    min-height: 10px;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] [data-testid="unified-math-board"] {
+    padding: 4px;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] [data-testid="unified-math-board"] > div:first-child {
+    margin-bottom: 0;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] [data-testid="multiplication-board-scroll-region"] {
+    padding-block: 2px;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] [data-testid="multiplication-board-scroll-region"] [data-position] {
+    min-height: 28px;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] [data-testid="active-multiplication-calculation"] {
+    display: none;
+  }
+}
+
+@media (max-height: 620px) and (max-width: 767px) {
+  .unified-responsive-content {
+    grid-template-rows: auto minmax(96px, 1fr) auto;
+    gap: 5px;
+  }
+
+  .unified-teacher-card p[data-testid="unified-teacher-text"] {
+    font-size: 14px;
+    line-height: 1.25rem;
+  }
+
+  .unified-checkpoint,
+  .unified-completion {
+    padding: 6px 8px;
+  }
+
+  .unified-checkpoint [data-testid="multiplication-checkpoint-progress"] {
+    display: none;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"] {
+    padding: 4px;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"] > div:first-child {
+    margin-bottom: 2px;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="multiplication-board-scroll-region"] {
+    padding-block: 2px;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="multiplication-board-scroll-region"] [data-position] {
+    min-height: 28px;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="active-multiplication-calculation"] {
+    display: none;
+  }
 }

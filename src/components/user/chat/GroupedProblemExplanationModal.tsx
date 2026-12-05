@@ -337,6 +337,7 @@ const GroupedProblemExplanationModal = ({
             studentContext={unifiedStudentContext}
             originalHomeworkText={originalExercise}
             onRetryOriginal={onRetry}
+            onClose={onClose}
           />
         </div>
       </React.Suspense>;
@@ -438,6 +439,16 @@ const GroupedProblemExplanationModal = ({
   }, [navigate, onClose, targetedLessonRoute]);
 
   React.useEffect(() => {
+    if (!problem) return;
+    document.body.classList.add('explanation-modal-open');
+    document.documentElement.classList.add('explanation-modal-open');
+    return () => {
+      document.body.classList.remove('explanation-modal-open');
+      document.documentElement.classList.remove('explanation-modal-open');
+    };
+  }, [problem]);
+
+  React.useEffect(() => {
     if (!problem || !practice) return;
     const key = `${problem.submissionId || problem.id}:${rowId || 'selected'}`;
     if (trackedOpenKeyRef.current === key) return;
@@ -478,18 +489,18 @@ const GroupedProblemExplanationModal = ({
   if (!problem) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">
-      <div className="w-full max-w-3xl rounded-2xl bg-card border border-border shadow-lg h-[88dvh] max-h-[88dvh] overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between px-4 py-4 border-b border-border">
+    <div className={useUnifiedTutor && unifiedExpression ? "fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 p-0 md:items-center md:p-4" : "fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"}>
+      <div className={useUnifiedTutor && unifiedExpression ? "flex h-[100dvh] w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-card shadow-lg md:h-[min(90dvh,820px)] md:max-w-5xl md:rounded-2xl md:border" : "flex h-[88dvh] max-h-[88dvh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-lg"}>
+        {!(useUnifiedTutor && unifiedExpression) && <div className="flex items-center justify-between border-b border-border px-4 py-4">
           <h3 className="font-semibold text-base text-foreground sm:text-lg">
             {language === 'fr' ? 'Explication' : ui("Explanation")}
           </h3>
           <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8" aria-label={ui("Close")}>
             <X size={16} />
           </Button>
-        </div>
+        </div>}
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-3">
+        <div className={useUnifiedTutor && unifiedExpression ? "min-h-0 flex-1 overflow-hidden" : "min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4"}>
           {loading && (
             <div className="rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground flex items-center gap-2">
               <Loader2 className="h-4 w-4 animate-spin shrink-0" />

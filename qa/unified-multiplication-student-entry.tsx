@@ -28,12 +28,9 @@ function UnifiedStudentLayoutQa() {
     mathematicalConvention: metadata?.mathematicalConvention,
     difficultyBand: metadata?.difficultyBand,
   };
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 text-foreground" data-testid="embedded-student-layout-qa">
-    <div className="flex h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-lg md:h-[85vh]" data-testid="explanation-modal-shell">
-      <header className="flex shrink-0 items-center justify-between border-b border-border p-5">
-        <h1 className="text-lg font-semibold">Correction expliquée</h1>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto p-5" data-testid="explanation-modal-scroll">
+  return <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/40 p-0 text-foreground md:items-center md:p-4" data-testid="embedded-student-layout-qa">
+    <div className="flex h-[100dvh] w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-card shadow-lg md:h-[min(90dvh,820px)] md:max-w-5xl md:rounded-2xl md:border" data-testid="explanation-modal-shell">
+      <div className="min-h-0 flex-1 overflow-hidden" data-testid="explanation-modal-scroll">
         <div className="flex h-full min-h-0 flex-col">
           {returned
             ? <p role="status" data-testid="original-homework-returned">Retour à l’exercice original prêt</p>
