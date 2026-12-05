@@ -1349,3 +1349,37 @@ These browser journeys write normal test-session/evidence records to staging and
 **Worktree safety:** The available local `tutorly-navi` checkout is on a separate `teacher` branch with existing modifications; it was not changed. This ledger entry was written to the dedicated ledger branch through GitHub.
 
 **Disposition:** Read-only preparation complete. Release acceptance remains blocked pending preview project-binding verification, owner-approved artifacts, and two eligible isolated CM1 learner accounts.
+
+
+## LEDGER-121 — Phase 10C.4A authenticated acceptance prerequisites (2026-12-05)
+
+**Scope:** Resolve the project-binding question and inspect the normal QA student-registration requirements. No authentication account, profile, database record, feature flag, artifact approval, or deployment was changed.
+
+### Deployment-to-database binding
+
+- Rechecked exact deployment `dpl_6utW6a6HwgpC3KAJCeetVNBLJjmM`: READY, URL `https://stuwy-nm3jjz993-stuwy.vercel.app`, branch `integration/stuwy-interactive-lessons`, exact SHA `c2d71ca9fb54bef945c48b054c8229a195998f63`.
+- At that SHA, `src/integrations/supabase/config.ts` selects `import.meta.env.VITE_SUPABASE_URL` when present and otherwise defaults to `https://sibprjxhbxahouejygeu.supabase.co`.
+- Read the Vercel `stuwy` environment-variable inventory without decrypting values. No `VITE_SUPABASE_URL` record exists in any listed target/environment, including the integration Preview branch. The two integration flags remain Preview-only and branch-scoped. The deployed source plus complete environment inventory therefore verifies that this deployment uses the StudyWiz default URL. No key, token, or credential was recorded.
+- The separate graphical Chrome inspection could not be completed because the computer-control host returned ScreenCaptureKit error `-10005/-3811`. The binding was verified via deployment metadata, committed configuration, and Vercel environment inventory instead.
+
+### QA learner registration requirements
+
+- The accepted `/auth` workflow offers student registration through `create-student-account`; it is not appropriate to fabricate identities or bypass its checks.
+- The current student registration form requires username, owner-controlled email, password and confirmation, first and last name, country, and school level. The requested profiles map to names **Stuwy QA CM1 A** and **Stuwy QA CM1 B**, country France, school level CM1. The form does not expose a language field; French language must be confirmed/set through an existing supported profile or language preference workflow after registration, not assumed from curriculum.
+- The registration workflow reports that a newly registered student account awaits administrator review before sign-in. Email verification and the normal administrator approval must also complete. No student accounts were created and no credentials were requested, generated, or stored.
+- **Owner action required:** provide/enter two distinct owner-controlled email identities and their passwords directly in the protected `/auth` registration form (never in chat), complete verification from those mailboxes, and complete the existing administrator approval step for both accounts. Use the specified QA display names, France, and CM1. Then confirm French UI preference through the supported account workflow. The QA accounts must start without seeded mastery or evidence. If normal registration does not permit this configuration, stop and report the exact validation or approval blocker; do not use administrative user creation or bypasses.
+
+### Current acceptance state
+
+- Effective deployment project binding: **READY — StudyWiz `sibprjxhbxahouejygeu`**.
+- Exact-SHA protected preview: **READY**; protection remains enabled.
+- Branch flags: **READY** — unified Tutor and learning evidence enabled only for this integration Preview.
+- Curriculum: **READY** — France, active Cycle 3 edition `MENE2504620A`; objective `4cf5868c-d080-4ce0-8417-d2bd840297a0` is applicable to CM1.
+- Edge Function/schema: **READY FOR TEST SETUP** — ai-chat v369 active, required library migrations registered, internal learner authorization present. No paid provider or Edge Function invocation occurred.
+- QA accounts/authentication: **BLOCKED / NOT RUN** — owner-controlled identities, email verification, and admin approval are still required.
+- Pedagogical approval: **PENDING OWNER DECISIONS** — all three artifacts remain technical drafts, unapproved. No artifact was approved under this account-creation authorization.
+- Full authenticated Tutor acceptance: **NOT RUN** — requires the above two authenticated learners and explicit individual artifact approvals plus authorization to execute the staging learner journeys.
+
+**Worktree safety:** The local checkout remains the separate modified `teacher` branch; it was not edited. This ledger-only update was made on `docs/stuwy-project-ledger`.
+
+**Disposition:** Project binding is resolved. Account creation and learner acceptance remain pending the owner steps above; no hosted writes were made.
