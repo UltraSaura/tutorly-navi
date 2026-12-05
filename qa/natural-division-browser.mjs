@@ -24,14 +24,28 @@ try {
     const progress = page.getByRole('progressbar');
     const board = page.getByTestId('potence-division-board');
     let arrowChecked = false;
+    let selectorChromeStyle;
+    const selectExpression = async label => {
+      await selectorChromeStyle?.evaluate(element => element.remove());
+      await page.getByRole('button', { name: label, exact: true }).click();
+      selectorChromeStyle = await page.addStyleTag({ content: 'nav[aria-label="Sélection du prototype pédagogique"], [data-testid="unified-explain-prototype"] > [aria-label="Choisir un exemple"] { display:none !important }' });
+    };
+    const advance = async () => {
+      const continueButton = page.getByTestId('unified-primary-continue');
+      if (await continueButton.isVisible().catch(() => false)) return continueButton.click();
+      if (await next.isVisible().catch(() => false)) return next.click();
+      await page.getByRole('button', { name: 'Options de l’explication' }).click();
+      await page.getByRole('menuitem', { name: 'Étape suivante' }).click();
+    };
     const submit = async answer => {
       await page.getByLabel('Ta réponse').fill(String(answer));
       await page.getByRole('button', { name: 'Valider', exact: true }).click();
     };
     for (const [label, dividend, divisor, correct, wrong] of corpus) {
       const open = async () => {
-        await page.getByRole('button', { name: label, exact: true }).click();
-        await page.getByRole('button', { name: 'Arrêter la lecture' }).click();
+        await selectExpression(label);
+        await page.getByRole('button', { name: 'Options de l’explication' }).click();
+        await page.getByRole('menuitem', { name: 'Arrêter la lecture' }).click();
       };
       await open();
       if (dividend === 347) {
@@ -43,7 +57,7 @@ try {
         await grade.selectOption('CM2');
         assert.equal(await teacher.textContent(), cm2);
       }
-      while (!(await checkpoint.count())) await next.click();
+      while (!(await checkpoint.count())) await advance();
       assert.equal(await board.getByTestId('potence-quotient').textContent(), '');
       const at = await progress.getAttribute('aria-valuenow');
       await submit(wrong);
@@ -65,9 +79,10 @@ try {
       await page.getByRole('button', { name: 'Voir une démonstration guidée' }).click();
       assert.match(await page.getByTestId('guided-demonstration').textContent(), /jetons ont été distribués/);
       await submit(correct);
-      assert(await next.isEnabled());
+      assert.equal(await page.getByTestId('unified-primary-continue').isVisible(), true);
+      await advance();
       await open();
-      while (!(await checkpoint.count())) await next.click();
+      while (!(await checkpoint.count())) await advance();
       await submit(correct);
       await page.getByRole('button', { name: 'Poursuivre en autonomie' }).click();
       const end = Number(await progress.getAttribute('aria-valuemax'));
@@ -105,17 +120,17 @@ try {
           arrowChecked = true;
           assert.match(await teacher.textContent(), /descend le 4/);
           await board.screenshot({path: `${dir}/division-bring-down-84-${width}.png`});
-          await next.click();
+          await advance();
           assert.equal(await arrow.count(), 0);
         } else {
-          await next.click();
+          await advance();
         }
       }
       await page.getByTestId('unified-complete').waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
     }
     assert(arrowChecked);
-    await page.getByRole('button', { name: '347 ÷ 6', exact: true }).click();
+    await selectExpression('347 ÷ 6');
     await checkpoint.waitFor({ timeout: 5000 });
     const pausedAt = await progress.getAttribute('aria-valuenow');
     await page.clock.install();
