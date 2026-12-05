@@ -549,6 +549,46 @@
   [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] [data-testid="active-multiplication-calculation"] {
     display: none;
   }
+
+  /* Potence rows grow as partial products and remainders are revealed. Keep
+     those rows inside the shared student board slot so they cannot cover the
+     checkpoint controls on narrow screens. */
+  [data-testid="unified-explain-tutor-session"] [data-testid="potence-division-board"],
+  [data-testid="unified-explain-prototype"] [data-testid="potence-division-board"] {
+    padding: 8px;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="potence-division-board"] > div:first-child,
+  [data-testid="unified-explain-prototype"] [data-testid="potence-division-board"] > div:first-child {
+    margin-bottom: 4px;
+    font-size: 9px;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="potence-division-board"] > div:nth-child(2),
+  [data-testid="unified-explain-prototype"] [data-testid="potence-division-board"] > div:nth-child(2) {
+    padding: 8px;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="potence-structure"],
+  [data-testid="unified-explain-prototype"] [data-testid="potence-structure"] {
+    --potence-header-row: 1.5rem;
+    --potence-work-row-min: 1.15rem;
+    font-size: 14px;
+    line-height: 1;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid^="intermediate-"],
+  [data-testid="unified-explain-prototype"] [data-testid^="intermediate-"] {
+    padding-block: 0;
+    line-height: 1;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid^="division-consider-"],
+  [data-testid="unified-explain-prototype"] [data-testid^="division-consider-"] {
+    margin-top: 4px;
+    font-size: 11px;
+    line-height: 1rem;
+  }
 }
 
 @media (max-height: 620px) and (max-width: 767px) {

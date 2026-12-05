@@ -60,7 +60,7 @@ export function PotenceDivisionRenderer({ engine, stepIndex, stage, convention =
     '--digit': `min(1.75rem, calc((100cqw - 2px) / ${leftCount + rightCount + 0.65}))`,
     '--sign': 'calc(var(--digit) * 0.65)',
     gridTemplateColumns: `var(--sign) repeat(${leftCount}, var(--digit)) 2px repeat(${rightCount}, var(--digit))`,
-    gridTemplateRows: `2.5rem minmax(2rem, auto) ${'auto '.repeat(Math.max(0, workRows.length - 1))}`,
+    gridTemplateRows: `var(--potence-header-row, 2.5rem) minmax(var(--potence-work-row-min, 2rem), auto) ${'auto '.repeat(Math.max(0, workRows.length - 1))}`,
   } as CSSProperties;
   const activeStart = stepIndex + 1 - String(current?.partialDividend ?? '').length;
   const highlightDividend = stage !== 'complete' && (visibleSteps.length > 0 || stage === 'checkpoint');

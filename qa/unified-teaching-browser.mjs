@@ -91,7 +91,14 @@ async function advanceIfAvailable(page) {
 
 async function submit(page, value) {
   await page.getByLabel('Ta réponse').fill(String(value));
-  await page.getByRole('button', { name: 'Valider', exact: true }).click();
+  const validate = page.getByRole('button', { name: 'Valider', exact: true });
+  const pointer = await validate.evaluate(button => {
+    const rect = button.getBoundingClientRect();
+    const target = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    return { reachable: Boolean(target && (button.contains(target) || target.closest('button') === button)), blocker: target?.getAttribute('data-testid') ?? target?.tagName ?? 'outside viewport' };
+  });
+  assert(pointer.reachable, `validation control is occluded at the viewport center: ${JSON.stringify(pointer)}`);
+  await validate.click();
 }
 
 async function submitIfAnswering(page, value) {
