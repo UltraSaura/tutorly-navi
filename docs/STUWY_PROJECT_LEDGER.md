@@ -1303,3 +1303,49 @@ If two sources disagree: record both, identify dates/branches, preserve function
 - Why the hosted root TypeScript step passes: root `tsconfig.json` has `files: []` and project references; plain `tsc --noEmit` does not build/check referenced app projects. Vite build transpiles TypeScript without semantic project-wide checking. The app-project diagnostic debt is therefore still real and is not suppressed or reconfigured here.
 - Separate technical-debt plan: (1) establish `tsc --noEmit -p tsconfig.app.json` as a report-only baseline; (2) fix property/narrowing issues by subsystem, beginning with explanation activity contracts and `LessonV2Player`; (3) resolve assignment/argument and object-spread/overload errors using shared types rather than casts; (4) address target-library and recursive-type cases; (5) enable the app-project check in CI only after the baseline is reduced, retaining the current root command and build checks meanwhile. This broad cleanup was intentionally excluded from CI recovery.
 - No hosted database changes, content approvals, paid AI calls, auth/RLS changes, production release, main merge, or changes to the separate teacher/security-hardening worktree. Authenticated Tutor acceptance and human pedagogical approval remain separate release requirements.
+
+
+## LEDGER-120 — Phase 10C.4 authenticated Tutor acceptance preparation (2026-12-05)
+
+**Scope:** Read-only staging readiness and acceptance preparation. No artifact approval, account creation/profile edit, Edge Function deployment, database mutation, flag change, or student acceptance run was performed.
+
+### Verified readiness
+
+- Accepted source baseline: `c2d71ca9fb54bef945c48b054c8229a195998f63`; hosted CI run `47448253484` was independently confirmed successful.
+- Exact-SHA integration deployment: READY at [https://stuwy-nm3jjz993-stuwy.vercel.app](https://stuwy-nm3jjz993-stuwy.vercel.app), deployment `dpl_6utW6a6HwgpC3KAJCeetVNBLJjmM`, commit `c2d71ca9fb54bef945c48b054c8229a195998f63`, branch `integration/stuwy-interactive-lessons`. Vercel project `stuwy` has deployment protection enabled (all deployments except custom domains).
+- Integration-preview flags: `VITE_UNIFIED_TUTOR_EXPLAIN_ENABLED=true` and `VITE_ENABLE_LEARNING_EVIDENCE=true`, both scoped to Preview and this integration branch. Production-target values were not enabled by these branch-scoped records.
+- StudyWiz project `sibprjxhbxahouejygeu` is ACTIVE_HEALTHY. Hosted migration history includes the reusable library, curriculum applicability correction, numeric artifact v3, fraction v4, phase 7 v5, geometry v6, and French placeholder correction migrations.
+- Hosted `ai-chat` is ACTIVE version `369`. Its deployed source includes `unifiedTeachingArtifactLookup` and imports the in-function `requireLearner` authorization path. The function reports gateway `verify_jwt=false`; code performs user/session and learner authorization internally. Source was not byte-identical to the repository entrypoint when compared by the available source export, so this check confirms deployed lookup/auth markers and version, not a byte-for-byte build provenance match. No function invocation was made.
+- The active French Cycle 3 edition is BO n.16 du 17 avril 2025, reference `MENE2504620A`. Objective `4cf5868c-d080-4ce0-8417-d2bd840297a0` is “Poser et effectuer des multiplications de deux nombres entiers”, level CM1, linked to the CM1 “Les quatre opérations” topic. Applicability is recorded for CM1, CM2 and Sixième in 2026–2027; historical CM1 2025–2026 transitional applicability remains.
+- The three rows in `pedagogical_example_library` match their original downloaded batch JSON exactly (recursive JSON comparison): 23×4 row `efd980b8-386b-4d4a-8a8c-6aa736e59d61`; 47×3 row `52255783-9868-42b3-8ab8-2aec7abb5c63`; 126×5 row `19f89a78-d3da-4be6-9235-5e7e509b59ca`. All are `technical_validated`, unapproved, and have no pedagogical reviewer. RLS is enabled; import requires `content.write`, reading `content.read`, and approval additionally requires `content.publish`. The library and approval audit safeguards were inspected read-only.
+- The Admin review page is [https://stuwy-nm3jjz993-stuwy.vercel.app/admin/reusable-examples](https://stuwy-nm3jjz993-stuwy.vercel.app/admin/reusable-examples). An authorized administrator with `content.read` can preview each complete artifact. Individual approval is the explicit **Approve pedagogy** action, gated by `content.publish`; do not approve until the owner authorizes each artifact.
+- Account inventory found 19 student profiles and 3 France/CM1 profiles, but none could be verified as isolated test accounts; the known F.08 learners are CM2. The 19 child settings records have no language value, so French preference cannot be confirmed from profile data. No existing profile was selected or changed.
+
+### Readiness status and blockers
+
+| Prerequisite | Status | Evidence / action |
+|---|---|---|
+| Exact-SHA protected integration deployment | READY | Deployment and SSO protection verified above. |
+| Correct preview-to-Supabase project binding | NOT VERIFIED | Vercel’s readable environment inventory exposed the two branch flags but no preview-scoped Supabase URL/project reference. Before live acceptance, verify the preview’s public Supabase URL resolves to `sibprjxhbxahouejygeu` without exposing anon keys or secrets. |
+| Edge Function and schema support | READY (source/schema) | Version 369 and required migrations registered; no live lookup request was made. Internal learner authorization is present; gateway JWT verification remains disabled as configured. |
+| Curriculum/objective applicability | READY | Exact objective and applicable edition verified. |
+| Teaching artifacts | READY FOR INDIVIDUAL REVIEW | Three exact-content technical drafts; all remain unapproved. Owner must review and explicitly authorize each artifact separately. |
+| Two eligible isolated French CM1 learners | BLOCKED | No two verified test accounts. Owner must either designate two existing isolated accounts after verifying France/CM1/French/math/objective eligibility, or separately authorize two staging-only learner accounts created through normal Auth/onboarding. Do not edit real profiles. |
+| Authenticated Tutor acceptance | NOT RUN | Requires verified staging binding, two eligible accounts, and individually approved artifacts. |
+
+### Prepared acceptance procedure
+
+Use the protected URL above after owner prerequisites are met; sign into each isolated learner account through the normal application flow. Run both the simple and grouped homework journeys using the real CM1 multiplication objective.
+
+1. For learner A, submit compatible multiplication homework. Confirm learner/curriculum/objective context, retrieval of an approved stored artifact, and display of its canonical teaching example. Assert the artifact differs from the original homework and its result; inspect server/provider telemetry to establish zero paid-provider calls on the cache hit.
+2. Repeat with learner B. Confirm reuse of the same approved artifact with zero provider calls and no cross-learner data exposure.
+3. Negative cases: unapproved artifact exclusion; CM2, mismatched country/curriculum/objective rejection; ambiguous objective safe fallback; original-expression and same-result collision protection; unauthorized learner mismatch rejection.
+4. In both simple and grouped paths, exercise wrong answer, progressive hints, visual remediation, explicit guided demonstration, resume/progress, independent transfer, return to original homework, and independent retry. Confirm the original solution is never revealed.
+5. Inspect learning evidence for correct assisted versus independent/transfer classification and replay deduplication, scoped only to the isolated test learners.
+6. Verify rollback by disabling only the integration Preview flag and confirming the legacy Tutor route; do not alter Production settings.
+
+These browser journeys write normal test-session/evidence records to staging and require owner authorization at execution time. Artifact approvals and test-account creation are separate owner actions. Do not call a paid provider; a successful approved-artifact cache path must show zero provider calls. No acceptance command exists for the authenticated flow in `package.json`; use the normal browser workflow. Existing source/CI checks can be rerun with `npm test -- --run` and `npm run build` from the implementation checkout, but these do not substitute for signed-in acceptance.
+
+**Worktree safety:** The available local `tutorly-navi` checkout is on a separate `teacher` branch with existing modifications; it was not changed. This ledger entry was written to the dedicated ledger branch through GitHub.
+
+**Disposition:** Read-only preparation complete. Release acceptance remains blocked pending preview project-binding verification, owner-approved artifacts, and two eligible isolated CM1 learner accounts.
