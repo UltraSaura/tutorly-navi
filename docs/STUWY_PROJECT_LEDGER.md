@@ -1383,3 +1383,32 @@ These browser journeys write normal test-session/evidence records to staging and
 **Worktree safety:** The local checkout remains the separate modified `teacher` branch; it was not edited. This ledger-only update was made on `docs/stuwy-project-ledger`.
 
 **Disposition:** Project binding is resolved. Account creation and learner acceptance remain pending the owner steps above; no hosted writes were made.
+
+
+## LEDGER-122 — Tutor Unified Explain routing correction (2026-12-05)
+
+**Implementation branch:** `integration/stuwy-interactive-lessons`  
+**Implementation commit:** `d7cf37c425a94322862618696962233718aa2c22` (direct child of accepted baseline `c2d71ca9fb54bef945c48b054c8229a195998f63`).
+
+### Confirmed routing defect
+
+The owner-observed legacy interface was caused by the Unified Explain eligibility gate failing before artifact retrieval. In the simple homework route, `selectUniqueTopicObjective` returned no objective unless the topic had exactly one grade-linked objective. The real CM1 topic “Les quatre opérations” has six applicable objectives, so the eligible multiplication task fell through to the legacy renderer. The grouped route independently lacked authoritative topic/objective context for deterministic arithmetic tasks and could also fail the eligibility gate. This was a renderer routing failure; it is distinct from whether an approved compatible teaching artifact is present in the library. Unapproved drafts remain ineligible for learner retrieval.
+
+### Correction
+
+The integration route now resolves the real curriculum topic and its linked objectives against the parsed arithmetic operation and grade, including integer-versus-decimal multiplication distinctions. It verifies topic country, grade and subject, normalizes France/French curriculum country values, and selects an objective only when the operation match is unique. The grouped path obtains the same context using ordinary authenticated Supabase reads; it does not fabricate identifiers or invoke an AI provider. Resolution remains pending before rendering, avoiding a transient legacy fallback. Both routes emit privacy-safe route/fallback reason codes without learner identifiers or sensitive context. Ambiguous or unsupported cases retain the safe fallback.
+
+No explanation UI or mathematical engine was changed. No database writes, RLS/auth changes, artifact approvals, paid provider calls or production actions occurred. The teacher worktree was not modified.
+
+### Evidence
+
+- Exact-SHA Vercel integration preview: [https://stuwy-pj51kyiwk-stuwy.vercel.app](https://stuwy-pj51kyiwk-stuwy.vercel.app), deployment `dpl_8JCcvGpUyXbhUHS2WYmwgkWWmfzi`, READY for commit `d7cf37c`. Preview deployment protection remains enabled; unified Tutor and learning-evidence environment flags are branch-scoped to the integration Preview. The source default Supabase project is StudyWiz `sibprjxhbxahouejygeu`; no URL override was found in the read-only deployment environment inventory.
+- Hosted GitHub Actions push run [47508818271](https://github.com/UltraSaura/tutorly-navi/actions/runs/47508818271), exact head `d7cf37c`: reusable-library-postgres **PASS**, unit-and-build **PASS**, browser **PASS**.
+- Local routing/context tests: 22/22 pass. Exact workflow unit suites: 219 tests pass. Focused lint, build and `git diff --check` pass. Local exact-baseline browser corpus passed, including 195 explanation checks, 80 player checks, 210 division frames, natural division, unified teaching/multiplication, geometry and responsive student journey tests.
+- Regression coverage represents the real CM1 topic with six linked objectives; it verifies the uniquely matched multiplication objective, decimal-vs-integer distinction, country normalization, ambiguous/mismatched safe fallback, privacy-safe diagnostics, and grouped resolution without provider calls.
+
+### Acceptance limitations
+
+The owner’s screenshot establishes that the prior deployment rendered legacy UI, but did not expose the owner’s signed-in learner context. No authorized isolated QA learner browser session was available in this run. Therefore the exact authenticated journey `23 × 4 → submit 4 → Afficher l’explication`, and the corresponding grouped homework journey, remain **NOT RUN** against a signed-in learner. Local/provider-free and hosted CI evidence does not substitute for that acceptance. Required next action: use an owner-controlled isolated eligible learner session on the protected exact-SHA preview and verify both entry paths; do not use an unapproved artifact as evidence of retrieval success.
+
+**Disposition:** Curriculum-routing defect corrected and exact-SHA hosted CI passed. Authenticated Tutor acceptance remains a release requirement.
