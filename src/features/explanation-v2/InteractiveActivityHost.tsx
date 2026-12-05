@@ -22,7 +22,7 @@ type Props = {
   onProgressChange: (progress: ActivityProgress) => void;
   onComplete: (result: Completion) => void;
 };
-const control = 'min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 disabled:opacity-50';
+const control = 'min-h-11 min-w-11 rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-600 disabled:opacity-50';
 const action = 'min-h-11 rounded-xl bg-teal-500 px-5 py-3 font-bold text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-900 disabled:opacity-50';
 function Tiles({ denominator, filled, label }: { denominator: number; filled: number; label: string }) {
   const rows = Math.max(1, Math.ceil(filled / denominator));

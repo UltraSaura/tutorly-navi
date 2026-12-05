@@ -107,6 +107,70 @@ try {
     }
   }
 
+  // After a response the board reveals carries/results and the answer card
+  // gains feedback and hints. Measure real rectangles in those states too: the
+  // board may not spill over the answer card and nothing may leave the screen.
+  const measureState = (page, testIds) => page.evaluate(ids => {
+    const rectOf = id => {
+      const element = document.querySelector(`[data-testid="${id}"]`);
+      if (!element || !element.getClientRects().length) return null;
+      const rect = element.getBoundingClientRect();
+      const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+      return { id, x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom, reachable: Boolean(top && (element === top || element.contains(top) || top.contains(element))) };
+    };
+    const size = id => { const element = document.querySelector(`[data-testid="${id}"]`); return element ? { scroll: element.scrollHeight, client: element.clientHeight } : null; };
+    return { viewport: [innerWidth, innerHeight], items: ids.map(id => rectOf(id) ?? { id, missing: true }), board: rectOf('unified-math-board'), card: rectOf('unified-checkpoint'), boardSize: size('unified-math-board'), cardSize: size('unified-checkpoint'), sheet: size('unified-explain-tutor-session') };
+  }, testIds);
+  const assertStateFits = (state, label) => {
+    const [width, height] = state.viewport;
+    for (const item of state.items) {
+      assert(!item.missing, `${item.id} missing: ${label}`);
+      assert(item.x >= -1 && item.right <= width + 1 && item.y >= -1 && item.bottom <= height + 1, `${item.id} outside the screen: ${label} ${JSON.stringify(item)}`);
+      assert(item.reachable, `${item.id} covered by another element: ${label}`);
+    }
+    assert(state.board.bottom <= state.card.y + 1, `board overlaps the answer card: ${label}`);
+    assert(state.boardSize.scroll <= state.boardSize.client + 1, `board content clipped: ${label} ${JSON.stringify(state.boardSize)}`);
+    assert(state.cardSize.scroll <= state.cardSize.client + 1, `answer card needs scrolling: ${label} ${JSON.stringify(state.cardSize)}`);
+    assert.equal(state.sheet.scroll, state.sheet.client, `learning sheet scroll: ${label}`);
+  };
+  for (const [width, height] of [[320, 568], [375, 667], [390, 844], [402, 720], [447, 900]]) {
+    for (const flow of ['simple', 'grouped']) {
+      const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
+      const label = state => `${flow} ${width}×${height} ${state}`;
+      const always = ['unified-teacher-text', 'unified-math-board', 'unified-checkpoint-question', 'unified-hint-button'];
+      let { page, errors } = await openTutor(context, flow, width, height);
+      await page.getByLabel('Ta réponse').fill('12');
+      await page.getByTestId('unified-primary-submit').click();
+      await page.getByTestId('unified-primary-continue').waitFor();
+      assertStateFits(await measureState(page, [...always, 'unified-feedback', 'unified-primary-continue']), label('correct feedback'));
+      await page.getByTestId('unified-primary-continue').click({ timeout: 5000 });
+      assert.deepEqual(errors, [], label('errors after a correct answer'));
+      await page.close();
+
+      ({ page, errors } = await openTutor(context, flow, width, height));
+      await page.getByLabel('Ta réponse').fill('7');
+      await page.getByTestId('unified-primary-submit').click();
+      await page.getByTestId('unified-feedback').waitFor();
+      await page.getByTestId('unified-hint-button').click();
+      await page.getByTestId('unified-hint').waitFor();
+      assertStateFits(await measureState(page, [...always, 'unified-answer-input', 'unified-primary-submit', 'unified-feedback', 'unified-hint']), label('incorrect feedback with hint'));
+      await page.getByTestId('toggle-numeric-keypad').click();
+      await page.getByTestId('unified-numeric-keypad').waitFor();
+      // Known limit: on a 320×568 screen the keypad, a three-line correction
+      // and a hint cannot all fit; the answer card scrolls there. The keypad,
+      // answer field and Valider must still be on screen.
+      if (height > 568) assertStateFits(await measureState(page, [...always, 'unified-answer-input', 'unified-primary-submit', 'unified-numeric-keypad', 'unified-feedback', 'unified-hint']), label('keypad with feedback and hint'));
+      else {
+        const state = await measureState(page, ['unified-teacher-text', 'unified-math-board', 'unified-checkpoint-question', 'unified-answer-input', 'unified-primary-submit', 'unified-numeric-keypad']);
+        for (const item of state.items) assert(!item.missing && item.bottom <= height + 1 && item.right <= width + 1 && item.reachable, `${item.id} not usable: ${label('keypad')}`);
+        assert(state.board.bottom <= state.card.y + 1, `board overlaps the answer card: ${label('keypad')}`);
+      }
+      assert.deepEqual(errors, [], label('errors after an incorrect answer'));
+      console.log(`PASS ${flow} Tutor entry keeps feedback, hint and keypad states on screen at ${width}×${height}`);
+      await context.close();
+    }
+  }
+
   // The actual Tutor route exposes the same answer, hints, visual remediation,
   // and transfer state machine; these runs use provider-free synthetic context.
   await captureJourney('01-correct-answer', async page => {

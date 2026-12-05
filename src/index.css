@@ -591,7 +591,7 @@
   }
 }
 
-@media (max-height: 620px) and (max-width: 767px) {
+@media (max-height: 700px) and (max-width: 767px) {
   .unified-responsive-content {
     grid-template-rows: auto minmax(96px, 1fr) auto;
     gap: 5px;
@@ -629,5 +629,87 @@
 
   [data-testid="unified-explain-tutor-session"] [data-testid="active-multiplication-calculation"] {
     display: none;
+  }
+}
+
+/* Mobile acceptance (measured at 320×568 → 447×900): the mathematical board
+   always receives the height its revealed rows need, so it can never spill
+   over the answer card once carries, results or feedback appear. The answer
+   card takes the remaining height. */
+@media (max-width: 767px) {
+  [data-testid="unified-explain-tutor-session"] .unified-responsive-content,
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] .unified-responsive-content {
+    grid-template-rows: auto minmax(min-content, 1fr) minmax(0, auto);
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"] {
+    height: auto;
+    min-height: 100%;
+  }
+}
+
+/* Short phones: the keypad uses four columns (three rows instead of four) and
+   the answer card drops what the question already says, so the keypad, the
+   feedback and the Indice button stay on screen together. */
+@media (max-width: 767px) and (max-height: 740px) {
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-numeric-keypad"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-numeric-keypad"] [aria-label="Supprimer le dernier chiffre"] { grid-area: 1 / 4; }
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-numeric-keypad"] [aria-label="Effacer la réponse"] { grid-area: 2 / 4; }
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-numeric-keypad"] [aria-label="Saisir 0"] { grid-area: 3 / 4; }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="checkpoint-keypad"] {
+    max-width: none;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] [data-testid="unified-checkpoint-expression"],
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] .unified-checkpoint > div:first-child {
+    display: none;
+  }
+}
+
+/* Smallest phones (iPhone SE class): the question already states the
+   calculation, so its label and repeated expression give their height to the
+   feedback and the Indice button. */
+@media (max-width: 767px) and (max-height: 620px) {
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-checkpoint-expression"],
+  [data-testid="unified-explain-tutor-session"] .unified-checkpoint > div:first-child {
+    display: none;
+  }
+
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"] [data-testid="multiplicand-row"],
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"] [data-testid="multiplier-row"] {
+    font-size: 1.5rem;
+  }
+
+  [data-testid="unified-explain-tutor-session"] .unified-teacher-card {
+    padding: 5px 8px;
+  }
+}
+
+/* The development demo page scrolls and also hosts the example selector, so
+   its sheet grows with its content instead of squeezing the board over the
+   answer card. The Tutor learning sheet above stays viewport-bounded. */
+@media (max-width: 767px) {
+  [data-testid="unified-explain-prototype"] {
+    height: auto;
+    overflow: visible;
+  }
+
+  [data-testid="unified-explain-prototype"] .unified-responsive-content {
+    grid-template-rows: auto auto auto;
+    overflow: visible;
+  }
+
+  [data-testid="unified-explain-prototype"] [data-testid="unified-math-board"] {
+    height: auto;
+  }
+
+  [data-testid="unified-explain-prototype"] .unified-checkpoint,
+  [data-testid="unified-explain-prototype"] .unified-completion {
+    max-height: none;
+    overflow-y: visible;
   }
 }

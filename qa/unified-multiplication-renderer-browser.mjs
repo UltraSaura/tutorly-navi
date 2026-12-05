@@ -48,12 +48,37 @@ function sumStepsFor(left, right) {
   return steps;
 }
 
-async function clickIfPresent(locator) {
-  if (await locator.count()) await locator.click();
+// The mobile-first learning sheet keeps secondary controls in the options
+// menu; these helpers accept both the compact menu and any direct control.
+async function openOptions(page) {
+  if (await page.getByTestId('unified-options-menu').count()) return;
+  await page.getByRole('button', { name: 'Options de l’explication' }).click();
+}
+
+async function closeOptions(page) {
+  if (await page.getByTestId('unified-options-menu').count()) await page.getByRole('button', { name: 'Options de l’explication' }).click();
+}
+
+async function replay(page) {
+  const direct = page.getByRole('button', { name: 'Rejouer', exact: true });
+  if (await direct.isVisible().catch(() => false)) return direct.click();
+  await openOptions(page);
+  await page.getByRole('menuitem', { name: 'Recommencer' }).click();
+}
+
+async function advance(page) {
+  const continueButton = page.getByTestId('unified-primary-continue');
+  if (await continueButton.isVisible().catch(() => false)) return continueButton.click();
+  const direct = page.getByRole('button', { name: 'Suivant', exact: true });
+  if (await direct.isVisible().catch(() => false)) return direct.click();
+  await openOptions(page);
+  const next = page.getByRole('menuitem', { name: 'Étape suivante' });
+  if (await next.isEnabled()) return next.click();
+  await closeOptions(page);
 }
 
 async function settleOnIntro(page) {
-  await clickIfPresent(page.getByRole('button', { name: 'Rejouer', exact: true }));
+  await replay(page);
   await page.getByTestId('unified-math-board').waitFor();
 }
 
@@ -62,10 +87,14 @@ async function setAssistanceMode(page, target) {
   for (let attempt = 0; attempt < 2; attempt += 1) {
     const text = await mode.textContent();
     if (text.includes(target)) break;
-    await page.getByRole('button', { name: text.includes('Autonome') ? 'Plus d’aide' : 'Moins d’aide' }).click();
+    await openOptions(page);
+    await page.getByRole('menuitem', { name: text.includes('Autonome') ? 'Plus d’aide' : 'Moins d’aide' }).click();
   }
   assert((await mode.textContent()).includes(target), `failed to select ${target} assistance`);
-  await clickIfPresent(page.getByRole('button', { name: 'Reprendre' }));
+  await openOptions(page);
+  const resume = page.getByRole('menuitem', { name: 'Reprendre' });
+  if (await resume.count()) await resume.click();
+  else await closeOptions(page);
 }
 
 async function verifyStep(page, left, right, step, stepIndex, capture = false) {
@@ -159,7 +188,7 @@ try {
       const expectedSumSteps = sumStepsFor(left, right);
       let actualSumStepCount = 0;
       for (let index = 0; index < expectedSteps.length; index += 1) {
-        await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+        await advance(page);
         const capture = width === 1280 && [23, 4].join(',') === `${left},${right}`
           ? 'desktop'
           : width === 390 && left === 23 && right === 4 ? 'mobile-390' : null;
@@ -190,7 +219,7 @@ try {
           }
           assert.equal(await page.locator('[data-testid^="partial-product-"]').count(), String(right).length, 'completed partial products remain visible');
         }
-        await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+        await advance(page);
       }
       assert.equal(actualSumStepCount, String(right).length > 1 ? expectedSumSteps.length : 0, `${expression}: each supported partial-product addition event rendered`);
       assert.equal(await page.getByTestId('multiplication-final-result').innerText(), `${expression} = ${finalResult}`);
@@ -199,10 +228,10 @@ try {
         assert(await page.getByTestId('addition-carry-row').count());
       }
       if (left === 23 && right === 4 && width === 1280) {
-        await page.getByRole('button', { name: 'Rejouer', exact: true }).click();
-        await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+        await replay(page);
+        await advance(page);
         assert.equal(await page.getByTestId('unified-checkpoint').count(), 1, 'replay returns to the first checkpoint');
-        await page.getByRole('button', { name: 'Suivant', exact: true }).click().catch(() => undefined);
+        await advance(page).catch(() => undefined);
       }
     }
     assert.deepEqual(errors, []);

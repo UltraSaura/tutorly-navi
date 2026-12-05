@@ -5,3 +5,8 @@
 - Parse valid provider JSON verbatim before legacy cleanup so quotation marks inside lesson strings cannot corrupt otherwise valid output.
 - Never repair invalid provider JSON (e.g. French decimal commas in numbers); prevent it through the staging JSON syntax rule and report the parser position and excerpt in diagnostics.
 - Gate legacy explanation reads through RLS-visible exercise attempts and a restrictive policy; this preserves family isolation despite permissive legacy policies.
+# Unified Explain mobile layout
+
+- In the Tutor learning sheet the board row sizes to its content and the answer card takes the remainder; a fixed board height lets revealed rows cover the answer controls on small phones.
+- Browser acceptance measures bounding rectangles after feedback, hints and keypad opening, not only at the first checkpoint, because overflow appears only once content is revealed.
+- When package.json changes, regenerate package-lock.json with `npm install --package-lock-only`; CI installs with `npm ci`, which fails on any mismatch.

@@ -47,3 +47,15 @@
 - [x] Read-only database regressions passed; anonymous reads returned no rows for all four tables; fresh scan no longer reports these four findings and management was called. Preview build OK.
 - [ ] Verify signed-in administrator and learner access (blocked: this external Supabase project cannot supply a test session).
 - [ ] Restrict the remaining 17 selected shared-content findings (blocked on user approval of changes affecting curriculum, quizzes, exams and feature settings).
+
+# Agent handover: hosted CI and mobile acceptance (Dec 5, 2026)
+
+- [x] Synchronise with integration HEAD 96a1e595; read AGENTS.md, roadmap, north star, math standard, QA harness and workflow.
+- [x] Regenerate package-lock.json (531 additions, no removals; bun.lock untouched); clean `npm ci` exits 0.
+- [x] Fix stale multiplication renderer browser test (compact options menu) and 42px coordinate arrow buttons (now 44px minimum).
+- [x] Fix small-phone layout: board no longer spills over the answer card after feedback; keypad, feedback and Indice stay on screen at 375×667 and above; add bounding-rectangle regressions for post-answer, hint and keypad states.
+- [x] Results: Vitest 163 files / 1442 tests; app typecheck 0 errors; production build OK; 12 browser scripts all pass.
+- [ ] Hosted CI rerun on the new commit (cannot be triggered or read from this workspace).
+- [ ] Read docs/STUWY_PROJECT_LEDGER.md and record this delivery there (blocked: branch docs/stuwy-project-ledger is not on this workspace's remote).
+- [ ] Product decision: at 320×568 with keypad open plus a three-line correction and a hint, the answer card still scrolls.
+- [ ] Authenticated learner acceptance (not claimable from synthetic fixtures).
