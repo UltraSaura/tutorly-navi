@@ -1412,3 +1412,41 @@ No explanation UI or mathematical engine was changed. No database writes, RLS/au
 The owner’s screenshot establishes that the prior deployment rendered legacy UI, but did not expose the owner’s signed-in learner context. No authorized isolated QA learner browser session was available in this run. Therefore the exact authenticated journey `23 × 4 → submit 4 → Afficher l’explication`, and the corresponding grouped homework journey, remain **NOT RUN** against a signed-in learner. Local/provider-free and hosted CI evidence does not substitute for that acceptance. Required next action: use an owner-controlled isolated eligible learner session on the protected exact-SHA preview and verify both entry paths; do not use an unapproved artifact as evidence of retrieval success.
 
 **Disposition:** Curriculum-routing defect corrected and exact-SHA hosted CI passed. Authenticated Tutor acceptance remains a release requirement.
+
+
+## LEDGER-123 — confirmed Tutor topic-resolution failure corrected (2026-12-05)
+
+**Implementation branch:** `integration/stuwy-interactive-lessons`  
+**Parent baseline:** `d7cf37c425a94322862618696962233718aa2c22`  
+**Implementation commit on GitHub:** `8c392099edbf4d9dc5940ae635ab74224d9978be` (tree `520b750352693afdbc76a6f4415ffde9f58f3512`).
+
+### Runtime evidence and correction to prior status
+
+The owner’s runtime trace on `stuwy-pj51kyiwk-stuwy.vercel.app` showed the actual simple Tutor case `23 × 4`, submitted answer `90`, reaching `ExplanationModal` with legacy-cache teaching while route diagnostics reported `topic_missing,topic_mismatch`. This disproved LEDGER-122’s earlier claim that the owner-observed integration defect was already resolved at d7. The prior correction did not resolve a standalone task without a supplied topic ID.
+
+The immediate defect was a coupling of renderer eligibility to topic/objective resolution. The legacy resolver returned `topic_mismatch` before it could find a topic when `topicId` was absent; a broad operations topic also cannot be resolved by requiring exactly one grade-linked objective without considering the task’s operation. The display-mode decision consequently rejected safe deterministic arithmetic before approved-artifact lookup was relevant.
+
+### Changes
+
+- Simple and grouped homework now share a deterministic launch policy for supported arithmetic, derived from the submitted expression and authenticated learner/profile context. The launch still requires the existing enabled preview flag, allowed preview host, supported language and safe similar example; no live learner or curriculum IDs are fabricated.
+- Both modal paths perform a provider-free authoritative curriculum lookup from current applicability, the unique active edition, active grade/subject topics, topic-objective relationships, exact subject IDs and the parsed operation. It returns an objective only for one unambiguous linked operation match. Missing/ambiguous context is explicitly unresolved, not mislabeled as a topic mismatch.
+- Renderer eligibility is separate from service eligibility. The deterministic session can teach a supported expression when lookup is unresolved; in that state approved-library retrieval and objective-specific learning evidence remain disabled. When authoritative IDs resolve, the existing approved-artifact lookup and evidence pathways remain eligible.
+- For supported eligible arithmetic, simple and grouped Tutor callbacks skip the old cache/provider generation path and allow Unified Explain to derive a safe distinct similar example. Unsupported tasks retain their legacy behavior. Learner authorization is unchanged.
+- Added privacy-safe diagnostics for selected renderer, renderer eligibility, curriculum resolution, artifact/evidence eligibility, content source and fallback reason codes. Removed submitted-answer/profile/section debug payloads from the simple hook.
+- Added a provider-free browser harness that mounts the actual `AIResponse`, Tutor submission card and actual modals (not a direct standalone Unified Explain mount). Its six simple/grouped cases cover `23 × 4` with incorrect answers 4, 77 and 90. It asserts Unified renderer selection, no legacy renderer, no provider/cache invocation, no artifact/evidence eligibility when curriculum fixture is unresolved, and visible similar-example teaching. Synthetic context is test-only; this is not authenticated learner acceptance.
+
+### Verification
+
+- Hosted GitHub Actions push run [47516577791](https://github.com/UltraSaura/tutorly-navi/actions/runs/47516577791), exact SHA `8c392099edbf4d9dc5940ae635ab74224d9978be`: browser **PASS**, unit-and-build **PASS**, reusable-library-postgres **PASS**.
+- Exact-SHA Vercel integration Preview deployment `dpl_G1vDev55dyQYWkvsUsaubfkyZKYw`: **READY**, branch `integration/stuwy-interactive-lessons`, URL [https://stuwy-4ea1asrcx-stuwy.vercel.app](https://stuwy-4ea1asrcx-stuwy.vercel.app). Deployment metadata identifies the exact commit above. No production deployment or protection change occurred. Protected signed-in browser access to this new URL was not available in the execution session and was not claimed.
+- Provider-free Tutor-entry browser: six of six simple/grouped cases PASS. Desktop/mobile screenshots from the actual modal are available at `/private/tmp/stuwy-routing-tutor-entry-screenshots/`; the captured route is provider-free and does not establish real account acceptance. Hosted screenshots/report are in [workflow artifact 15931162844](https://github.com/UltraSaura/tutorly-navi/actions/runs/47516577791/artifacts/15931162844), SHA-256 `30e3dd01867dd5d4c0f8abfae7175848f8c0ab928c22731f747dc31fdf4d088b`, retained through 2026-12-19.
+- Focused Vitest: 26 tests pass; full Vitest: 1,442 tests pass. Root `npx tsc --noEmit`: PASS. `npm run build`: PASS. Focused lint of changed files excluding `useTwoCardTeaching.ts`: zero errors (existing Fast Refresh warnings). That file has eight lint errors also present at baseline `c2d71ca9`; no new lint issue was introduced. `git diff --check`: PASS.
+- App TypeScript config comparison (`npx tsc --noEmit -p tsconfig.app.json --pretty false`): baseline d7 301 diagnostics; implementation tree 301 diagnostics; zero new or resolved. This is separate from the hosted root project-reference check. Full local browser corpus reported PASS in its logs; the new isolated Tutor-entry harness also exited 0.
+
+### Remaining acceptance
+
+- The six browser cases use a synthetic learner and deliberately unresolved curriculum data; they establish actual Tutor component routing and safe deterministic fallback, not signed-in staging acceptance.
+- Authoritative operation-to-objective resolution is covered by provider-free service tests. The browser harness does not seed a fake approved artifact or claim live retrieval. Existing artifacts remain unapproved. Authenticated learners, actual approved-artifact retrieval/reuse, provider telemetry, and real evidence persistence remain **NOT RUN** pending the separate owner acceptance prerequisites recorded in LEDGER-120/121.
+- Browser control for the protected preview was unavailable; deployment metadata confirms READY, but a signed-in human must verify the owner scenario on the protected URL. No temporary public bearer link was created.
+
+**Disposition:** The confirmed missing-topic renderer failure is corrected in source and exact-SHA hosted CI passed. Hosted signed-in learner acceptance and approved-artifact retrieval remain release requirements. No database/auth/RLS changes, artifact approvals, paid AI calls, production deployment, main merge, or teacher-worktree edits occurred.
