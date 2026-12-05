@@ -10,6 +10,7 @@ export type CurriculumSkillMatch = {
   gradeLevel?: string;
   country?: string;
   curriculum?: string;
+  curriculumVersion?: string;
   domain?: string;
   subdomain?: string;
   topic?: string;

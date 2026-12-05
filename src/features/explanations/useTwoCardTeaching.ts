@@ -5,6 +5,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAdmin } from "@/context/AdminContext";
 import { toast } from "@/hooks/use-toast";
 import { normalizeLearningStyle, type LearningStyle } from "@/types/learning-style";
+import { useLearner } from '@/context/FamilyProfileContext';
+import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
+import { resolveTutorArithmeticLaunch } from './tutorExplanationLaunch';
 import type { Step } from "./types";
 import { getLearningMode } from "@/domain/learningMode";
 import { evaluateFractionBounds, formatFraction, parseFractions } from "@/utils/fractionBounds";
@@ -581,6 +584,8 @@ export function useTwoCardTeaching() {
   const requestIdRef = React.useRef(0);
 
   const { selectedModelId } = useAdmin();
+  const { user } = useLearner();
+  const { profile: curriculumProfile } = useUserCurriculumProfile();
 
   const resetFeedbackState = React.useCallback(() => {
     setCacheEntryId(null);
@@ -588,17 +593,7 @@ export function useTwoCardTeaching() {
     setFeedbackLoading(false);
   }, []);
 
-  const debugSetSections = (newSections: TeachingSections | null) => {
-    console.log("[useTwoCardTeaching] setSections called with:", newSections);
-    console.log("[useTwoCardTeaching] Current sections state before update:", sections);
-    console.log("[useTwoCardTeaching] New sections type:", typeof newSections);
-    console.log("[useTwoCardTeaching] New sections keys:", newSections ? Object.keys(newSections) : "null");
-    setSections(newSections);
-    setTimeout(() => {
-      console.log("[useTwoCardTeaching] Sections state after update:", sections);
-      console.log("[useTwoCardTeaching] Sections state type after update:", typeof sections);
-    }, 100);
-  };
+  const debugSetSections = (newSections: TeachingSections | null) => setSections(newSections);
 
   async function openFor(
     row: any,
@@ -606,7 +601,6 @@ export function useTwoCardTeaching() {
   ) {
     const requestId = ++requestIdRef.current;
     const isCurrentRequest = () => requestId === requestIdRef.current;
-    console.log("[TwoCardTeaching] Opening explanation for:", { row, profile });
     setOpen(true);
     setError(null);
     setLoading(true);
@@ -627,8 +621,30 @@ export function useTwoCardTeaching() {
       const isAcademicContext = location.includes("/practice") || location.includes("/exam") || location.includes("/annales");
       const learningMode = isAcademicContext ? "student" : getLearningMode(grade_level);
 
-      const operationInfo = detectOperationType(exercise_content);
-      console.log("[TwoCardTeaching] Detected operation:", operationInfo);
+      // Supported arithmetic can enter the existing Unified Explain engine
+      // directly. Do this before touching the legacy explanation cache or any
+      // provider; curriculum/library resolution happens independently in the
+      // modal and can safely remain unresolved.
+      const unifiedLaunch = resolveTutorArithmeticLaunch({
+        homeworkExpression: exercise_content,
+        hostname: typeof window === 'undefined' ? '' : window.location.hostname,
+        isDev: import.meta.env.DEV,
+        language: response_language === 'French' ? 'fr' : 'en',
+        learnerId: user?.id,
+        countryCode: curriculumProfile?.countryCode,
+        grade: curriculumProfile?.levelCode,
+        subject: promptSubject,
+      });
+      if (unifiedLaunch.eligible) {
+        if (!isCurrentRequest()) return;
+        setSections({
+          exercise: exercise_content,
+          concept: '', example: '', method: '', currentExercise: '',
+          pitfall: '', check: '', practice: '', parentHelpHint: '',
+        });
+        setLoading(false);
+        return;
+      }
 
       const exerciseMessage = `${exercise_content}${student_answer ? `\nStudent's answer: ${student_answer}` : ""}`;
 
@@ -651,7 +667,6 @@ export function useTwoCardTeaching() {
         response_language,
       };
 
-      console.log("[TwoCardTeaching] Using adaptive explanation prompt with context:", explanationContext);
 
       const cacheHash = buildExerciseHash(exercise_content, response_language, grade_level, learning_style);
       const reuseMeta = buildReuseMeta(exercise_content, response_language, subject.toLowerCase());

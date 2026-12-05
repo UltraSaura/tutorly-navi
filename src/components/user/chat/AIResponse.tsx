@@ -11,6 +11,8 @@ import { cn } from '@/lib/utils';
 import { useLanguage } from '@/context/SimpleLanguageContext';
 import { parseUserMessage } from '@/utils/messageParser';
 import { useUserContext } from '@/hooks/useUserContext';
+import { useLearner } from '@/context/FamilyProfileContext';
+import { useUserCurriculumProfile } from '@/hooks/useUserCurriculumProfile';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useTwoCardTeaching } from '@/features/explanations/useTwoCardTeaching';
@@ -26,6 +28,7 @@ import { motion } from 'framer-motion';
 import { PracticeFeedback } from '@/components/practice/PracticeFeedback';
 import { localGrade, type LocalGradeResult } from '@/services/localMathGrader';
 import { formatFraction, parseFractions, parseRationalValues, type FractionValue } from '@/utils/fractionBounds';
+import { resolveTutorArithmeticLaunch, shouldGenerateLegacyTutorExplanation } from '@/features/explanations/tutorExplanationLaunch';
 
 interface AIResponseProps {
   messages: Message[];
@@ -755,6 +758,8 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
   const teaching = useTwoCardTeaching();
   const { selectedModelId } = useAdmin();
   const { userContext } = useUserContext();
+  const { user: learner } = useLearner();
+  const { profile: learnerCurriculum } = useUserCurriculumProfile();
   const [groupedExplanationProblem, setGroupedExplanationProblem] = useState<ProblemSubmission | null>(null);
   const [groupedExplanationRowId, setGroupedExplanationRowId] = useState<string | undefined>(undefined);
   const [groupedRetryPractice, setGroupedRetryPractice] = useState<GroupedRetryPractice | null>(null);
@@ -785,12 +790,12 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
       { prompt: question, userAnswer: answer, subject: 'math' },
       {
         response_language: language === 'fr' ? 'French' : 'English',
-        grade_level: userContext?.student_level || 'High School',
+        grade_level: learnerCurriculum?.levelCode || userContext?.student_level,
         learning_style: userContext?.learning_style,
         country: userContext?.country,
       }
     );
-  }, [language, teaching, userContext?.learning_style, userContext?.student_level, userContext?.country]);
+  }, [language, teaching, userContext?.learning_style, userContext?.student_level, userContext?.country, learnerCurriculum?.levelCode]);
 
   const handleShowGroupedExplanation = useCallback(async (problem: ProblemSubmission, rowId?: string) => {
     setGroupedExplanationProblem(problem);
@@ -800,6 +805,26 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
     setGroupedRetryPracticeError(null);
     setGroupedRetryPracticeFeedback(null);
     setGroupedRetryPracticeFeedbackLoading(false);
+
+    const evaluatedRows = buildSafeHomeworkLearningRows(problem, rowId);
+    const originalExercise = [problem.statement, problem.instructions, problem.extractedText, problem.rawText, evaluatedRows.map(row => row.prompt).join(' ')].filter(Boolean).join('\n');
+    const unifiedLaunch = resolveTutorArithmeticLaunch({
+      homeworkExpression: originalExercise,
+      hostname: typeof window === 'undefined' ? '' : window.location.hostname,
+      isDev: import.meta.env.DEV,
+      language,
+      learnerId: learner?.id,
+      countryCode: learnerCurriculum?.countryCode,
+      grade: learnerCurriculum?.levelCode,
+      subject: 'math',
+    });
+    if (!shouldGenerateLegacyTutorExplanation(unifiedLaunch)) {
+      // Supported deterministic arithmetic does not need legacy cache/provider
+      // generation. The modal resolves the actual curriculum objective and
+      // only performs approved-library lookup when both IDs are authoritative.
+      setGroupedRetryPracticeLoading(false);
+      return;
+    }
     setGroupedRetryPracticeLoading(true);
 
     try {
@@ -827,7 +852,7 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
     } finally {
       setGroupedRetryPracticeLoading(false);
     }
-  }, [language, selectedModelId, userContext?.country, userContext?.learning_style, userContext?.student_level]);
+  }, [language, learner?.id, learnerCurriculum?.countryCode, learnerCurriculum?.levelCode, selectedModelId, userContext?.country, userContext?.learning_style, userContext?.student_level]);
 
   const submitGroupedRetryPracticeFeedback = useCallback(async (vote: 'like' | 'dislike') => {
     const cacheEntryId = groupedRetryPractice?.cacheEntryId;

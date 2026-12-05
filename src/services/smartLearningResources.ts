@@ -7,6 +7,7 @@ import type {
 } from "@/types/smart-learning";
 import { detectOperationType, type OperationType } from "@/utils/operationTypeDetector";
 import { resolveUniqueTopicObjectiveForExpression } from "@/features/explanations/unifiedTutorRouting";
+import { currentSchoolYear } from "@/features/explanations/unifiedArtifactCurriculum";
 
 type TopicRow = {
   id: string;
@@ -149,11 +150,46 @@ function relatedSubjectSlug(topic: TopicRow): string {
 async function resolveArithmeticCurriculumMatches(
   input: ExtractLearningContextInput,
   operation: Exclude<OperationType, "unknown">,
+  now = new Date(),
 ): Promise<CurriculumSkillMatch[]> {
   const countryCode = normalizedCountryCode(input.country);
   const grade = normalize(input.gradeLevel);
   const subject = normalize(input.subject || "math");
   if (countryCode !== "fr" || !grade || !/^(math|mathematics|mathematiques|maths)$/.test(subject)) return [];
+
+  const today = now.toISOString().slice(0, 10);
+  const applicableSchoolYear = currentSchoolYear(now);
+  const gradeCode = /^(?:[3-6]e|2nde|1re|terminale)$/.test(grade) ? grade : grade.toUpperCase();
+  const { data: applicabilityRows, error: applicabilityError } = await supabase
+    .from("curriculum_applicability")
+    .select("id,edition_id,level,subject,school_year,status,valid_from,valid_until")
+    .eq("level", gradeCode as never)
+    .eq("subject", "mathematiques")
+    .eq("school_year", applicableSchoolYear)
+    .eq("status", "en_vigueur")
+    .lte("valid_from", today);
+  if (applicabilityError) throw applicabilityError;
+
+  const currentApplicability = (applicabilityRows || []).filter(row =>
+    row.valid_from <= today && (!row.valid_until || row.valid_until > today),
+  );
+  const editionIds = unique(currentApplicability.map(row => row.edition_id));
+  if (editionIds.length === 0) return [];
+  const { data: editions, error: editionsError } = await supabase
+    .from("curriculum_edition")
+    .select("id,subject,subject_id,status,cycle,bo_url")
+    .in("id", editionIds);
+  if (editionsError) throw editionsError;
+
+  const activeMathEditions = (editions || []).filter(edition =>
+    edition.status === "active" && edition.subject === "mathematiques" && Boolean(edition.subject_id)
+    && currentApplicability.some(row => row.edition_id === edition.id),
+  );
+  const uniqueActiveEditions = new Map(activeMathEditions.map(edition => [edition.id, edition]));
+  // A unique applicable edition is required before assigning official IDs.
+  if (uniqueActiveEditions.size !== 1) return [];
+  const activeEdition = [...uniqueActiveEditions.values()][0];
+  if (!activeEdition) return [];
 
   // The generated Supabase types omit the nested category → subject relationship.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -163,13 +199,15 @@ async function resolveArithmeticCurriculumMatches(
     .eq("is_active", true)
     .eq("curriculum_country_code", countryCode)
     .eq("curriculum_level_code", grade)
+    .eq("curriculum_subject_id", activeEdition.subject_id)
     .limit(300);
   if (topicError) throw topicError;
 
   const topics = ((topicData || []) as TopicRow[]).filter(topic =>
     /^(math|mathematics|mathematiques|maths)$/.test(normalize(relatedSubjectSlug(topic)))
     && normalizedCountryCode(topic.curriculum_country_code) === countryCode
-    && normalize(topic.curriculum_level_code) === grade,
+    && normalize(topic.curriculum_level_code) === grade
+    && topic.curriculum_subject_id === activeEdition.subject_id,
   );
   if (topics.length === 0) return [];
 
@@ -199,6 +237,9 @@ async function resolveArithmeticCurriculumMatches(
   for (const link of (links || []) as Array<{ topic_id: string; objective_id: string }>) {
     const objective = objectivesById.get(link.objective_id);
     if (!objective) continue;
+    // Linked objectives without the active curriculum subject identifier are
+    // not authoritative enough for artifact retrieval or learning evidence.
+    if (objective.subject_id !== activeEdition.subject_id) continue;
     const current = objectivesByTopic.get(link.topic_id) || [];
     current.push(objective);
     objectivesByTopic.set(link.topic_id, current);
@@ -227,7 +268,8 @@ async function resolveArithmeticCurriculumMatches(
       subject: relatedSubjectSlug(topic),
       gradeLevel: input.gradeLevel,
       country: topic.curriculum_country_code || countryCode,
-      curriculum: input.curriculum,
+      curriculum: activeEdition.cycle || input.curriculum,
+      curriculumVersion: activeEdition.bo_url ? officialCurriculumVersion(activeEdition.bo_url) ?? undefined : undefined,
       domain: objective.domain || topic.curriculum_domain_id || undefined,
       subdomain: objective.subdomain || topic.curriculum_subdomain_id || undefined,
       topic: topic.name,
@@ -245,6 +287,26 @@ async function resolveArithmeticCurriculumMatches(
 
   const uniqueCandidates = new Map(candidates.map(candidate => [`${candidate.topicId}:${candidate.objectiveId}`, candidate]));
   return uniqueCandidates.size === 1 ? [...uniqueCandidates.values()] : [];
+}
+
+function officialCurriculumVersion(url: string): string | null {
+  try {
+    const tail = new URL(url).pathname.split("/").filter(Boolean).at(-1);
+    return tail && /^MENE\d{7}[A-Z]$/i.test(tail) ? tail.toUpperCase() : null;
+  } catch { return null; }
+}
+
+/** Authoritative, provider-free topic/objective resolution for a validated arithmetic task. */
+export async function resolveArithmeticCurriculumMatchForHomework(input: ExtractLearningContextInput): Promise<CurriculumSkillMatch[]> {
+  const sourceText = [
+    ...promptLinesFromLearningText(input.text || ""),
+    input.title || "",
+    input.description || "",
+    input.text || "",
+  ].filter(Boolean).join(" ");
+  const operation = detectExplicitArithmeticOperation(sourceText);
+  if (operation === "unknown") return [];
+  return resolveArithmeticCurriculumMatches(input, operation);
 }
 
 const promptLinesFromLearningText = (text?: string) =>

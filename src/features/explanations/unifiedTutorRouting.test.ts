@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   buildUnifiedStudentContext,
   getUnifiedTutorFallbackReasons,
+  getUnifiedTutorRendererFallbackReasons,
   hasMinimumUnifiedStudentContext,
+  hasMinimumUnifiedRendererContext,
   isUnifiedTutorExplainEnabledFor,
   resolveUnifiedSimilarExample,
   resolveUniqueTopicObjectiveForExpression,
@@ -45,6 +47,36 @@ describe('unified Tutor routing', () => {
     });
     expect(hasMinimumUnifiedStudentContext(buildUnifiedStudentContext({ learnerId: 'learner-a', countryCode: 'fr', grade: 'CM1', language: 'fr' }))).toBe(false);
     expect(hasMinimumUnifiedStudentContext(buildUnifiedStudentContext({ learnerId: 'learner-a', language: 'fr' }))).toBe(false);
+  });
+
+  it('keeps safe arithmetic renderer eligibility independent from topic/objective library eligibility', () => {
+    const context = buildUnifiedStudentContext({
+      learnerId: 'learner-a', countryCode: 'fr', grade: 'CM1', language: 'fr', subject: 'math',
+    });
+    expect(hasMinimumUnifiedRendererContext(context)).toBe(true);
+    expect(hasMinimumUnifiedStudentContext(context)).toBe(false);
+    expect(getUnifiedTutorRendererFallbackReasons({
+      flagEnabled: true,
+      hostname: 'stuwy-pj51kyiwk-stuwy.vercel.app',
+      isDev: false,
+      language: 'fr',
+      safeExampleAvailable: true,
+      learnerId: context?.learnerId,
+      countryCode: context?.countryCode,
+      grade: context?.grade,
+      subject: context?.subject,
+    })).toEqual([]);
+    expect(getUnifiedTutorRendererFallbackReasons({
+      flagEnabled: true,
+      hostname: 'stuwy-pj51kyiwk-stuwy.vercel.app',
+      isDev: false,
+      language: 'fr',
+      safeExampleAvailable: true,
+      learnerId: context?.learnerId,
+      countryCode: context?.countryCode,
+      grade: context?.grade,
+      subject: context?.subject,
+    })).not.toContain('topic_missing');
   });
 
   it('passes simple homework only when the supplied topic has one grade-applicable linked objective', () => {

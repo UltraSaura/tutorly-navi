@@ -138,6 +138,35 @@ export type UnifiedTutorFallbackReason =
   | TopicObjectiveResolutionReason
   | 'curriculum_skill_match_missing';
 
+export type UnifiedTutorRendererFallbackReason = Exclude<UnifiedTutorFallbackReason,
+  | 'topic_missing' | 'objective_missing' | 'curriculum_skill_match_missing'
+  | TopicObjectiveResolutionReason
+>;
+
+/** Renderer safety is independent of curriculum/library/evidence availability. */
+export function getUnifiedTutorRendererFallbackReasons(input: {
+  flagEnabled: boolean;
+  hostname: string;
+  isDev: boolean;
+  language: string;
+  safeExampleAvailable: boolean;
+  learnerId?: string | null;
+  countryCode?: string | null;
+  grade?: string | null;
+  subject?: string | null;
+}): UnifiedTutorRendererFallbackReason[] {
+  const reasons: UnifiedTutorRendererFallbackReason[] = [];
+  if (!input.flagEnabled) reasons.push('feature_flag_disabled');
+  if (!isExplanationDemoHost(input.hostname, input.isDev)) reasons.push('preview_host_not_allowed');
+  if (!supportsUnifiedTutorLanguage(input.language)) reasons.push('language_not_supported');
+  if (!input.safeExampleAvailable) reasons.push('safe_similar_example_unavailable');
+  if (!input.learnerId) reasons.push('learner_missing');
+  if (!input.countryCode) reasons.push('country_missing');
+  if (!input.grade) reasons.push('grade_missing');
+  if (!input.subject || !/^(math|mathematics|mathematiques|maths)$/.test(normalizedContextValue(input.subject))) reasons.push('subject_missing');
+  return [...new Set(reasons)];
+}
+
 /** Reason codes contain eligibility state only; never include learner identifiers or submitted text. */
 export function getUnifiedTutorFallbackReasons(input: {
   flagEnabled: boolean;
@@ -174,6 +203,10 @@ export function getUnifiedTutorFallbackReasons(input: {
 
 export function hasMinimumUnifiedStudentContext(context: UnifiedExplainStudentContext | null): context is UnifiedExplainStudentContext {
   return Boolean(context?.learnerId && context.countryCode && context.grade && context.subject && context.topicId && context.objectiveId);
+}
+
+export function hasMinimumUnifiedRendererContext(context: UnifiedExplainStudentContext | null): context is UnifiedExplainStudentContext {
+  return Boolean(context?.learnerId && context.countryCode && context.grade && context.subject && context.language);
 }
 
 const normalizedContextValue = (value?: string | null) => (value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/\s+/g, '');

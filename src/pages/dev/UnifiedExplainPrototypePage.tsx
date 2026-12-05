@@ -210,7 +210,10 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const event = events[Math.min(eventIndex, events.length - 1)];
   const isDivision = engine.operation === 'division';
   const multiplicationEngine = engine.operation === 'multiplication' ? engine.multiplication : null;
-  const liveEvidenceEnabled = Boolean(studentContext && evidenceMode === 'live');
+  // Curriculum-linked evidence is only valid when both IDs were resolved from
+  // the learner's current applicable curriculum. Deterministic tutoring can
+  // still proceed without writing unscoped mastery/evidence records.
+  const liveEvidenceEnabled = Boolean(studentContext && evidenceMode === 'live' && studentContext.topicId && studentContext.objectiveId);
   const evidenceLearnerId = studentContext?.learnerId;
   const evidenceTopicId = studentContext?.topicId;
   const evidenceObjectiveId = studentContext?.objectiveId;
@@ -580,22 +583,22 @@ function UnifiedArithmeticExplainSession(props: UnifiedExplainSessionProps = {})
   const topicId = studentContext?.topicId;
   const objectiveId = studentContext?.objectiveId;
   const hasStudentContext = Boolean(studentContext);
-  const [resolution, setResolution] = useState<{ key: string; expression: string; artifact: UnifiedTeachingArtifact | null; metadata: UnifiedArtifactLibraryMetadata | null } | null>(null);
+  const [resolution, setResolution] = useState<{ key: string; expression: string; artifact: UnifiedTeachingArtifact | null; metadata: UnifiedArtifactLibraryMetadata | null; lookupStatus: 'not-eligible' | 'hit' | 'miss' | 'unavailable' } | null>(null);
   const key = `${learnerId ?? 'demo'}:${originalExpression ?? initialExpression}:${topicId ?? ''}:${objectiveId ?? ''}:${language}`;
   useEffect(() => {
     let active = true;
-    if (!hasStudentContext || !originalExpression || !learnerId) {
-      setResolution({ key, expression: initialExpression, artifact: null, metadata: null });
+    if (!hasStudentContext || !originalExpression || !learnerId || !topicId || !objectiveId) {
+      setResolution({ key, expression: initialExpression, artifact: null, metadata: null, lookupStatus: 'not-eligible' });
       return () => { active = false; };
     }
     setResolution(null);
     void retrieveApprovedUnifiedTeachingArtifact({ learnerId, originalExpression, language, topicId, objectiveId })
-      .then((hit) => { if (active) setResolution({ key, expression: resolveLibraryFirstExample(hit, initialExpression), artifact: hit?.artifact ?? null, metadata: hit?.metadata ?? null }); })
-      .catch(() => { if (active) setResolution({ key, expression: initialExpression, artifact: null, metadata: null }); });
+      .then((hit) => { if (active) setResolution({ key, expression: resolveLibraryFirstExample(hit, initialExpression), artifact: hit?.artifact ?? null, metadata: hit?.metadata ?? null, lookupStatus: hit ? 'hit' : 'miss' }); })
+      .catch(() => { if (active) setResolution({ key, expression: initialExpression, artifact: null, metadata: null, lookupStatus: 'unavailable' }); });
     return () => { active = false; };
   }, [key, hasStudentContext, learnerId, language, topicId, objectiveId, originalExpression, initialExpression]);
-  if (!resolution || resolution.key !== key) return <div className="p-4 text-sm" role="status">{studentContext?.language === 'fr' ? 'Recherche d’un exemple pédagogique…' : 'Looking for a teaching example…'}</div>;
-  return <UnifiedExplainSessionCore {...props} initialExpression={resolution.expression} preloadedArtifact={resolution.artifact} resolvedArtifactMetadata={resolution.metadata} />;
+  if (!resolution || resolution.key !== key) return <div className="p-4 text-sm" role="status" data-testid="unified-artifact-retrieval" data-status="pending">{studentContext?.language === 'fr' ? 'Recherche d’un exemple pédagogique…' : 'Looking for a teaching example…'}</div>;
+  return <div data-testid="unified-artifact-retrieval" data-status={resolution.lookupStatus} data-content-source={resolution.artifact ? 'approved-artifact' : 'deterministic'}><UnifiedExplainSessionCore {...props} initialExpression={resolution.expression} preloadedArtifact={resolution.artifact} resolvedArtifactMetadata={resolution.metadata} /></div>;
 }
 
 function UnifiedFractionLibrarySession(props: UnifiedExplainSessionProps) {

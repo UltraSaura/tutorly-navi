@@ -11,12 +11,14 @@ import {
   extractLearningContext,
   parseAiSkillExtraction,
   rankLearningRecommendations,
+  resolveArithmeticCurriculumMatchForHomework,
 } from "./smartLearningResources";
 import {
   getSmartLearningResourcesCopy,
   getVisibleLearningResources,
 } from "@/components/learning/smartLearningResourcesCopy";
 import type { CurriculumSkillMatch, LearningResourceRecommendation } from "@/types/smart-learning";
+import { currentSchoolYear } from "@/features/explanations/unifiedArtifactCurriculum";
 
 const recommendation = (
   id: string,
@@ -47,9 +49,17 @@ describe("smart learning resources", () => {
     supabaseMocks.invoke.mockReset();
     supabaseMocks.from.mockImplementation((table: string) => {
       const dataByTable: Record<string, unknown[]> = {
+        curriculum_applicability: [{
+          id: 'fr-cm1-math-current', edition_id: 'fr-math-current', level: 'CM1', subject: 'mathematiques',
+          school_year: currentSchoolYear(new Date()), status: 'en_vigueur', valid_from: '2020-09-01', valid_until: null,
+        }],
+        curriculum_edition: [{
+          id: 'fr-math-current', subject: 'mathematiques', subject_id: 'math-subject-id', status: 'active',
+          cycle: 'Cycle 3', bo_url: 'https://www.education.gouv.fr/bo/2025/Hebdo16/MENE2504620A',
+        }],
         topics: [{
           id: 'fr-cm1-operations', name: 'Les quatre opérations', description: null, keywords: [],
-          curriculum_country_code: 'fr', curriculum_level_code: 'cm1', curriculum_subject_id: 'mathematiques',
+          curriculum_country_code: 'fr', curriculum_level_code: 'cm1', curriculum_subject_id: 'math-subject-id',
           curriculum_domain_id: null, curriculum_subdomain_id: null,
           category: { subject: { slug: 'mathematiques' } },
         }],
@@ -62,12 +72,12 @@ describe("smart learning resources", () => {
           { topic_id: 'fr-cm1-operations', objective_id: 'estimate' },
         ],
         objectives: [
-          { id: 'division', level: 'cm1', text: 'Poser et effectuer des divisions euclidiennes avec un diviseur à un chiffre', domain: null, subdomain: 'Division', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
-          { id: 'decimal-multiplication', level: 'cm1', text: "Poser et effectuer des multiplications d'un nombre décimal par un nombre entier inférieur à 10", domain: null, subdomain: 'Multiplication décimale', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
-          { id: 'integer-multiplication', level: 'cm1', text: 'Poser et effectuer des multiplications de deux nombres entiers', domain: null, subdomain: 'Multiplication', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
-          { id: 'parentheses', level: 'cm1', text: 'Savoir effectuer un calcul contenant des parenthèses', domain: null, subdomain: 'Calcul', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
-          { id: 'decimal-add-subtract', level: 'cm1', text: 'Poser en colonnes et effectuer des additions et des soustractions de nombres décimaux', domain: null, subdomain: 'Décimaux', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
-          { id: 'estimate', level: 'cm1', text: 'Estimer le résultat d’une opération', domain: null, subdomain: 'Calcul', subject_id: 'math', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'division', level: 'cm1', text: 'Poser et effectuer des divisions euclidiennes avec un diviseur à un chiffre', domain: null, subdomain: 'Division', subject_id: 'math-subject-id', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'decimal-multiplication', level: 'cm1', text: "Poser et effectuer des multiplications d'un nombre décimal par un nombre entier inférieur à 10", domain: null, subdomain: 'Multiplication décimale', subject_id: 'math-subject-id', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'integer-multiplication', level: 'cm1', text: 'Poser et effectuer des multiplications de deux nombres entiers', domain: null, subdomain: 'Multiplication', subject_id: 'math-subject-id', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'parentheses', level: 'cm1', text: 'Savoir effectuer un calcul contenant des parenthèses', domain: null, subdomain: 'Calcul', subject_id: 'math-subject-id', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'decimal-add-subtract', level: 'cm1', text: 'Poser en colonnes et effectuer des additions et des soustractions de nombres décimaux', domain: null, subdomain: 'Décimaux', subject_id: 'math-subject-id', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
+          { id: 'estimate', level: 'cm1', text: 'Estimer le résultat d’une opération', domain: null, subdomain: 'Calcul', subject_id: 'math-subject-id', domain_id: null, subdomain_id: null, skill_id: null, keywords: [] },
         ],
       };
       // The test double models PostgREST's fluent thenable query builder.
@@ -75,6 +85,7 @@ describe("smart learning resources", () => {
       const query: any = {
         select: () => query,
         eq: () => query,
+        lte: () => query,
         limit: () => query,
         in: () => query,
         then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => Promise.resolve({ data: dataByTable[table] || [], error: null }).then(resolve, reject),
@@ -278,7 +289,7 @@ describe("smart learning resources", () => {
     });
   });
 
-  it('resolves an explicit arithmetic skill to a unique topic-linked objective without invoking an AI provider', async () => {
+  it('resolves an explicit arithmetic skill through the active curriculum edition without invoking an AI provider', async () => {
     const matches = await extractLearningContext({
       source: 'homework', subject: 'math', gradeLevel: 'CM1', country: 'France',
       title: 'Multiplication', text: 'Prompt: 23 × 4', responseLanguage: 'fr',
@@ -287,8 +298,22 @@ describe("smart learning resources", () => {
     expect(matches).toHaveLength(1);
     expect(matches[0]).toMatchObject({
       topicId: 'fr-cm1-operations', objectiveId: 'integer-multiplication',
-      country: 'fr', gradeLevel: 'CM1',
+      country: 'fr', gradeLevel: 'CM1', curriculum: 'Cycle 3', curriculumVersion: 'MENE2504620A',
     });
+    expect(supabaseMocks.invoke).not.toHaveBeenCalled();
+  });
+
+  it('does not assign a curriculum objective when current applicability is absent', async () => {
+    supabaseMocks.from.mockImplementation((table: string) => {
+      const base = table === 'curriculum_applicability' ? [] : table === 'curriculum_edition' ? [] : [];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const query: any = { select: () => query, eq: () => query, lte: () => query, limit: () => query, in: () => query,
+        then: (resolve: (value: unknown) => unknown, reject: (error: unknown) => unknown) => Promise.resolve({ data: base, error: null }).then(resolve, reject) };
+      return query;
+    });
+    await expect(resolveArithmeticCurriculumMatchForHomework({
+      source: 'homework', subject: 'math', gradeLevel: 'CM1', country: 'France', text: 'Prompt: 23 × 4', responseLanguage: 'fr',
+    })).resolves.toEqual([]);
     expect(supabaseMocks.invoke).not.toHaveBeenCalled();
   });
 

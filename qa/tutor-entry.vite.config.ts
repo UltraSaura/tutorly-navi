@@ -1,0 +1,33 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig, mergeConfig } from 'vite';
+import appConfig from '../vite.config';
+
+const root = path.dirname(fileURLToPath(import.meta.url));
+const stubs = path.resolve(root, 'tutor-entry-stubs.ts');
+const resolvedNodeModules = fs.realpathSync(path.resolve(root, '../node_modules'));
+
+export default defineConfig(async (environment) => {
+  const base = typeof appConfig === 'function' ? await appConfig(environment) : appConfig;
+  return mergeConfig(base, {
+    server: {
+      host: '127.0.0.1', port: 8090, strictPort: true,
+      fs: { allow: [path.resolve(root, '..'), resolvedNodeModules] },
+    },
+    optimizeDeps: { entries: [path.resolve(root, 'tutor-entry.html')] },
+    resolve: {
+      alias: [
+        { find: '@/integrations/supabase/client', replacement: stubs },
+        { find: '@/context/SimpleLanguageContext', replacement: stubs },
+        { find: '@/context/FamilyProfileContext', replacement: stubs },
+        { find: '@/context/AdminContext', replacement: stubs },
+        { find: '@/hooks/useUserCurriculumProfile', replacement: stubs },
+        { find: '@/hooks/useActiveSchoolLevel', replacement: stubs },
+        { find: '@/hooks/useUserContext', replacement: stubs },
+        { find: '@/i18n/useInterfaceTranslation', replacement: stubs },
+        { find: '@', replacement: path.resolve(root, '../src') },
+      ],
+    },
+  });
+});
