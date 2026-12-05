@@ -13,15 +13,32 @@ const corpus = [
 ];
 const widths = [1440, 1280, 447, 390, 375];
 let frames = 0;
+async function advanceExplanation(page) {
+  const continueButton = page.getByTestId('unified-primary-continue');
+  if (await continueButton.isVisible().catch(() => false)) {
+    await continueButton.click();
+    return;
+  }
+  await page.getByRole('button', { name: 'Options de l’explication' }).click();
+  await page.getByRole('menuitem', { name: 'Étape suivante' }).click();
+}
 try {
   for (const width of widths) {
-    const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+    // The full Tutor entrypoint mobile viewport matrix is tested separately.
+    // This script verifies division-board geometry, so hide development-only
+    // selector chrome after choosing an example to avoid masking its controls.
+    const height = 900;
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${base}/dev/stuwy-explain-unified`);
+    let selectorChromeStyle;
     for (const [dividend, divisor, expected, finalWork] of corpus) {
+      await selectorChromeStyle?.evaluate(element => element.remove());
       await page.getByRole('button', { name: `${dividend} ÷ ${divisor}`, exact: true }).click();
-      await page.getByRole('button', { name: 'Arrêter la lecture' }).click();
+      selectorChromeStyle = await page.addStyleTag({ content: 'nav[aria-label="Sélection du prototype pédagogique"], [data-testid="unified-explain-prototype"] > [aria-label="Choisir un exemple"], [data-testid="unified-explain-prototype"] > div:has(#division-preview-grade) { display:none !important }' });
+      await page.getByRole('button', { name: 'Options de l’explication' }).click();
+      await page.getByRole('menuitem', { name: 'Arrêter la lecture' }).click();
       const board = page.getByTestId('potence-division-board');
       let firstX;
       let quotientSlots = [];
@@ -107,7 +124,7 @@ try {
           await page.getByLabel('Ta réponse').fill(expected[seen++]);
           await page.getByRole('button', { name: 'Valider', exact: true }).click();
         }
-        await page.getByRole('button', { name: 'Suivant', exact: true }).click();
+        await advanceExplanation(page);
       }
     }
     assert.deepEqual(errors, []);
