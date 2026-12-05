@@ -2,7 +2,7 @@ import { initialActivityProgress, learningEvidence, type ActivityProgress, type 
 import { namedParts } from './pedagogicalQuestions';
 import { MathText, MathTextTree } from '@/components/math/MathText';
 
-type Spec = Extract<InteractiveActivitySpec, { kind: 'fraction-select' }>;
+type Spec = Extract<InteractiveActivitySpec, { kind?: 'fraction-select' }>;
 type Completion = { independent: boolean; attempts: number; hintsUsed: number };
 type Props = { spec: Spec; progress?: ActivityProgress; onProgressChange: (progress: ActivityProgress) => void; onComplete: (result: Completion) => void };
 const action = 'min-h-11 rounded-xl bg-teal-500 px-5 py-3 font-bold text-slate-950 focus-visible:outline focus-visible:outline-2 focus-visible:outline-slate-900 disabled:opacity-50';

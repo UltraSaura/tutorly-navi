@@ -38,7 +38,7 @@ function Tiles({ denominator, filled, label }: { denominator: number; filled: nu
     <p className="text-sm font-medium text-slate-700">{label}</p>
   </div>;
 }
-function FractionActivity({ spec, progress, onProgressChange, onComplete }: Props & { spec: Extract<InteractiveActivitySpec, { kind: 'fraction-bar' }> }) {
+function FractionActivity({ spec, progress, onProgressChange, onComplete }: Props & { spec: Extract<InteractiveActivitySpec, { kind?: 'fraction-bar' }> }) {
   const [showDemo, setShowDemo] = useState(false);
   const p = progress ?? initialActivityProgress();
   const transferPhase = p.phase >= 2 && !!spec.transfer;
@@ -151,7 +151,7 @@ function FractionActivity({ spec, progress, onProgressChange, onComplete }: Prop
     </>}
   </div></MathTextTree>;
 }
-function CoordinateActivity({ spec, progress, onProgressChange, onComplete }: Props & { spec: Extract<InteractiveActivitySpec, { kind: 'coordinate-plane' }> }) {
+function CoordinateActivity({ spec, progress, onProgressChange, onComplete }: Props & { spec: Extract<InteractiveActivitySpec, { kind?: 'coordinate-plane' }> }) {
   const p = progress ?? initialActivityProgress();
   const evidence = learningEvidence(p);
   const transferPhase = p.phase === 1 && !!spec.transfer;

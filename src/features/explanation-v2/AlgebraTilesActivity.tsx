@@ -2,7 +2,7 @@ import type { DragEvent } from 'react';
 import { initialActivityProgress, learningEvidence, type ActivityProgress, type InteractiveActivitySpec } from './activityContract';
 import { MathTextTree } from '@/components/math/MathText';
 
-type Spec = Extract<InteractiveActivitySpec, { kind: 'algebra-tiles' }>;
+type Spec = Extract<InteractiveActivitySpec, { kind?: 'algebra-tiles' }>;
 type Props = { spec: Spec; progress?: ActivityProgress; onProgressChange: (p: ActivityProgress) => void; onComplete: (result: { independent: boolean; attempts: number; hintsUsed: number }) => void };
 const button = 'min-h-11 rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700 disabled:opacity-50';
 const tile = 'flex min-h-16 items-center justify-center rounded-xl border-2 font-bold shadow-sm transition-transform motion-safe:hover:scale-105';

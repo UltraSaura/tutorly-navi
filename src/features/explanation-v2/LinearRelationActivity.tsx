@@ -4,7 +4,7 @@ import { initialActivityProgress, learningEvidence, type ActivityProgress, type 
 import { exactRationalText, solveLinearRelation, solveLinearSystem } from './linearRelations';
 
 type Props = {
-  spec: Extract<InteractiveActivitySpec, { kind: 'linear-relation' }>;
+  spec: Extract<InteractiveActivitySpec, { kind?: 'linear-relation' }>;
   progress?: ActivityProgress;
   onProgressChange: (progress: ActivityProgress) => void;
   onComplete: (result: { independent: boolean; attempts: number; hintsUsed: number }) => void;

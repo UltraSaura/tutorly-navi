@@ -18,6 +18,7 @@ import {
   Target,
   Triangle,
 } from 'lucide-react';
+import { normalizeSubjectKey } from '@/components/learning/subjectPastelVisuals';
 import { PageMeta } from '@/components/seo/PageMeta';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';

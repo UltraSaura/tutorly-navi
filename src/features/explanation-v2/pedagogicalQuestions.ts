@@ -1,8 +1,8 @@
 import type { InteractiveActivitySpec } from './activityContract';
 import { expectedFractionSteps } from './math';
 
-type FractionSpec = Extract<InteractiveActivitySpec, { kind: 'fraction-bar' }>;
-type CoordinateSpec = Extract<InteractiveActivitySpec, { kind: 'coordinate-plane' }>;
+type FractionSpec = Extract<InteractiveActivitySpec, { kind?: 'fraction-bar' }>;
+type CoordinateSpec = Extract<InteractiveActivitySpec, { kind?: 'coordinate-plane' }>;
 
 export type GuidedQuestion = {
   step: string;

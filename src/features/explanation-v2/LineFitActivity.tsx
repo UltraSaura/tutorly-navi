@@ -2,7 +2,7 @@ import { LineGraph } from './LineGraph';
 import { bestDiscreteLineFit, linearRegression, parseRationalAnswer, residuals, sumSquaredError } from './math';
 import { initialActivityProgress, learningEvidence, type ActivityProgress, type InteractiveActivitySpec } from './activityContract';
 import { MathTextTree } from '@/components/math/MathText';
-type Spec = Extract<InteractiveActivitySpec, { kind: 'line-fit' }>;
+type Spec = Extract<InteractiveActivitySpec, { kind?: 'line-fit' }>;
 type Props = { spec: Spec; progress?: ActivityProgress; onProgressChange: (p: ActivityProgress) => void; onComplete: (result: { independent: boolean; attempts: number; hintsUsed: number }) => void };
 const round = (n: number) => Math.round(n * 10) / 10;
 const format = (n: number) => round(n).toFixed(1);

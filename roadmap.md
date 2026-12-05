@@ -35,3 +35,8 @@
 - [x] Read-only verification of the five requested UUID/title pairs: all fr/cm2, zero existing versions or drafts.
 - [ ] Confirm lowercase practice source and authenticated staging admin/RLS access (blocked: workspace is a Lovable edit branch; staging authentication is externally managed).
 - [ ] Generate only the five requested topics and report per-level results (blocked by branch and authenticated admin prechecks; no generation started).
+# Branch & app status review (Dec 2026)
+
+- [x] Analyse integration/stuwy-interactive-lessons history and docs; report latest update and next steps.
+- [x] Fix runtime-breaking missing imports (Tutor interactive session buttons, Maths practice page) and activity type narrowing (270 → 78 type errors).
+- [ ] Remaining 78 type-only errors (mostly loose-mode zod optional fields, LessonV2Player resume state) — not blocking the preview; awaiting go-ahead.

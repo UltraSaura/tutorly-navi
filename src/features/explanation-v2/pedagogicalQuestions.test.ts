@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { InteractiveActivitySchema, type InteractiveActivitySpec } from './activityContract';
 import { coordinateGuidedQuestion, fractionGuidedQuestion } from './pedagogicalQuestions';
 
-const fraction: Extract<InteractiveActivitySpec, { kind: 'fraction-bar' }> = {
+const fraction: Extract<InteractiveActivitySpec, { kind?: 'fraction-bar' }> = {
   schemaVersion: 1, id: 'cm2-fractions-001', kind: 'fraction-bar', schoolLevel: 'CM2',
   title: 'Additionner des fractions', prompt: 'Additionner',
   left: { n: 3, d: 4 }, right: { n: 1, d: 2 }, targetDenominator: 4,
 };
-const coordinate: Extract<InteractiveActivitySpec, { kind: 'coordinate-plane' }> = {
+const coordinate: Extract<InteractiveActivitySpec, { kind?: 'coordinate-plane' }> = {
   schemaVersion: 1, id: '4e-coordinates-001', kind: 'coordinate-plane', schoolLevel: '4e',
   title: 'Placer un point', prompt: 'Placer', target: { x: 2, y: 3 },
 };

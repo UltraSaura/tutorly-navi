@@ -4,7 +4,7 @@ import { initialActivityProgress, learningEvidence, type ActivityProgress, type 
 import { MathText, MathTextTree } from '@/components/math/MathText';
 
 type Props = {
-  spec: Extract<InteractiveActivitySpec, { kind: 'algebra-transformation' }>;
+  spec: Extract<InteractiveActivitySpec, { kind?: 'algebra-transformation' }>;
   progress?: ActivityProgress;
   onProgressChange: (progress: ActivityProgress) => void;
   onComplete: (result: { independent: boolean; attempts: number; hintsUsed: number }) => void;

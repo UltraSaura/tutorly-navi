@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { CompactMathStepper } from '@/components/math/CompactMathStepper';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { SubtractionVisualGuide } from '@/features/explanations/SubtractionVisualGuide';
-import { continueAfterDemonstration, createInteractiveTutorSession, createInteractiveTutorSessionForPractice, demonstrateCorrectionMethod, isTransferStage, requestTutorHint, retryTutorQuestion, submitTutorResponse, type TutorPracticeStage } from '@/features/explanations/interactiveTutorSession';
+import { advanceTutorStep, continueAfterDemonstration, demonstrateTutorStep, resumeWithSupport, createInteractiveTutorSession, createInteractiveTutorSessionForPractice, demonstrateCorrectionMethod, isTransferStage, requestTutorHint, retryTutorQuestion, submitTutorResponse, type TutorPracticeStage } from '@/features/explanations/interactiveTutorSession';
 import { restoreStudentSession, saveStudentSession, type StudentSessionTab } from '@/features/explanations/studentSessionPersistence';
 import type { GroupedRetryPractice } from '@/types/chat';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';

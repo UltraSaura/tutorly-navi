@@ -6,7 +6,7 @@ import { equationStepInstruction } from './equationStepInstruction';
 import { MathTextTree } from '@/components/math/MathText';
 import './equationAnimations.css';
 
-type Spec = Extract<InteractiveActivitySpec, { kind: 'equation-decomposition' }>;
+type Spec = Extract<InteractiveActivitySpec, { kind?: 'equation-decomposition' }>;
 type Props = {
   spec: Spec;
   progress?: ActivityProgress;

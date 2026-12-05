@@ -4,7 +4,7 @@ import { MathDemonstration, type MathDemonstrationStep } from './MathDemonstrati
 import { initialActivityProgress, learningEvidence, type ActivityProgress, type InteractiveActivitySpec } from './activityContract';
 import { MathTextTree } from '@/components/math/MathText';
 
-type Spec = Extract<InteractiveActivitySpec, { kind: 'linear-function' }>;
+type Spec = Extract<InteractiveActivitySpec, { kind?: 'linear-function' }>;
 type Props = { spec: Spec; progress?: ActivityProgress; onProgressChange: (p: ActivityProgress) => void; onComplete: (result: { independent: boolean; attempts: number; hintsUsed: number }) => void };
 type Mode = 'demonstration' | 'exploration' | 'challenge';
 const control = 'min-h-11 min-w-11 rounded-xl border border-slate-300 bg-white px-3 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-teal-700 disabled:opacity-50';
