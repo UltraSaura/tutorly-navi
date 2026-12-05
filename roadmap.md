@@ -40,3 +40,10 @@
 - [x] Analyse integration/stuwy-interactive-lessons history and docs; report latest update and next steps.
 - [x] Fix runtime-breaking missing imports (Tutor interactive session buttons, Maths practice page) and activity type narrowing (270 → 78 type errors).
 - [x] Remaining 78 type-only errors fixed (0 left); full suite 1442/1442 passed.
+
+# Selected security findings (Dec 5, 2026)
+
+- [x] Apply only the four non-contextual navigation, prompt-assignment and explanation-access fixes.
+- [x] Read-only database regressions passed; anonymous reads returned no rows for all four tables; fresh scan no longer reports these four findings and management was called. Preview build OK.
+- [ ] Verify signed-in administrator and learner access (blocked: this external Supabase project cannot supply a test session).
+- [ ] Restrict the remaining 17 selected shared-content findings (blocked on user approval of changes affecting curriculum, quizzes, exams and feature settings).
