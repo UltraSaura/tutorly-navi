@@ -95,8 +95,10 @@ jobs:
         run: npx vitest run src/features/explanation-v2/quadraticFunction.test.ts
       - name: Unified arithmetic and teaching tests
         run: npx vitest run src/features/explanations/unifiedTeachingArtifact.test.ts src/features/explanations/unifiedPhase7Artifact.test.ts src/features/explanations/unifiedTeachingArtifactLibrary.integration.test.ts scripts/unifiedTeachingArtifactImportCli.test.ts src/features/explanations/unifiedArtifactCurriculum.test.ts src/features/explanations/unifiedTutorRouting.test.ts src/features/explanations/tutorExplanationLaunch.integration.test.ts src/services/smartLearningResources.test.ts src/features/explanations/unifiedTeachingNarration.test.ts src/features/explanations/unifiedNumberEngine.test.ts src/features/explanations/unifiedFractionOperations.test.ts src/features/explanations/unifiedGeometryEngine.test.ts src/features/explanations/unifiedGeometryArtifact.test.ts src/features/explanations/UnifiedMultiplicationMathBoard.test.tsx src/features/explanations/multiplicationCheckpointEngine.test.ts src/services/learningEvidence.test.ts src/components/learning/PedagogicalVisual.geometry.test.tsx src/features/explanations/divisionPedagogy.test.ts src/utils/unifiedArithmeticEngine.test.ts src/utils/unifiedMultiplicationEngine.test.ts
-      - name: TypeScript check
-        run: npx tsc --noEmit
+      - name: Full Vitest regression suite
+        run: npx vitest run
+      - name: Application TypeScript check
+        run: npx tsc --noEmit -p tsconfig.app.json
       - name: Focused lint
         run: npx eslint src/types/lesson-generator.ts src/types/lesson-v21-contract.ts src/types/interactive-lesson-contract.integration.test.ts src/components/math/MathText.tsx src/components/learning/PedagogicalVisual.geometry.test.tsx src/features/explanation-v2 src/pages/dev/ExplanationV2MathLab.tsx src/pages/dev/UnifiedExplainPrototypePage.tsx src/pages/admin/ReusableExampleLibraryPage.tsx src/features/explanations/unifiedTeachingArtifact.ts src/features/explanations/unifiedTeachingArtifactImport.ts src/features/explanations/unifiedTeachingArtifactLibrary.ts src/features/explanations/unifiedTeachingArtifactLibrary.integration.test.ts src/features/explanations/UnifiedMultiplicationMathBoard.tsx src/features/explanations/UnifiedMultiplicationMathBoard.test.tsx src/features/explanations/multiplicationCheckpointEngine.ts src/features/explanations/multiplicationCheckpointEngine.test.ts src/services/learningEvidence.ts src/lib/mastery.ts scripts/unifiedTeachingArtifactImportCli.ts scripts/unifiedTeachingArtifactImportCli.test.ts scripts/import-unified-teaching-artifacts.ts src/integrations/supabase/config.ts src/features/explanations/unifiedAdvancedFractionLookup.ts src/features/explanations/unifiedFractionOperations.ts src/features/explanations/unifiedFractionOperations.test.ts src/features/explanations/UnifiedFractionOperationsSession.tsx src/features/explanations/UnifiedPhase7ArtifactSession.tsx src/features/explanations/unifiedPhase7Artifact.ts src/features/explanations/unifiedPhase7Artifact.test.ts src/features/explanations/unifiedGeometryEngine.ts src/features/explanations/unifiedGeometryEngine.test.ts src/features/explanations/unifiedGeometryArtifact.ts src/features/explanations/unifiedGeometryArtifact.test.ts src/features/explanations/geometryTeachingFixtures.ts src/features/explanations/UnifiedGeometryArtifactSession.tsx src/features/explanations/unifiedTutorRouting.ts src/features/explanations/tutorExplanationLaunch.ts src/features/explanations/tutorExplanationLaunch.integration.test.ts src/features/explanations/unifiedTeachingNarration.ts src/features/explanations/unifiedTeachingArtifact.test.ts src/features/explanations/unifiedTeachingNarration.test.ts src/features/explanations/unifiedNumberEngine.ts src/features/explanations/unifiedNumberEngine.test.ts src/features/explanations/UnifiedNumberExplainSession.tsx src/features/explanations/ExplanationModal.tsx src/components/user/chat/AIResponse.tsx src/components/user/chat/GroupedProblemExplanationModal.tsx qa/unified-numeric-library-postgres-acceptance.mjs qa/unified-phase7-library-postgres-acceptance.mjs qa/unified-geometry-library-postgres-acceptance.mjs qa/unified-geometry-browser.mjs qa/unified-teaching-browser.mjs qa/unified-multiplication-renderer-browser.mjs qa/unified-multiplication-student-entry.tsx qa/unified-multiplication-student-browser.mjs qa/unified-explain-mobile-browser.mjs qa/tutor-entry.tsx qa/tutor-entry-stubs.ts qa/tutor-entry.vite.config.ts
       - name: Verify shared browser and Edge contracts
@@ -114,7 +116,7 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -158,6 +160,7 @@ jobs:
           done
           QA_BASE_URL=http://127.0.0.1:8090 node qa/tutor-entry-browser.mjs
           QA_BASE_URL=http://127.0.0.1:8090 node qa/unified-explain-mobile-browser.mjs
+          QA_BASE_URL=http://127.0.0.1:8090 node qa/decision-journey-browser.mjs
       - name: Verify standalone demo in production preview server
         run: |
           npm run build
