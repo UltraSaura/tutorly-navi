@@ -88,3 +88,15 @@
 - [x] Phone suite `qa/unified-explain-mobile-browser.mjs` updated to the new journey (32 checks pass); Tutor entry suite passes unchanged; new `qa/decision-journey/acceptance.py` passes.
 - [ ] Rewrite the three older multiplication scripts (`unified-multiplication-student`, `-renderer`, `unified-teaching`): they still type the column total directly and stop at the first carry decision.
 - [ ] Signed-in learner acceptance, hosted CI results and the project ledger entry (not reachable from this workspace).
+
+# Decision-based multiplication: acceptance and completion (Dec 6, 2026 — parked mid-way)
+
+- [x] Engine and dialogue: decisions for the new line and its shift, adding the lines, addition carries, a carry left at the end and final completion (24 × 13, 206 × 14, zeros, equal digits); unit tests added.
+- [x] Pedagogy: « Regarde » no longer shown during the learner's turn; exhausting the choices opens an explanation recorded as guided; a mirrored option equal to the right answer is dropped; « À toi ! » stays visible on short phones.
+- [x] Board: touchable columns for the first decision (same answer state as the listed choices), placeholder zero on shifted lines, compact layout on phones while adding the lines.
+- [x] Support: guided follows the kinds of decision that were difficult; support is not reduced on calculations alone; a « Continuer » button on steps the learner only watches (was a dead end).
+- [ ] Run and debug the new `qa/decision-journey-browser.mjs` (written, never run); then delete `qa/decision-journey/acceptance.py` and `walker.py`.
+- [ ] Update `qa/unified-teaching-browser.mjs`, `unified-multiplication-renderer-browser.mjs` and `unified-multiplication-student-browser.mjs` with `resolveEvent`/`resolveOrientation` from `qa/decision-journey/helper.mjs` (still failing; student script expects `+24`, now `+240`).
+- [ ] Add the journey and dialogue tests and the new browser script to `.github/workflows/explanation-v2-qa.yml` (Tutor step, port 8090).
+- [ ] Full Vitest, typecheck, lint, build, all browser scripts, screenshots and recordings; update `docs/STUWY_DECISION_BASED_LEARNING.md` and AGENTS.md.
+- [ ] Hosted CI, protected preview and signed-in learner acceptance (not reachable from this workspace).
