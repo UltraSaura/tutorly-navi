@@ -140,8 +140,8 @@ export function sumWriteAction(step: MultiplicationAdditionStep): string {
 /** Closing praise names what the learner actually practised in this calculation. */
 export function multiplicationCompletionPraise(steps: MultiplicationDigitStep[]): string {
   return steps.some(step => step.incomingCarry > 0)
-    ? 'Bravo ! Tu as compris comment utiliser les retenues.'
-    : 'Bravo ! Tu sais multiplier colonne par colonne.';
+    ? 'Bravo, le calcul est terminé ! Retiens cette méthode : les chiffres ont une valeur selon leur colonne, et une retenue représente une quantité à ne pas oublier.'
+    : 'Bravo, le calcul est terminé ! Retiens cette méthode : chaque colonne représente une partie du nombre. En les réunissant, on retrouve le produit.';
 }
 
 // ---------------------------------------------------------------------------
