@@ -19,6 +19,11 @@ export default defineConfig(async (environment) => {
     // provider-free server's optimized graph isolated from that server.
     cacheDir: path.join(resolvedNodeModules, '.vite-tutor-entry'),
     optimizeDeps: {
+      // Vite 5/6: disable runtime discovery in this isolated QA server.
+      // Native ESM dependencies are served directly; lazy loading must not
+      // trigger an optimizer-driven full reload during a learner session.
+      noDiscovery: true,
+      include: [],
       entries: [
         path.resolve(root, 'tutor-entry.html'),
         path.resolve(root, 'unified-multiplication-student.html'),
