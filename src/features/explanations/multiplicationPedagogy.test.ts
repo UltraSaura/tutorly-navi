@@ -21,6 +21,13 @@ describe('natural multiplication teaching', () => {
     expect(text).not.toContain('12');
     expect(text).not.toMatch(/tu confonds|tu ne sais/i);
   });
+  it('does not assume every incorrect calculation with an incoming carry is a carry error', () => {
+    const checkpoint = buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 4), 'independent').find(c => c.target === 'intermediate' && c.digitStep?.incomingCarry === 1);
+    // Construct the same validated column if independent mode only checks one column.
+    const target = checkpoint ?? { ...buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 4), 'guided')[0], digitStep: buildMultiplicationEngine(33, 4).digitSteps[1] };
+    expect(multiplicationRemediation(target, '12')).toContain('retenue');
+    expect(multiplicationRemediation(target, '7')).toContain('groupes égaux');
+  });
   it('explains the meaning of a retained quantity and a positional decision', () => {
     const checkpoints = buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 4), 'intensive');
     const write = checkpoints.find(c => c.target === 'decision-write-result')!;

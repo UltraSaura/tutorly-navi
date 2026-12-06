@@ -32,12 +32,12 @@ export function correctLabel(target, context, labels) {
 /** Waits for the next checkpoint or for the end of the method. Returns null at the end. */
 export async function readCheckpoint(page) {
   for (let guard = 0; guard < 40; guard += 1) {
-    await page.locator('[data-testid="unified-primary-submit"], [data-testid="unified-complete"], [data-testid="unified-observe-continue"]').first().waitFor();
+    await page.locator('[data-testid="unified-primary-submit"], [data-testid="unified-complete"], [data-testid="unified-observe-continue"], [data-testid="unified-intro-continue"]').first().waitFor();
     if (await page.getByTestId('unified-complete').count()) return null;
     if (await page.getByTestId('unified-primary-submit').count()) break;
     // A step the learner only watches: move on as they would.
     const step = await page.getByTestId('unified-step-count').innerText();
-    await page.getByTestId('unified-observe-continue').click();
+    await page.locator('[data-testid="unified-observe-continue"], [data-testid="unified-intro-continue"]').first().click();
     await page.waitForFunction(previous => document.querySelector('[data-testid="unified-step-count"]')?.textContent !== previous, step);
   }
   const checkpoint = page.getByTestId('unified-checkpoint');

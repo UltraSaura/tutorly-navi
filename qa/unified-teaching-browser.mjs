@@ -645,6 +645,7 @@ try {
     // calculation keeps guided support, so the next column asks product and carry together:
     // forgetting the carry there opens the deterministic visual help.
     await page.goto(`${base}/qa/unified-multiplication-student.html?expression=${encodeURIComponent('455 × 3')}&assistance=guided`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('unified-intro-continue').click({ timeout: 60000 });
     await page.getByTestId('unified-checkpoint').waitFor({ timeout: 60000 });
     const unitsAnswers = await resolveEvent(page, { continueLast: true });
     assert.deepEqual(unitsAnswers.map(answered => answered.target), ['intermediate', 'decision-write-result']);

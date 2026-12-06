@@ -31,7 +31,7 @@ export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, 
     }
   }
   if (!Number.isFinite(guess)) return 'Prends le temps de lire la question et de repérer la quantité cherchée.';
-  if (checkpoint.target === 'carry-sum' || (step && checkpoint.target === 'intermediate' && step.incomingCarry > 0) || (sum && checkpoint.target === 'addition-total' && sum.incomingCarry > 0)) return 'La retenue vient d’un regroupement dans la colonne précédente : elle fait partie de la quantité à compter ici.';
+  if (checkpoint.target === 'carry-sum' || (step && checkpoint.target === 'intermediate' && step.incomingCarry > 0 && (guess === step.multiplicandDigit * step.multiplierDigit || guess === step.multiplicandDigit * step.multiplierDigit + 2 * step.incomingCarry)) || (sum && checkpoint.target === 'addition-total' && sum.incomingCarry > 0 && guess === sum.addends.reduce((total, digit) => total + digit, 0))) return 'La retenue vient d’un regroupement dans la colonne précédente : elle fait partie de la quantité à compter ici.';
   if (step && (checkpoint.target === 'multiplication-fact' || checkpoint.target === 'intermediate')) {
     if (guess === step.multiplicandDigit + step.multiplierDigit) return 'Additionner les deux chiffres et multiplier ne donnent pas toujours la même quantité. Multiplier, c’est former des groupes égaux.';
     return 'Une multiplication compte plusieurs groupes de même taille. Tu peux les représenter et les compter progressivement.';

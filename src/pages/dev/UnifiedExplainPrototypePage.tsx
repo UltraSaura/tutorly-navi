@@ -198,6 +198,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const [keypadOpen, setKeypadOpen] = useState(false);
   const [visualAssistanceTarget, setVisualAssistanceTarget] = useState<HTMLElement | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [lastIncorrectResponse, setLastIncorrectResponse] = useState<{ checkpointId: string; answer: string } | null>(null);
   const [hintLevel, setHintLevel] = useState(0);
   const [triedOptions, setTriedOptions] = useState<string[]>([]);
   const [attempts, setAttempts] = useState(0);
@@ -572,6 +573,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
     const nextAttempts = attempts + 1;
     setAttempts(nextAttempts);
     if (pendingMultiplicationCheckpoint) {
+      setLastIncorrectResponse({ checkpointId: pendingMultiplicationCheckpoint.id, answer });
       const authoredRemediationApplies = authoredCalculationApplies;
       const numericGuess = Number(input);
       const authoredFeedback = authoredRemediationApplies && Number.isFinite(numericGuess)
@@ -852,9 +854,9 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
               <p className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide text-teal-800 dark:text-teal-200" data-testid="teaching-content-provenance">{authoredExplanationShown ? 'Explication du professeur · contenu externe validé' : 'Explication du professeur'}</p>
             </div>
             <p className="mt-1 text-base leading-6 text-slate-800 dark:text-slate-100 sm:text-lg" data-testid="unified-teacher-text" data-content-source={authoredExplanationShown ? 'external-validated' : 'engine-derived'}>{explanation}</p>
-            {pendingMultiplicationCheckpoint && attempts > 0 && feedback && !isCorrectFeedback(feedback) && !demonstrationRevealed && <details className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-200" data-testid="unified-concept-remediation">
+            {pendingMultiplicationCheckpoint && attempts > 0 && feedback && !isCorrectFeedback(feedback) && !demonstrationRevealed && <details key={pendingMultiplicationCheckpoint.id} className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-200" data-testid="unified-concept-remediation">
               <summary className="cursor-pointer font-semibold text-teal-800 dark:text-teal-200">Comprendre mon erreur</summary>
-              <p>{multiplicationRemediation(pendingMultiplicationCheckpoint, triedOptions.at(-1) ?? answer)}</p>
+              <p>{multiplicationRemediation(pendingMultiplicationCheckpoint, lastIncorrectResponse?.checkpointId === pendingMultiplicationCheckpoint.id ? lastIncorrectResponse.answer : '')}</p>
             </details>}
             {!pendingMultiplicationCheckpoint && authoredEvent?.visualAid && <p className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-300" data-testid="authored-visual-aid">{authoredEvent.visualAid.description}</p>}
           </div>
@@ -949,7 +951,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
           </div>}
 
           {/* A step the learner only watches still needs a way forward when the explanation is not playing by itself. */}
-          {selfPacedIntro && <Button type="button" className="h-11 w-full" onClick={() => moveTo(eventIndex + 1)} disabled={!assistanceReady} data-testid="unified-intro-continue">Continuons ensemble <ChevronRight className="ml-1 h-4 w-4" /></Button>}
+          {selfPacedIntro && <Button type="button" className="col-start-1 row-start-3 h-11 w-full lg:row-auto" onClick={() => moveTo(eventIndex + 1)} disabled={!assistanceReady} data-testid="unified-intro-continue">Continuons ensemble <ChevronRight className="ml-1 h-4 w-4" /></Button>}
           {!checkpoint && event.kind !== 'complete' && event.kind !== 'intro' && !autoPlaying && studentContext && <Button type="button" className="h-11 w-full" onClick={() => moveTo(eventIndex + 1)} data-testid="unified-observe-continue">Continuer <ChevronRight className="ml-1 h-4 w-4" /></Button>}
 
           {multiplicationEngine && !pendingMultiplicationCheckpoint && isCorrectFeedback(feedback) && <p role="status" className="min-h-6 text-sm font-medium text-emerald-700" data-testid="unified-feedback">{feedback}</p>}

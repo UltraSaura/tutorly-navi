@@ -43,6 +43,14 @@ try {
         assert.equal(await route.getAttribute('data-evidence-eligibility'), 'not-eligible');
         assert.equal(await page.getByTestId('unified-artifact-retrieval').getAttribute('data-status'), 'not-eligible');
         assert.equal(await page.getByTestId('unified-teacher-text').isVisible(), true);
+        await page.getByTestId('unified-intro-continue').waitFor();
+        const introduction = await page.getByTestId('unified-teacher-text').innerText();
+        assert.match(introduction, /multiplier|multiplication/i);
+        await page.waitForTimeout(1200);
+        assert.equal(await page.getByTestId('unified-teacher-text').innerText(), introduction, 'the introduction does not advance on a timer');
+        await page.getByTestId('unified-intro-continue').click();
+        await page.getByTestId('unified-checkpoint').waitFor();
+        assert.equal(navigations.length, 1, 'continuing the introduction must not reload the document');
         assert.equal(await page.locator('[data-route="legacy"]').count(), 0);
         const telemetry = await page.evaluate(() => (window).__tutorEntryTelemetry);
         assert.equal(telemetry.providerCalls, 0, `${flow}: provider calls are forbidden`);
