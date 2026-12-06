@@ -25,7 +25,7 @@ checkpoints (`kind: 'decision'`) built from the validated multiplication engine;
 - Guided (default): the two carry decisions (C/H and F), the first time each is needed; later columns ask for the whole calculation.
 - Independent: unchanged — one calculation, support increases after errors.
 - Help used on a column (two wrong attempts, two hints, visual help, demonstration) raises support from the next column.
-- Only unaided calculations count towards lowering support.
+- Lowering support requires evidence of both unaided calculations and procedural decisions; guided support is not removed while an untried required decision kind remains.
 
 ## Rules enforced by tests
 
@@ -54,6 +54,6 @@ checkpoints (`kind: 'decision'`) built from the validated multiplication engine;
 
 ## Not done
 
-- Decisions for the addition of partial products and for other families (owner review of this reference first).
-- Signed-in learner acceptance, hosted CI and protected preview.
+- Decisions for other mathematical families (owner review of this multiplication reference first). Partial-product row shifts, addition decisions and final carries are implemented.
+- Signed-in learner acceptance and exact protected-preview binding remain pending. Hosted runs 47690485698 and 47692681220 passed unit/build and PostgreSQL but failed Tutor-entry; the local browser results above are agent-reported. The failure trace shows a successful homework-card click, modal suspense fallback, then a full document reload as the lazy lesson graph loads and Vite dependency hashes change. QA-specific cache isolation and explicit dependency-scan entries address this suspected optimizer-triggered reload; exact-SHA hosted verification remains pending.
 - TwoCards, CompactMathStepper, authentication, RLS, schemas and stored artifacts were not touched.

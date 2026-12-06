@@ -172,6 +172,13 @@ jobs:
             sleep 2
           done
           node qa/explanation-v2-demo-browser.mjs
+      - name: Collect Vite server diagnostics
+        if: always()
+        run: |
+          mkdir -p qa/screenshots/diagnostics
+          for log in /tmp/explanation-v2-vite.log /tmp/tutor-entry-vite.log /tmp/explanation-v2-preview.log; do
+            if test -f "$log"; then cp "$log" qa/screenshots/diagnostics/; fi
+          done
       - name: Upload screenshots and QA report
         if: always()
         uses: actions/upload-artifact@v4

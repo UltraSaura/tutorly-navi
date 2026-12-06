@@ -14,6 +14,10 @@ try {
       const page = await context.newPage();
       const errors = [];
       const consoleErrors = [];
+      const navigations = [];
+      page.on('framenavigated', frame => {
+        if (frame === page.mainFrame()) navigations.push(frame.url());
+      });
       page.on('pageerror', error => errors.push(error.message));
       page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
       try {
@@ -29,8 +33,9 @@ try {
         } catch {
           await page.screenshot({ path: `${screenshotDir}/failure-${flow}-${answer}.png`, fullPage: true });
           await context.tracing.stop({ path: `${screenshotDir}/trace-${flow}-${answer}.zip` });
-          throw new Error(`Tutor route missing for ${flow}/${answer}. Page errors: ${errors.join(' | ')}. Console errors: ${consoleErrors.join(' | ')}. Body: ${(await page.locator('body').innerText()).slice(0, 1200)}`);
+          throw new Error(`Tutor route missing for ${flow}/${answer}. Page errors: ${errors.join(' | ')}. Console errors: ${consoleErrors.join(' | ')}. Main-frame navigations: ${JSON.stringify(navigations)}. Body: ${(await page.locator('body').innerText()).slice(0, 1200)}`);
         }
+        assert.equal(navigations.length, 1, `Tutor entry must not reload the document: ${JSON.stringify(navigations)}`);
         assert.equal(await route.getAttribute('data-route'), 'unified', `${flow}, answer ${answer}: actual Tutor explanation should use Unified Explain`);
         assert.equal(await route.getAttribute('data-renderer-eligibility'), 'eligible');
         assert.equal(await route.getAttribute('data-curriculum-resolution'), 'unresolved');

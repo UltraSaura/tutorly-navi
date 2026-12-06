@@ -15,7 +15,17 @@ export default defineConfig(async (environment) => {
       host: '127.0.0.1', port: 8090, strictPort: true,
       fs: { allow: [path.resolve(root, '..'), resolvedNodeModules] },
     },
-    optimizeDeps: { entries: [path.resolve(root, 'tutor-entry.html')] },
+    // The standard QA server uses node_modules/.vite. Keep this aliased,
+    // provider-free server's optimized graph isolated from that server.
+    cacheDir: path.join(resolvedNodeModules, '.vite-tutor-entry'),
+    optimizeDeps: {
+      entries: [
+        path.resolve(root, 'tutor-entry.html'),
+        path.resolve(root, 'unified-multiplication-student.html'),
+        // Explicitly scan the lazy lesson graph before the first homework click.
+        path.resolve(root, '../src/pages/dev/UnifiedExplainPrototypePage.tsx'),
+      ],
+    },
     resolve: {
       alias: [
         { find: '@/integrations/supabase/client', replacement: stubs },
