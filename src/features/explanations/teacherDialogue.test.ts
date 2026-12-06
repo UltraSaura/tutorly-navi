@@ -45,7 +45,7 @@ describe('teacher dialogue for 33 × 4, generated from the engine', () => {
     expect(multiplicationLead(tens, context(true))).toBe('Passons aux dizaines. N’oublie pas la retenue.');
     expect(multiplicationInstruction(tens)).toBe('Multiplie 3 par 4, puis ajoute 1.');
     expect(multiplicationExpression(tens)).toBe('3 × 4 + 1');
-    expect(multiplicationCompletionPraise([units, tens])).toBe('Bravo ! Tu as compris comment utiliser les retenues.');
+    expect(multiplicationCompletionPraise([units, tens])).toMatch(/retenue représente une quantité/);
   });
   it('describes what the board writes after a validated answer', () => {
     expect(multiplicationWriteAction(units, context(false))).toBe('J’écris 2 dans la colonne des unités et je garde 1 en retenue pour la colonne suivante.');
@@ -75,7 +75,8 @@ describe('teacher dialogue stays dynamic and never leaks the answer', () => {
     });
   });
   it('praises column work when no carry was needed', () => {
-    expect(multiplicationCompletionPraise(buildMultiplicationEngine(23, 3).digitSteps)).toBe('Bravo ! Tu sais multiplier colonne par colonne.');
+    expect(multiplicationCompletionPraise(buildMultiplicationEngine(23, 3).digitSteps)).toMatch(/chaque colonne représente une partie/);
+    expect(multiplicationCompletionPraise(buildMultiplicationEngine(23, 3).digitSteps)).not.toMatch(/Tu sais|Tu as compris/i);
   });
   it('uses singular place names for 0 and 1', () => {
     const [units] = buildMultiplicationEngine(25, 4).digitSteps;
