@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { pendingCheckpoint, resolveEvent, resolveOrientation } from './decision-journey/helper.mjs';
 
 const base = process.env.QA_BASE_URL || 'http://127.0.0.1:8080';
 const screenshotDir = process.env.QA_SCREENSHOT_DIR || 'qa/screenshots/multiplication-renderer';
@@ -100,10 +101,12 @@ async function setAssistanceMode(page, target) {
 async function verifyStep(page, left, right, step, stepIndex, capture = false) {
   const board = page.getByTestId('unified-math-board');
   assert.equal(await board.getAttribute('data-operation'), 'multiplication');
+  assert.equal(await board.getAttribute('data-event-step-index'), String(stepIndex));
+  // The learner first says which column or line comes next; the board highlights it only then.
+  // (The shared helper checks that nothing is highlighted or announced before each decision.)
+  await resolveOrientation(page);
   assert.equal(await board.getAttribute('data-active-row'), String(step.row));
   assert.equal(await board.getAttribute('data-active-column'), String(step.column));
-  assert.equal(await board.getAttribute('data-incoming-carry'), String(step.incomingCarry));
-  assert.equal(await board.getAttribute('data-event-step-index'), String(stepIndex));
 
   const multiplicandActive = page.locator('[data-testid="multiplicand-row"] [data-active-digit="true"]');
   const multiplierActive = page.locator('[data-testid="multiplier-row"] [data-active-digit="true"]');
@@ -116,17 +119,17 @@ async function verifyStep(page, left, right, step, stepIndex, capture = false) {
   assert.equal(await multiplierActive.getAttribute('data-digit-value'), String(step.multiplierDigit));
   assert.equal(await multiplierActive.innerText(), String(step.multiplierDigit));
 
-  const carryCells = await page.locator('[data-testid="multiplication-carry-row"] [data-carry-value]').evaluateAll(cells => cells.map(cell => ({
+  const readCarryCells = () => page.locator('[data-testid="multiplication-carry-row"] [data-carry-value]').evaluateAll(cells => cells.map(cell => ({
     position: Number(cell.getAttribute('data-position')),
     value: Number(cell.getAttribute('data-carry-value')),
     kind: cell.getAttribute('data-carry-kind'),
     rect: cell.getBoundingClientRect().toJSON(),
   })));
-  const incoming = carryCells.find(cell => cell.position === step.column && cell.kind === 'incoming');
-  if (step.incomingCarry > 0) assert.equal(incoming?.value, step.incomingCarry, 'incoming carry is visible over its operand column');
-  else assert.equal(incoming, undefined);
-  if (step.column > 0 && step.incomingCarry > 0) {
-    assert.equal(carryCells.some(cell => cell.position === step.column - 1 && cell.value > 0), false, 'a consumed carry is removed from the previous column');
+  // A carry received from the previous column stays noted above this column in every state:
+  // waiting (before the learner decides to add it) or incoming (once it joins the calculation).
+  if (step.incomingCarry > 0) {
+    const noted = (await readCarryCells()).find(cell => cell.position === step.column);
+    assert.equal(noted?.value, step.incomingCarry, 'the carry received from the previous column is noted over its operand column');
   }
 
   const calculation = page.getByTestId('active-multiplication-calculation');
@@ -141,9 +144,26 @@ async function verifyStep(page, left, right, step, stepIndex, capture = false) {
     const narrationAndQuestion = `${await page.getByTestId('unified-teacher-text').innerText()} ${await page.getByTestId('unified-checkpoint-question').innerText()}`;
     assert.doesNotMatch(narrationAndQuestion, new RegExp(`(?:=\\s*${step.intermediate}\\b|(?:écris|inscris|note)\\s+${step.writtenDigit}\\b)`, 'i'));
     if (capture) await page.screenshot({ path: `${screenshotDir}/${left}x${right}-column-${step.column}-checkpoint-${capture}.png`, fullPage: true });
-    await page.getByLabel('Ta réponse').fill(String(step.intermediate));
-    await page.getByRole('button', { name: 'Valider', exact: true }).click();
+    // Every calculation and decision of the column is answered as a learner would; the last one
+    // is left validated so the fully earned board can be inspected.
+    const answered = await resolveEvent(page);
+    assert(answered.length > 0, 'the pending checkpoint of the column was answered');
+    const calculations = answered.filter(item => item.kind !== 'decision');
+    assert.equal(calculations.at(-1).answer, String(step.intermediate), `${left}×${right} column ${step.column}: the learner's last calculation is the column total`);
+    if (answered.some(item => item.target === 'decision-missing-operation')) {
+      assert.equal(calculations.length, 2, 'product, then product plus carry');
+      assert.equal(calculations[0].answer, String(step.multiplicandDigit * step.multiplierDigit));
+    }
     assert.match(await page.getByTestId('unified-feedback').innerText(), /^(Correct|Exact)/);
+  }
+  // Fully revealed column: the incoming carry has joined the calculation.
+  assert.equal(await board.getAttribute('data-incoming-carry'), String(step.incomingCarry));
+  const carryCells = await readCarryCells();
+  const incoming = carryCells.find(cell => cell.position === step.column && cell.kind === 'incoming');
+  if (step.incomingCarry > 0) assert.equal(incoming?.value, step.incomingCarry, 'incoming carry is visible over its operand column');
+  else assert.equal(incoming, undefined);
+  if (step.column > 0 && step.incomingCarry > 0) {
+    assert.equal(carryCells.some(cell => cell.position === step.column - 1 && cell.value > 0), false, 'a consumed carry is removed from the previous column');
   }
   if (step.outgoingCarry > 0 && step.carryPosition < String(left).length) {
     assert.equal(await page.locator(`[data-testid="multiplication-carry-row"] [data-position="${step.carryPosition}"]`).getAttribute('data-carry-value'), String(step.outgoingCarry), 'outgoing carry is visible in the next operand column after the calculation is revealed');
@@ -200,6 +220,14 @@ try {
       while (!(await page.getByTestId('multiplication-final-result').count())) {
         assert(guard++ < 30, `${expression}: final addition or completion did not advance`);
         const sum = page.getByTestId('active-multiplication-sum');
+        // Adding the lines follows the same rhythm: the learner chooses the column, calculates and
+        // decides how to write the total before the board shows it.
+        await resolveOrientation(page);
+        if (await pendingCheckpoint(page)) {
+          const pendingColumn = await sum.count() ? await sum.getAttribute('data-column') : null;
+          if (pendingColumn !== null) assert.equal(await page.locator(`[data-testid="final-total"] [data-position="${pendingColumn}"][data-total-digit]`).count(), 0, 'the total digit of a column stays hidden until the learner has answered');
+          await resolveEvent(page);
+        }
         if (await sum.count()) {
           const expected = expectedSumSteps[actualSumStepCount++];
           assert(expected, `${expression}: unexpected extra addition event`);

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { answerCheckpoint, completeGuidedJourney, assertDecisionPresentation, assertDecisionValidated, assertStudentTurn, pendingCheckpoint, resolveEvent, resolveOrientation } from './decision-journey/helper.mjs';
 
 const base = process.env.QA_BASE_URL || 'http://127.0.0.1:8080';
 const dir = process.env.QA_SCREENSHOT_DIR || 'qa/screenshots';
@@ -137,14 +138,22 @@ try {
 
     const teacher = page.getByTestId('unified-teacher-text');
     const initialQuestion = page.getByTestId('unified-checkpoint-question');
-    assert.equal(await teacher.getAttribute('data-content-source'), 'external-validated');
-    assert.match(await page.getByTestId('teaching-content-provenance').textContent(), /contenu externe validé/i);
-    assert.match(await teacher.textContent(), /Dans la colonne des unités, calcule 3 × 4/);
+    // Guided support: the learner calculates first. The column still holds decisions, so the
+    // teacher line is generated from the engine and is not labelled as approved external content;
+    // the question, hints and demonstration of the calculation still come from the approved artifact.
+    const firstCheckpoint = await pendingCheckpoint(page);
+    assert.deepEqual([firstCheckpoint.kind, firstCheckpoint.target, firstCheckpoint.eventRef], ['calculation', 'intermediate', 'multiplication:digit:row0:column0']);
+    await assertStudentTurn(page, '33 × 4 units calculation');
+    assert.equal(await teacher.getAttribute('data-content-source'), 'engine-derived');
+    assert.equal(await page.getByTestId('teaching-content-provenance').textContent(), 'Explication du professeur');
+    assert.match(await teacher.textContent(), /unités/);
+    assert.doesNotMatch(await teacher.textContent(), /retenue|dizaine/i, 'the teacher must not announce the carry before the learner has calculated');
     assert.doesNotMatch(await teacher.textContent(), unresolved);
     assert.equal(await initialQuestion.textContent(), 'Combien font 3 × 4 ?');
     assert.equal(await page.locator('[data-testid="multiplier-row"] [data-position="0"]').getAttribute('data-active-digit'), 'true');
     assert.equal(await page.locator('[data-testid="multiplier-row"] [data-position="1"]').getAttribute('data-active-digit'), null);
     assert.equal(await page.locator('[data-testid="partial-product-0"]').count(), 0, 'checkpoint result must stay hidden');
+    assert.equal(await page.locator('[data-testid="unified-math-board"] [data-carry-value]').count(), 0, 'no carry is shown before the learner decides how to write the product');
     assert.doesNotMatch(`${await teacher.textContent()} ${await initialQuestion.textContent()}`, /\b12\b/);
     if (width === 1280) await page.screenshot({ path: `${dir}/unified-external-33x4-checkpoint-desktop.png`, fullPage: true });
     else await page.screenshot({ path: `${dir}/unified-external-33x4-checkpoint-mobile.png`, fullPage: true });
@@ -166,29 +175,55 @@ try {
     assert.match(await page.getByTestId('guided-demonstration').textContent(), /dessine quatre groupes/i);
     assert.doesNotMatch(await page.getByTestId('guided-demonstration').textContent(), /\b12\b/);
     await page.getByRole('button', { name: 'J’ai compris, continuer' }).click();
-    // Complete whichever deterministic checkpoints the adaptive assistance
-    // level presents; the level can ease again after independent success.
-    for (let count = 0; count < 20 && await page.getByTestId('unified-checkpoint-question').count(); count += 1) {
-      const adaptiveQuestion = await page.getByTestId('unified-checkpoint-question').textContent();
-      const activeCell = page.locator('[data-testid="multiplicand-row"] [data-active-digit="true"]');
-      const column = Number(await activeCell.getAttribute('data-position'));
-      const adaptiveAnswer = adaptiveMultiplicationAnswer(adaptiveQuestion, column);
-      await submit(page, adaptiveAnswer);
-      assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/i, `${adaptiveQuestion} should accept ${adaptiveAnswer}`);
-    }
+    // The learner now finishes the units column: every remaining calculation and decision of the
+    // column is answered as a learner would (the shared helper checks that no decision is hinted
+    // at in advance and that the board reacts only to validated decisions).
+    const unitsColumn = await resolveEvent(page);
+    for (const answered of unitsColumn) assert.equal(answered.eventRef, 'multiplication:digit:row0:column0');
+    assert(await page.locator('[data-testid="partial-product-0"]').count() === 1, 'the units digit is written once the column is resolved');
     assert.equal((await page.locator('[data-testid="partial-product-0"]').textContent()).includes('2'), true);
+    assert.equal((await page.locator('[data-testid="partial-product-0"]').textContent()).includes('1'), false, 'the carried ten is not written in the result line');
+    assert.equal(await page.locator('[data-testid="unified-math-board"] [data-carry-value="1"]').count(), 1, 'the carried ten is noted above the tens column');
     await advanceIfAvailable(page);
-    const carryNarration = await teacher.textContent();
-    const carryQuestion = await page.getByTestId('unified-checkpoint-question').textContent();
-    assert.match(carryQuestion, /(3 × 4.*1 de retenue|Multiplie 3 par 4, puis ajoute 1)/i);
-    assert.match(carryNarration, /dizaines/i);
-    assert.match(carryNarration, /retenue/i);
-    assert.doesNotMatch(carryNarration, /(?:=\s*13\b|(?:écris|inscris|note)\s+3\s+dizaines)/i, 'the checkpoint answer must remain concealed until the learner responds');
+
+    // Tens column. The learner first says what comes next; nothing announces the carry before
+    // the learner notices that it has to be added.
+    await resolveOrientation(page);
     assert.equal(await page.locator('[data-testid="multiplicand-row"] [data-position="1"]').getAttribute('data-active-digit'), 'true');
-    if (width === 1280) await page.screenshot({ path: `${dir}/unified-external-33x4-carry-desktop.png`, fullPage: true });
-    else await page.screenshot({ path: `${dir}/unified-external-33x4-carry-mobile.png`, fullPage: true });
-    await submit(page, answerFor(carryQuestion));
+    const tensCheckpoints = [];
+    let tensNarration = '';
+    const tensColumn = await resolveEvent(page, {
+      before: async checkpoint => {
+        tensCheckpoints.push(checkpoint.target);
+        const narration = await teacher.textContent();
+        const question = await page.getByTestId('unified-checkpoint-question').textContent();
+        tensNarration += ` ${narration}`;
+        assert.doesNotMatch(narration, unresolved);
+        assert.doesNotMatch(`${narration} ${question}`, /(?:=\s*13\b|(?:écris|inscris|note)\s+3\s+dizaines)/i, 'the checkpoint answer must remain concealed until the learner responds');
+        if (checkpoint.target === 'multiplication-fact') {
+          assert.equal(question, 'Multiplie 3 par 4.');
+          assert.doesNotMatch(`${narration} ${question}`, /retenue|\+\s*1/i, 'the carry must not be announced while the learner multiplies the tens');
+          if (width === 1280) await page.screenshot({ path: `${dir}/unified-external-33x4-carry-desktop.png`, fullPage: true });
+          else await page.screenshot({ path: `${dir}/unified-external-33x4-carry-mobile.png`, fullPage: true });
+        }
+        if (checkpoint.target === 'carry-sum') {
+          assert.equal(question, 'Ajoute 1 à 12.');
+          assert.match(narration, /retenue/i, 'once the learner has decided to add it, the carry is named');
+        }
+      },
+    });
+    assert.deepEqual(tensCheckpoints.filter(target => ['multiplication-fact', 'decision-missing-operation', 'carry-sum'].includes(target)), ['multiplication-fact', 'decision-missing-operation', 'carry-sum'], `tens column: ${tensCheckpoints.join(', ')}`);
+    assert.match(tensNarration, /dizaines/i);
+    assert.equal(tensColumn.find(answered => answered.target === 'carry-sum').answer, '13');
     assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/i);
+    assert.equal((await page.locator('[data-testid="partial-product-0"]').textContent()).replace(/\s+/g, ''), '132');
+    // The closing explanation is the approved authored text again, and is labelled as such.
+    await advanceIfAvailable(page);
+    await page.getByTestId('unified-complete').waitFor();
+    assert.equal(await teacher.getAttribute('data-content-source'), 'external-validated');
+    assert.match(await page.getByTestId('teaching-content-provenance').textContent(), /contenu externe validé/i);
+    assert.match(await teacher.textContent(), /132/);
+    assert.doesNotMatch(await teacher.textContent(), unresolved);
 
     for (const expression of examples.slice(1)) {
       await selectorChromeStyle.evaluate(element => element.remove());
@@ -206,10 +241,20 @@ try {
           const question = await initialQuestion.textContent();
           assert(question?.trim(), `${expression}: checkpoint has no mathematical task`);
           assert.doesNotMatch(question, /resultat de cette étape|résultat de cette étape/i);
-          const answer = answerFor(question);
-          const answerDisclosure = new RegExp(`(?:=\\s*${answer}\\b|(?:écris|inscris|note|réponse est)\\s+(?:(?:le|la)\\s+)?${answer}\\b)`, 'i');
-          assert.doesNotMatch(explanation, answerDisclosure, `${expression}: checkpoint answer leaked in teacher narration`);
-          await submit(page, answer);
+          const pending = await pendingCheckpoint(page);
+          if (pending?.kind === 'decision') {
+            // A procedural decision: asked neutrally, then the board reacts to the validated choice only.
+            await assertStudentTurn(page, `${expression} ${pending.target}`);
+            const before = await assertDecisionPresentation(page, pending);
+            await answerCheckpoint(page, pending);
+            await page.getByTestId('unified-primary-continue').waitFor();
+            await assertDecisionValidated(page, pending, before);
+          } else {
+            const answer = pending?.target ? Number((await answerCheckpoint(page, pending)).answer) : answerFor(question);
+            const answerDisclosure = new RegExp(`(?:=\\s*${answer}\\b|(?:écris|inscris|note|réponse est)\\s+(?:(?:le|la)\\s+)?${answer}\\b)`, 'i');
+            assert.doesNotMatch(explanation, answerDisclosure, `${expression}: checkpoint answer leaked in teacher narration`);
+            if (!pending?.target) await submit(page, answer);
+          }
           assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/);
           await advanceIfAvailable(page);
         } else {
@@ -227,17 +272,28 @@ try {
     }
     await stopAutoplay(page);
     let secondPartialProductCheckpointFound = false;
-    for (let frame = 0; frame < 40; frame += 1) {
+    for (let frame = 0; frame < 60; frame += 1) {
       const secondMultiplierDigit = page.locator('[data-testid="multiplier-row"] [data-position="1"]');
       const question = page.getByTestId('unified-checkpoint-question');
       if (await secondMultiplierDigit.getAttribute('data-active-digit') === 'true') {
-        if (await question.count()) assert.equal(await question.textContent(), 'Combien font 2 × 4 ?');
+        // The learner may first have to say where the new line starts; the calculation follows.
+        const orientation = await resolveOrientation(page);
+        for (const decision of orientation) assert(['decision-next-step', 'decision-row-shift'].includes(decision.target), `unexpected decision before the second line: ${decision.target}`);
+        if (await pendingCheckpoint(page)) assert.equal(await question.textContent(), 'Multiplie 2 par 4.');
         secondPartialProductCheckpointFound = true;
         break;
       }
-      if (await question.count()) {
-        const answer = answerFor(await question.textContent());
-        if (!await submitIfAnswering(page, answer)) assert(await advanceIfAvailable(page), 'answered checkpoint must allow continuation');
+      const pending = await pendingCheckpoint(page);
+      if (pending) {
+        await assertStudentTurn(page, `242 × 46 ${pending.target}`);
+        const before = pending.kind === 'decision' ? await assertDecisionPresentation(page, pending) : null;
+        await answerCheckpoint(page, pending);
+        await page.getByTestId('unified-primary-continue').waitFor();
+        if (before) await assertDecisionValidated(page, pending, before);
+        assert(await advanceIfAvailable(page), 'answered checkpoint must allow continuation');
+      }
+      else if (await question.count()) {
+        assert(await advanceIfAvailable(page), 'answered checkpoint must allow continuation');
       }
       else {
         assert(await advanceIfAvailable(page), 'partial-product timeline must remain navigable');
@@ -510,19 +566,40 @@ try {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
     });
     await page.route('**/functions/v1/**', route => route.abort());
-    await page.goto(`${base}/dev/stuwy-explain-unified?review=${artifact.artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
+    const authoredFirstEvent = artifact.events.find(event => event.eventRef === 'multiplication:digit:row0:column0');
+    // Independent support: the column has no decision, so the approved authored explanation is shown and labelled.
+    await page.goto(`${base}/dev/stuwy-explain-unified?review=${artifact.artifactId}&mode=independent`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('cm1-artifact-review').waitFor();
     await page.getByTestId('unified-checkpoint').waitFor();
     assert.match(await page.getByTestId('teaching-content-provenance').textContent(), /contenu externe validé/i);
     assert.equal(await page.getByTestId('unified-teacher-text').getAttribute('data-content-source'), 'external-validated');
-    const authoredFirstEvent = artifact.events.find(event => event.eventRef === 'multiplication:digit:row0:column0');
     assert.equal(await page.getByTestId('unified-teacher-text').textContent(), authoredFirstEvent.explanation);
+    assert.equal(await page.getByTestId('unified-checkpoint-question').textContent(), authoredFirstEvent.question);
+    assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
+    assert.equal(await page.locator('[data-testid="partial-product-0"]').count(), 0, 'checkpoint result stays hidden before a response');
+
+    // Complete guidance: the learner decides first. Authored text written for one calculation per
+    // column is not shown while the column still holds decisions; the calculation keeps its approved
+    // question, hints and remediation.
+    await page.goto(`${base}/dev/stuwy-explain-unified?review=${artifact.artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('cm1-artifact-review').waitFor();
+    await page.getByTestId('unified-checkpoint').waitFor();
+    assert.equal((await pendingCheckpoint(page)).target, 'decision-start-column');
+    assert.equal(await page.getByTestId('unified-teacher-text').getAttribute('data-content-source'), 'engine-derived');
+    assert.equal(await page.getByTestId('teaching-content-provenance').textContent(), 'Explication du professeur');
+    assert.notEqual(await page.getByTestId('unified-teacher-text').textContent(), authoredFirstEvent.explanation);
+    assert.equal(await page.locator('[data-testid="partial-product-0"]').count(), 0, 'nothing is written before the first decision');
+    const orientation = await resolveOrientation(page);
+    assert.deepEqual(orientation.map(decision => decision.target), ['decision-start-column']);
+    assert.equal((await pendingCheckpoint(page)).target, 'intermediate');
+    assert.notEqual(await page.getByTestId('unified-teacher-text').textContent(), authoredFirstEvent.explanation, 'authored text waits while the column has a pending decision');
     assert.equal(await page.getByTestId('unified-checkpoint-question').textContent(), authoredFirstEvent.question);
     assert.match(await page.getByTestId('review-artifact-metadata').textContent(), new RegExp(artifact.metadata.learningObjective));
     assert.match(await page.getByTestId('cm1-artifact-review').textContent(), /contenu technique, non approuvé/i);
     assert.equal(await page.getByTestId('unified-hint').count(), 0, 'authored hints stay hidden until requested');
     assert.equal(await page.locator('[data-testid="partial-product-0"]').count(), 0, 'checkpoint result stays hidden before a response');
-    assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
+    const intensiveProgress = (await page.getByTestId('multiplication-checkpoint-progress').textContent()).match(/Vérification (\d+) \/ (\d+)/);
+    assert(intensiveProgress && Number(intensiveProgress[2]) > 1, 'complete guidance asks more than the single calculation of the column');
     const firstAnswer = artifact.canonicalExample.left % 10 * artifact.canonicalExample.right;
     await submit(page, firstAnswer + 1);
     assert.equal(await page.getByTestId('unified-feedback').textContent(), authoredFirstEvent.remediation.tooHigh);
@@ -537,8 +614,8 @@ try {
     assert.equal((await page.getByTestId('guided-demonstration').locator('p').textContent()).trim(), authoredFirstEvent.remediation.afterRepeatedErrors);
     assert.equal(await page.getByLabel('Aide simulée').inputValue(), 'intensive');
     await page.getByLabel('Aide simulée').selectOption('guided');
-    await page.waitForFunction(() => document.querySelector('[data-testid="multiplication-checkpoint-progress"]')?.textContent?.includes('1 / 1'));
-    assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
+    await page.waitForFunction(() => /Vérification \d+ \/ \d+/.test(document.querySelector('[data-testid="multiplication-checkpoint-progress"]')?.textContent ?? ''));
+    assert.equal((await pendingCheckpoint(page)).kind, 'calculation', 'guided support starts with the calculation, not with the starting-column decision');
     await page.getByLabel('Aide simulée').selectOption('independent');
     await page.waitForFunction(() => document.querySelector('[data-testid="multiplication-checkpoint-progress"]')?.textContent?.includes('1 / 1'));
     assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
@@ -557,20 +634,35 @@ try {
       return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
     });
     await page.route('**/functions/v1/**', route => route.abort());
-    await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('unified-checkpoint').waitFor();
-    await stopAutoplay(page);
-    assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
-    await submit(page, 30);
-    await advanceIfAvailable(page);
-    assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /Multiplie 2 par 5, puis ajoute 3/i);
-    await submit(page, 10);
+    // Guided support asks the « add the carry » decision once. A learner who then hesitates on a
+    // calculation keeps guided support, so the next column asks product and carry together:
+    // forgetting the carry there opens the deterministic visual help.
+    await page.goto(`${base}/qa/unified-multiplication-student.html?expression=${encodeURIComponent('455 × 3')}&assistance=guided`, { waitUntil: 'domcontentloaded' });
+    await page.getByTestId('unified-checkpoint').waitFor({ timeout: 60000 });
+    const unitsAnswers = await resolveEvent(page, { continueLast: true });
+    assert.deepEqual(unitsAnswers.map(answered => answered.target), ['intermediate', 'decision-write-result']);
+    const tensAnswers = await resolveEvent(page, {
+      before: async checkpoint => {
+        if (checkpoint.target !== 'carry-sum') return;
+        // One slip on the addition: corrected by the learner, but no longer unaided evidence.
+        await submit(page, 15);
+        assert.doesNotMatch(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact|Bravo)/);
+        assert.doesNotMatch(await page.getByTestId('unified-feedback').textContent(), /\b16\b/, 'corrective feedback never contains the expected answer');
+      },
+      continueLast: true,
+    });
+    assert.deepEqual(tensAnswers.map(answered => answered.target), ['multiplication-fact', 'decision-missing-operation', 'carry-sum']);
+    const hundreds = await pendingCheckpoint(page);
+    assert.equal(hundreds.target, 'intermediate');
+    assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /Multiplie 4 par 3, puis ajoute 1/i);
+    await submit(page, 12);
     await page.getByTestId('incoming-carry-remediation').waitFor();
     assert.equal(await page.getByTestId('multiplication-visual-assistance').getAttribute('data-assistance-kind'), 'carry');
+    assert.doesNotMatch(await page.getByTestId('unified-feedback').textContent(), /\b13\b/);
     await page.screenshot({ path: `${dir}/phase10c3d-forgotten-carry-1280.png`, fullPage: true });
     await page.getByRole('button', { name: 'Retenue 2', exact: true }).click();
     assert.match(await page.getByTestId('multiplication-visual-assistance').getByRole('status').textContent(), /réessaie/i);
-    await page.getByRole('button', { name: 'Retenue 3', exact: true }).click();
+    await page.getByRole('button', { name: 'Retenue 1', exact: true }).click();
     await page.getByTestId('carry-total-remediation').waitFor();
     await page.getByLabel('Total avec la retenue').fill('12');
     await page.getByRole('button', { name: 'Vérifier le total' }).click();
@@ -582,9 +674,11 @@ try {
     await page.getByRole('button', { name: /Échanger 10 unités/ }).click();
     assert.match(await page.getByTestId('place-value-exchange').textContent(), /1 retenue\(s\) formée\(s\)/);
     await page.getByRole('button', { name: 'Continuer avec la retenue' }).click();
-    await advanceIfAvailable(page);
-    assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /Multiplie 1 par 5, puis ajoute 1/i);
-    assert.equal(await page.getByTestId('multiplication-checkpoint-progress').textContent(), 'Vérification 1 / 1');
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /^Réussi avec l’aide visuelle\. Tu peux continuer\./);
+    assert.match(await page.getByTestId('unified-explain-tutor-session').getAttribute('data-synthetic-evidence'), /^assisted_success:assisted:/, 'success with the visual help is assisted, never independent');
+    await page.getByTestId('unified-primary-continue').click();
+    await completeGuidedJourney(page);
+    assert.equal(await page.getByTestId('multiplication-final-result').innerText(), '455 × 3 = 1365');
     assert.ok(apiMethods.every(method => method === 'GET'), `synthetic remediation wrote learner data: ${apiMethods.join(',')}`);
     await page.close();
     await videoContext.close();
@@ -628,7 +722,7 @@ try {
     await page.screenshot({ path: `${dir}/phase10c3d-place-value-375.png`, fullPage: true });
     await page.close();
   }
-  console.log('PASS conditional remediation: intensive 126×5 has 3 primary checks; forgotten carry receives deterministic visual help and place-value exchange; requested equal-groups help works at 390px');
+  console.log('PASS conditional remediation: forgotten carry receives deterministic visual help and place-value exchange (assisted evidence); requested equal-groups help works at 390px');
 
   {
     const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -637,41 +731,14 @@ try {
     await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-checkpoint').waitFor();
     await stopAutoplay(page);
-    let mandatoryAnswers = 0;
-    for (let frame = 0; frame < 20 && await page.getByTestId('unified-complete').count() === 0; frame += 1) {
-      if (await page.getByTestId('unified-checkpoint').count()) {
-        const question = await page.getByTestId('unified-checkpoint-question').textContent();
-        if (question?.match(/combien font|quel chiffre|multiplie|additionne/i)) mandatoryAnswers += 1;
-        await submitIfAnswering(page, answerFor(question));
-        assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/);
-      }
-      await advanceIfAvailable(page);
-    }
-    assert.equal(mandatoryAnswers, 3, `126×5 uninterrupted intensive path should require 3 core column answers, observed ${mandatoryAnswers}`);
+    // 126 × 5 with complete guidance and no mistake. The learner makes every procedural decision of
+    // the first two columns (the helper checks each one is asked neutrally); having shown both
+    // calculations and decisions unaided, support eases to guided from the next column, which then
+    // asks product and carry together.
+    const visited = await completeGuidedJourney(page);
+    assert.deepEqual(visited, ['decision-start-column', 'intermediate', 'decision-write-result', 'decision-next-step', 'multiplication-fact', 'decision-missing-operation', 'carry-sum', 'decision-write-result', 'intermediate'], '126 × 5 uninterrupted intensive path');
     await page.getByTestId('unified-complete').waitFor();
-    await page.screenshot({ path: `${dir}/phase10c3d-126x5-intensive-complete.png`, fullPage: true });
-    await page.close();
-  }
-
-  {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    await page.route('**/rest/v1/**', route => route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }));
-    await page.route('**/functions/v1/**', route => route.abort());
-    await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
-    await page.getByTestId('unified-checkpoint').waitFor();
-    await stopAutoplay(page);
-    let mandatoryAnswers = 0;
-    for (let frame = 0; frame < 20 && await page.getByTestId('unified-complete').count() === 0; frame += 1) {
-      if (await page.getByTestId('unified-checkpoint').count()) {
-        const question = await page.getByTestId('unified-checkpoint-question').textContent();
-        if (question?.match(/combien font|quel chiffre|multiplie|additionne/i)) mandatoryAnswers += 1;
-        await submitIfAnswering(page, answerFor(question));
-        assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/);
-      }
-      await advanceIfAvailable(page);
-    }
-    assert.equal(mandatoryAnswers, 3, `126×5 uninterrupted intensive path should require 3 core column answers, observed ${mandatoryAnswers}`);
-    await page.getByTestId('unified-complete').waitFor();
+    assert.equal(await page.getByTestId('multiplication-final-result').innerText(), '126 × 5 = 630');
     await page.screenshot({ path: `${dir}/phase10c3d-126x5-intensive-complete.png`, fullPage: true });
     await page.close();
   }
@@ -683,7 +750,10 @@ try {
     await page.goto(`${base}/dev/stuwy-explain-unified?review=${reviewArtifacts[2].artifactId}&mode=intensive`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-checkpoint-question').waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, `review selector overflow at ${width}px`);
-    assert.ok(await page.getByLabel('Ta réponse').isVisible(), `answer controls not visible at ${width}px`);
+    assert.equal((await pendingCheckpoint(page)).target, 'decision-start-column');
+    assert.equal(await page.getByTestId('unified-decision-option').count(), 3, `choices not rendered at ${width}px`);
+    for (const option of await page.getByTestId('unified-decision-option').all()) assert.ok(await option.isVisible(), `a choice is not visible at ${width}px`);
+    assert.ok(await page.getByTestId('unified-primary-submit').isVisible(), `answer controls not visible at ${width}px`);
     assert.ok(await page.getByTestId('unified-math-board').isVisible(), `math board not visible at ${width}px`);
     await page.close();
   }

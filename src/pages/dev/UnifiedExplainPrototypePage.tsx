@@ -462,6 +462,10 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       : event.kind === 'complete' && arithmeticOperation
         ? `${multiplicationEngine ? `${multiplicationCompletionPraise(multiplicationEngine.digitSteps)} ` : engine.operation === 'addition' || engine.operation === 'subtraction' ? `${columnCompletionPraise(engine.operation, engine.steps)} ` : ''}${narrateArithmeticCompletion(selectedExpression, engine.result, arithmeticOperation)}`
         : stepNarration?.explanation ?? '');
+  // The provenance label describes the sentence actually shown: while the learner's decisions
+  // drive a column the teacher line is generated from the engine, not taken from the approved artifact.
+  const authoredExplanationShown = !(transferStarted && transferTask) && !isDivision && Boolean(authoredEvent?.explanation)
+    && (pendingMultiplicationCheckpoint ? Boolean(authoredCheckpointApplies && (checkpointRevealed || authoredEvent?.question)) : true);
   const checkpointQuestion = isDivision && divisionStep
     ? `Combien de groupes de ${engine.right} peux-tu faire avec ${divisionStep.partialDividend} sans dépasser cette quantité ?`
     : pendingMultiplicationCheckpoint
@@ -823,9 +827,9 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
           <div className="unified-teacher-card rounded-xl border border-teal-100 bg-teal-50 px-3 py-2.5 dark:border-teal-900 dark:bg-teal-950/30" data-testid="unified-teacher-card">
             <div className="flex min-w-0 items-center gap-2">
               <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-teal-300 bg-white px-2 py-0.5 text-[11px] font-bold text-teal-900 dark:border-teal-700 dark:bg-teal-950 dark:text-teal-100" data-testid="unified-presentation-cue"><CueIcon className="h-3.5 w-3.5" aria-hidden="true" />{presentation.cue}</span>
-              <p className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide text-teal-800 dark:text-teal-200" data-testid="teaching-content-provenance">{artifactUsable ? 'Explication du professeur · contenu externe validé' : 'Explication du professeur'}</p>
+              <p className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide text-teal-800 dark:text-teal-200" data-testid="teaching-content-provenance">{authoredExplanationShown ? 'Explication du professeur · contenu externe validé' : 'Explication du professeur'}</p>
             </div>
-            <p className="mt-1 text-base leading-6 text-slate-800 dark:text-slate-100 sm:text-lg" data-testid="unified-teacher-text" data-content-source={artifactUsable ? 'external-validated' : 'engine-derived'}>{explanation}</p>
+            <p className="mt-1 text-base leading-6 text-slate-800 dark:text-slate-100 sm:text-lg" data-testid="unified-teacher-text" data-content-source={authoredExplanationShown ? 'external-validated' : 'engine-derived'}>{explanation}</p>
             {!pendingMultiplicationCheckpoint && authoredEvent?.visualAid && <p className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-300" data-testid="authored-visual-aid">{authoredEvent.visualAid.description}</p>}
           </div>
 
@@ -866,7 +870,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
               {feedback && <p role="status" className={cn('text-sm font-medium leading-5', checkpointCorrect ? 'text-emerald-700' : 'text-rose-700')} data-testid="unified-feedback">{feedback}</p>}
             </div>
             {hintLevel > 0 && <p className="pb-1 text-sm leading-5 text-[#374151] dark:text-slate-200" data-testid="unified-hint">{hints[hintLevel - 1]}</p>}
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <div className="unified-checkpoint-actions flex flex-wrap items-center gap-1.5 pt-1">
               <Button type="button" size="sm" variant="outline" className="min-h-10" data-testid="unified-hint-button" disabled={hintLevel >= hints.length} onClick={() => { const next = Math.min(hints.length, hintLevel + 1); setHintLevel(next); if (pendingMultiplicationCheckpoint) { emitLearningEvidence(nextEvidenceKey(pendingMultiplicationCheckpoint.id + ':hint'), 'hint_used', 'hint', pendingMultiplicationCheckpoint.id, { hintNumber: next, hintsUsed: next }); if (next >= 2) { setIncreaseSupportAfterCheckpoint(true); if (pendingMultiplicationCheckpoint.kind === 'decision') noteDecisionDifficulty(pendingMultiplicationCheckpoint.target); } } }}><Lightbulb className="mr-1 h-4 w-4" />Indice{hintLevel > 0 ? ' (' + hintLevel + '/' + hints.length + ')' : ''}</Button>
               {pendingMultiplicationCheckpoint?.digitStep && multiplicationStep && !demonstrationRevealed && !showMultiplicationAssistance && (pendingDecision ? pendingDecision.target === 'decision-write-result' : pendingMultiplicationCheckpoint.target !== 'carry-sum') && <Button type="button" size="sm" variant="outline" className="min-h-10" data-testid="request-multiplication-visual-help" onClick={() => { if (pendingDecision) setGuided(true); setShowMultiplicationAssistance(true); setSuggestedMultiplicationAssistance(undefined); setAutoPlaying(false); setPaused(true); }}>Aide visuelle</Button>}
               {guided && pendingMultiplicationCheckpoint && !demonstrationRevealed && <Button ref={guidedDemonstrationRef} type="button" size="sm" variant="outline" className="min-h-10" data-testid="show-guided-demonstration" onClick={revealGuidedDemonstration}>Démonstration</Button>}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { chromium } from 'playwright';
+import { completeGuidedJourney, pendingCheckpoint, resolveEvent, resolveOrientation } from './decision-journey/helper.mjs';
 
 const base = process.env.QA_BASE_URL || 'http://127.0.0.1:8080';
 const screenshotDir = process.env.QA_SCREENSHOT_DIR || 'qa/screenshots/multiplication-student-layout';
@@ -32,6 +33,28 @@ const previous = async page => {
   await openOptions(page);
   await page.getByRole('menuitem', { name: 'Étape précédente' }).click();
 };
+// Reaches the given column the way a learner does: any « which column / which line » decision is
+// answered first, and a column the learner only watches is stepped through. A pending
+// calculation or decision is never skipped.
+const enterColumn = async (page, step) => {
+  const board = page.getByTestId('unified-math-board');
+  const decided = [];
+  for (let guard = 0; guard < 5; guard += 1) {
+    decided.push(...(await resolveOrientation(page)).map(item => item.target));
+    if (await board.getAttribute('data-active-row') === String(step.row) && await board.getAttribute('data-active-column') === String(step.column)) return decided;
+    assert.equal(await pendingCheckpoint(page), null, `a pending checkpoint must be answered before leaving the column (looking for row ${step.row}, column ${step.column})`);
+    await advance(page);
+  }
+  assert.equal(await board.getAttribute('data-active-row'), String(step.row));
+  assert.equal(await board.getAttribute('data-active-column'), String(step.column));
+  return decided;
+};
+const sheetFits = page => page.evaluate(() => {
+  const root = document.querySelector('[data-testid="unified-explain-tutor-session"]');
+  const checkpoint = document.querySelector('[data-testid="unified-checkpoint"]');
+  const submit = document.querySelector('[data-testid="unified-primary-submit"]')?.getBoundingClientRect();
+  return { documentWidth: document.documentElement.scrollWidth, documentHeight: document.documentElement.scrollHeight, viewportWidth: innerWidth, viewportHeight: innerHeight, rootScrolls: root.scrollHeight > root.clientHeight, checkpointScrolls: checkpoint ? checkpoint.scrollHeight > checkpoint.clientHeight + 1 : false, submitBottom: submit?.bottom ?? null };
+});
 const nextEvent = async page => {
   const ready = await page.getByRole('menuitem', { name: 'Étape suivante' }).isEnabled().catch(() => false);
   if (!ready) return;
@@ -98,22 +121,38 @@ try {
     await page.getByRole('button', { name: 'Valider', exact: true }).click();
     assert.match(await page.getByTestId('unified-feedback').innerText(), /^(Correct|Exact)/);
     assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), '12');
+    // The learner now decides how 12 is written. The choices replace the number field and must fit
+    // on the same screen as the board, without scrolling.
+    await advance(page);
+    const writeDecision = await pendingCheckpoint(page);
+    assert.deepEqual([writeDecision.kind, writeDecision.target], ['decision', 'decision-write-result']);
+    assert.equal(await page.locator('[data-testid="partial-product-0"]').count(), 0, 'nothing is written before the learner decides');
+    assert.equal(await page.locator('[data-testid="multiplication-carry-row"] [data-carry-value]').count(), 0, 'no carry is noted before the learner decides');
+    const decisionFit = await sheetFits(page);
+    assert.equal(decisionFit.documentWidth, width, `decision overflows horizontally at ${width}px`);
+    assert.equal(decisionFit.documentHeight, height, `decision must not scroll the page at ${width}×${height}`);
+    assert.equal(decisionFit.rootScrolls, false, `learning sheet must not scroll during a decision at ${width}×${height}`);
+    assert.equal(decisionFit.checkpointScrolls, false, `choices and action must fit without inner scrolling at ${width}×${height}`);
+    assert(decisionFit.submitBottom !== null && decisionFit.submitBottom <= height + 0.5, `Valider must stay on screen during a decision at ${width}×${height}`);
+    if (width === 320 || width === 402) await page.screenshot({ path: `${screenshotDir}/student-decision-${width}x${height}px.png`, fullPage: false });
+    const unitsDecisions = await resolveEvent(page);
+    assert.deepEqual(unitsDecisions.map(answered => answered.target), ['decision-write-result']);
+    assert.equal(await page.locator('[data-testid="partial-product-0"] [data-position="0"]').innerText(), '2');
+    assert.equal(await page.locator('[data-testid="multiplication-carry-row"] [data-position="1"]').getAttribute('data-carry-value'), '1', 'the carried ten is noted above the tens once the decision is validated');
     await advance(page);
     assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-active-column'), '1');
-    assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-incoming-carry'), '1');
-    assert.equal(await page.locator('[data-testid="multiplication-carry-row"] [data-position="1"]').getAttribute('data-carry-kind'), 'incoming');
+    assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-incoming-carry'), null, 'the board does not announce the carry before the learner decides to add it');
+    assert.notEqual(await page.locator('[data-testid="multiplication-carry-row"] [data-position="1"]').getAttribute('data-carry-kind'), 'incoming', 'the noted carry is not yet part of the calculation');
+    assert.equal((await pendingCheckpoint(page)).target, 'multiplication-fact');
     await previous(page);
     assert.equal(await page.getByTestId('unified-checkpoint').count(), 0, 'back navigation preserves completed checkpoint state');
     await replay(page);
     assert.equal(await page.getByTestId('unified-checkpoint').count(), 0, 'replay returns to intro state');
     await page.getByTestId('unified-checkpoint').waitFor({ timeout: 10000 });
-    await page.getByLabel('Ta réponse').fill('12');
-    await page.getByRole('button', { name: 'Valider', exact: true }).click();
-    await advance(page);
-    await page.getByLabel('Ta réponse').fill('9');
-    await page.getByRole('button', { name: 'Valider', exact: true }).click();
-    await advance(page);
+    const replayed = await completeGuidedJourney(page);
+    assert.deepEqual(replayed, ['intermediate', 'decision-write-result', 'multiplication-fact', 'decision-missing-operation', 'carry-sum'], 'guided journey of 23 × 4 after replay');
     assert.equal(await page.getByTestId('unified-complete').count(), 1);
+    assert.equal(await page.getByTestId('multiplication-final-result').innerText(), '23 × 4 = 92');
     await page.getByRole('button', { name: 'Retourner à mon exercice' }).click();
     assert.equal(await page.getByTestId('original-homework-returned').count(), 1);
     assert.deepEqual(errors, []);
@@ -138,7 +177,6 @@ try {
       await page.getByTestId('unified-explain-tutor-session').waitFor({ timeout: 60000 });
       await replay(page);
       await page.getByTestId('unified-checkpoint').waitFor({ timeout: 10000 });
-      assert.equal((await page.getByTestId('teaching-content-provenance').innerText()).toLocaleLowerCase('fr'), 'explication du professeur · contenu externe validé');
 
       let carry = 0;
       for (let column = 0; column < operandDigits.length; column += 1) {
@@ -149,49 +187,50 @@ try {
         const eventRef = `multiplication:digit:row0:column${column}`;
         const authoredEvent = artifactEvents.get(eventRef);
         assert(authoredEvent, `${artifact.artifactId}: missing authored event ${eventRef}`);
-        const preAnswerTeacherText = await page.getByTestId('unified-teacher-text').innerText();
-        if (column === 0) {
-          assert.equal(preAnswerTeacherText, authoredEvent.explanation, `${artifact.artifactId}: safe first authored explanation changed`);
-        } else {
-          assert.notEqual(preAnswerTeacherText, authoredEvent.explanation, `${artifact.artifactId}: answer-bearing authored explanation shown before response at column ${column}`);
-          assert.doesNotMatch(preAnswerTeacherText, new RegExp(`\\b${intermediate}\\b`), `${artifact.artifactId}: intermediate answer leaked through narration`);
-        }
+        await enterColumn(page, { row: 0, column });
+        const teacher = page.getByTestId('unified-teacher-text');
+        const preAnswerTeacherText = await teacher.innerText();
+        const preAnswerSource = await teacher.getAttribute('data-content-source');
+        // The provenance label describes the sentence shown: approved authored text is labelled
+        // as such, a sentence generated for a column with decisions is not.
+        assert.equal((await page.getByTestId('teaching-content-provenance').innerText()).toLocaleLowerCase('fr'), preAnswerSource === 'external-validated' ? 'explication du professeur · contenu externe validé' : 'explication du professeur');
+        if (preAnswerSource === 'external-validated') assert.equal(preAnswerTeacherText, authoredEvent.explanation, `${artifact.artifactId}: text labelled as approved content must be the approved text`);
+        else assert.notEqual(preAnswerTeacherText, authoredEvent.explanation, `${artifact.artifactId}: authored explanation shown without its label at column ${column}`);
+        assert.doesNotMatch(preAnswerTeacherText, new RegExp(`\\b${intermediate}\\b`), `${artifact.artifactId}: intermediate answer leaked through narration`);
         assert.equal(await page.locator('[data-testid="multiplicand-row"] [data-active-digit="true"]').getAttribute('data-digit-value'), String(digit));
         assert.equal(await page.locator('[data-testid="multiplicand-row"] [data-active-digit="true"]').getAttribute('data-position'), String(column));
-        assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-incoming-carry'), String(carry));
         const name = `${artifact.artifactId}-${safeExpression}-column-${column}-${width}px`;
-
-        if (column === 0) {
-          assert.equal(await page.getByTestId('unified-checkpoint-question').innerText(), authoredEvent.question);
-          assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), null);
-          assert.equal(await page.locator('[data-testid="partial-product-0"]').count(), 0);
-          assert.doesNotMatch(`${await page.getByTestId('unified-teacher-text').innerText()} ${await authoredEvent.question}`, new RegExp(`\\b${intermediate}\\b`));
-          await page.screenshot({ path: `${screenshotDir}/${name}-checkpoint-before.png`, fullPage: true });
-          await page.getByRole('button', { name: /Indice/ }).click();
-          assert.equal(await page.getByTestId('unified-hint').isVisible(), true);
-          await page.getByLabel('Ta réponse').fill(String(intermediate));
-          await page.getByRole('button', { name: 'Valider', exact: true }).click();
-          assert.match(await page.getByTestId('unified-feedback').innerText(), /^(Correct|Exact)/);
-          assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), String(intermediate));
-          assert.equal(await page.getByTestId('unified-teacher-text').innerText(), authoredEvent.explanation, `${artifact.artifactId}: authored explanation released after response at column ${column}`);
-          await page.screenshot({ path: `${screenshotDir}/${name}-checkpoint-after.png`, fullPage: true });
-        } else {
-          const carryCell = page.locator(`[data-testid="multiplication-carry-row"] [data-position="${column}"]`);
-          assert.equal(await carryCell.getAttribute('data-carry-value'), String(carry));
-          assert.equal(await carryCell.getAttribute('data-carry-kind'), 'incoming');
+        if (carry > 0) {
+          assert.equal(await page.locator(`[data-testid="multiplication-carry-row"] [data-position="${column}"]`).getAttribute('data-carry-value'), String(carry), 'the carry received from the previous column is noted above this column');
           assert.equal(await page.locator(`[data-testid="multiplication-carry-row"] [data-position="${column - 1}"][data-carry-value]`).count(), 0, 'consumed carry is removed from the prior column');
-          assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), null, 'current answer remains concealed');
-          await page.screenshot({ path: `${screenshotDir}/${name}-carry-consumed-before-response.png`, fullPage: true });
-          await page.getByRole('button', { name: /Indice/ }).click();
-          assert.equal(await page.getByTestId('unified-hint').isVisible(), true);
-          await page.getByLabel('Ta réponse').fill(String(intermediate));
-          await page.getByRole('button', { name: 'Valider', exact: true }).click();
-          assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), String(intermediate));
-          assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-written-digit'), String(writtenDigit));
-          assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-outgoing-carry'), String(outgoingCarry));
-          assert.equal(await page.getByTestId('unified-teacher-text').innerText(), authoredEvent.explanation, `${artifact.artifactId}: authored explanation released after response at column ${column}`);
-          await page.screenshot({ path: `${screenshotDir}/${name}-carry-consumed.png`, fullPage: true });
         }
+        if (column === 0) assert.equal(await page.getByTestId('unified-checkpoint-question').innerText(), authoredEvent.question);
+        assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), null, 'current answer remains concealed');
+        assert.equal(await page.locator(`[data-testid="partial-product-0"] [data-position="${column}"]`).count() ? (await page.locator(`[data-testid="partial-product-0"] [data-position="${column}"]`).innerText()).trim() : '', '', 'the result digit of the column is not written before the response');
+        await page.screenshot({ path: `${screenshotDir}/${name}-${column === 0 ? 'checkpoint-before' : 'carry-consumed-before-response'}.png`, fullPage: true });
+        await page.getByRole('button', { name: /Indice/ }).click();
+        assert.equal(await page.getByTestId('unified-hint').isVisible(), true);
+        const answered = await resolveEvent(page);
+        const decisions = answered.filter(item => item.kind === 'decision').map(item => item.target);
+        const calculations = answered.filter(item => item.kind !== 'decision');
+        assert.equal(calculations.at(-1).answer, String(intermediate), `${artifact.artifactId}: column ${column} total calculated by the learner`);
+        if (carry > 0 && decisions.includes('decision-missing-operation')) assert.equal(calculations[0].answer, String(digit * right), 'the learner multiplies before deciding to add the carry');
+        if (decisions.length === 0) {
+          // A column without decisions: the approved explanation, which states the result, is released once the learner has answered.
+          assert.equal(answered.at(-1).teacherText, authoredEvent.explanation, `${artifact.artifactId}: authored explanation released after response at column ${column}`);
+          assert.equal(await teacher.getAttribute('data-content-source'), 'external-validated');
+        } else {
+          assert.notEqual(answered.at(-1).teacherText, authoredEvent.explanation, `${artifact.artifactId}: text written for one calculation per column is not used on a column with decisions`);
+          assert.equal(await teacher.getAttribute('data-content-source'), 'engine-derived');
+        }
+        assert.match(await page.getByTestId('unified-feedback').innerText(), /^(Correct|Exact)/);
+        assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-incoming-carry'), String(carry));
+        if (carry > 0) assert.equal(await page.locator(`[data-testid="multiplication-carry-row"] [data-position="${column}"]`).getAttribute('data-carry-kind'), 'incoming');
+        assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), String(intermediate));
+        assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-written-digit'), String(writtenDigit));
+        assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-outgoing-carry'), String(outgoingCarry));
+        assert.equal(await page.locator(`[data-testid="partial-product-0"] [data-position="${column}"]`).innerText(), String(writtenDigit));
+        await page.screenshot({ path: `${screenshotDir}/${name}-${column === 0 ? 'checkpoint-after' : 'carry-consumed'}.png`, fullPage: true });
         if (outgoingCarry > 0 && column + 1 < operandDigits.length) {
           assert.equal(await page.locator(`[data-testid="multiplication-carry-row"] [data-position="${column + 1}"]`).getAttribute('data-carry-value'), String(outgoingCarry));
         }
@@ -203,6 +242,8 @@ try {
       assert(completion);
       await advance(page);
       assert.equal(await page.getByTestId('unified-teacher-text').innerText(), completion.explanation);
+      assert.equal(await page.getByTestId('unified-teacher-text').getAttribute('data-content-source'), 'external-validated');
+      assert.equal((await page.getByTestId('teaching-content-provenance').innerText()).toLocaleLowerCase('fr'), 'explication du professeur · contenu externe validé');
       assert.equal(await page.getByRole('button', { name: 'Retourner à mon exercice' }).isVisible(), true);
       await page.screenshot({ path: `${screenshotDir}/${artifact.artifactId}-${safeExpression}-complete-${width}px.png`, fullPage: true });
       assert.deepEqual(errors, [], `${artifact.artifactId}: browser errors`);
@@ -249,48 +290,25 @@ try {
     await page.getByTestId('unified-explain-tutor-session').waitFor({ timeout: 60000 });
     await page.getByTestId('unified-checkpoint').waitFor({ timeout: 10000 });
     assert.equal((await page.getByTestId('multiplication-assistance-mode').innerText()).includes(mode === 'independent' ? 'Autonome' : mode === 'guided' ? 'Guidée' : 'Pas à pas'), true);
+    await page.getByTestId('unified-primary-submit').waitFor({ timeout: 10000 });
     assert.equal(await page.getByTestId('unified-explain-tutor-session').getAttribute('data-auto-playing'), 'false', 'automatic playback must stop at a student checkpoint');
   };
-  const solveEventChecks = async (page, step, right, useHint = false) => {
+  // Answers every calculation and decision of the column through the shared decision helper, which
+  // also checks that no decision is hinted at in advance and that the board reacts only to
+  // validated answers. Returns the answered checkpoints; the last one is continued.
+  const solveEventChecks = async (page, step, useHint = false) => {
     const eventRef = `multiplication:digit:row${step.row}:column${step.column}`;
-    let releasedTeacherText;
-    for (let guard = 0; guard < 12; guard += 1) {
-      const checkpoint = page.getByTestId('unified-checkpoint');
-      if (await checkpoint.count() === 0 || await checkpoint.getAttribute('data-event-ref') !== eventRef) break;
-      const target = await checkpoint.getAttribute('data-checkpoint-target');
-      const answerMap = {
-        intermediate: step.intermediate,
-        'multiplication-fact': step.digit * step.multiplierDigit,
-        'incoming-carry': step.incomingCarry,
-        'written-digit': step.writtenDigit,
-        'outgoing-carry': step.outgoingCarry,
-        'place-value': ['unités', 'dizaines', 'centaines', 'milliers'][step.resultPosition] ?? `rang ${step.resultPosition + 1}`,
-        'partial-product': step.partialProduct,
-      };
-      assert.notEqual(answerMap[target], undefined, `no deterministic answer for checkpoint target ${target}`);
-      if (target === 'incoming-carry') {
-        const carryCell = page.locator(`[data-testid="multiplication-carry-row"] [data-position="${step.column}"]`);
-        assert.equal(await carryCell.getAttribute('data-carry-value'), null, 'incoming carry answer must stay concealed at its checkpoint');
-        assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-incoming-carry'), null, 'incoming carry must not leak through board metadata');
-        assert.match(await page.getByTestId('active-multiplication-calculation').innerText(), /\+ \? = \?/);
-      }
-      if (target === 'place-value') {
-        const activeDigit = page.locator('[data-testid="multiplicand-row"] [data-active-digit="true"]');
-        assert.doesNotMatch((await activeDigit.getAttribute('aria-label')) ?? '', /unités|dizaines|centaines|milliers/);
-      }
-      if (useHint) await page.getByRole('button', { name: /Indice/ }).click();
-      const previousCheckpointId = await checkpoint.getAttribute('data-checkpoint-id');
-      await page.getByLabel('Ta réponse').fill(String(answerMap[target]));
-      await page.getByRole('button', { name: 'Valider', exact: true }).click();
-      await page.getByTestId('unified-primary-continue').waitFor();
-      releasedTeacherText = await page.getByTestId('unified-teacher-text').innerText();
-      await page.getByTestId('unified-primary-continue').click();
-      await page.waitForFunction(previousId => {
-        const current = document.querySelector('[data-testid="unified-checkpoint"]');
-        return !current || current.getAttribute('data-checkpoint-id') !== previousId;
-      }, previousCheckpointId);
-    }
-    return releasedTeacherText;
+    const pending = await pendingCheckpoint(page);
+    if (!pending) return [];
+    assert.equal(pending.eventRef, eventRef);
+    const answered = await resolveEvent(page, { useHint });
+    const calculations = answered.filter(item => item.kind !== 'decision');
+    if (calculations.length) assert.equal(calculations.at(-1).answer, String(step.intermediate), `${eventRef}: column total calculated by the learner`);
+    assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), String(step.intermediate));
+    assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-incoming-carry'), String(step.incomingCarry));
+    assert.equal(await page.locator(`[data-testid="partial-product-${step.row}"] [data-position="${step.resultPosition}"]`).innerText(), String(step.writtenDigit));
+    await page.getByTestId('unified-primary-continue').click();
+    return answered;
   };
 
   // All original authored drafts are rendered through each assistance mode in a synthetic session.
@@ -301,20 +319,30 @@ try {
     for (const mode of ['independent', 'guided', 'intensive']) {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
       await openFirstCheckpoint(page, expression, mode);
-      assert.equal((await page.getByTestId('teaching-content-provenance').innerText()).toLocaleLowerCase('fr'), 'explication du professeur · contenu externe validé');
       assert.equal(await page.getByTestId('unified-checkpoint').getAttribute('data-event-ref'), 'multiplication:digit:row0:column0');
-      assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), null, 'initial checkpoint answer must be concealed');
+      assert.equal(await page.getByTestId('active-multiplication-calculation').count() ? await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate') : null, null, 'initial checkpoint answer must be concealed');
+      assert.equal((await pendingCheckpoint(page)).target, mode === 'intensive' ? 'decision-start-column' : 'intermediate');
       const steps = multiplicationEventsFor(Number(leftText), Number(rightText)).steps;
+      const asked = [];
       for (let column = 0; column < steps.length; column += 1) {
         const step = steps[column];
-        if (await page.getByTestId('unified-math-board').getAttribute('data-active-column') !== String(step.column)) await advance(page);
-        assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-active-column'), String(step.column));
-        assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-active-row'), String(step.row));
-        assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-incoming-carry'), String(step.incomingCarry));
-        const releasedTeacherText = await solveEventChecks(page, step, Number(rightText), true);
-        if (releasedTeacherText) assert.equal(releasedTeacherText, artifact.events.find(item => item.eventRef === `multiplication:digit:row${step.row}:column${step.column}`).explanation, `${expression} ${mode}: full authored explanation released after the event response`);
+        await enterColumn(page, step);
+        const authored = artifact.events.find(item => item.eventRef === `multiplication:digit:row${step.row}:column${step.column}`);
+        const pending = await pendingCheckpoint(page);
+        if (pending) {
+          const teacher = page.getByTestId('unified-teacher-text');
+          const source = await teacher.getAttribute('data-content-source');
+          if (source === 'external-validated') assert.equal(await teacher.innerText(), authored.explanation, `${expression} ${mode}: labelled approved text is the approved text`);
+          else assert.notEqual(await teacher.innerText(), authored.explanation, `${expression} ${mode}: authored text waits while the column has decisions`);
+        }
         if (column === 0) await page.screenshot({ path: `${screenshotDir}/artifact-${leftText}x${rightText}-${mode}-first-event-390px.png`, fullPage: true });
+        const answered = await solveEventChecks(page, step, true);
+        asked.push(...answered.map(item => item.target));
+        // Independent support asks one calculation, on a column without decisions: there the approved text is used.
+        if (mode === 'independent' && column === 0) assert.deepEqual(answered.map(item => item.target), ['intermediate']);
       }
+      if (mode === 'independent') assert.deepEqual(asked, ['intermediate'], `${expression}: independent support asks a single calculation`);
+      else assert(asked.some(target => target.startsWith('decision')) || !steps.some(step => step.outgoingCarry > 0 || step.incomingCarry > 0), `${expression} ${mode}: the learner makes the procedural decisions (${asked.join(', ')})`);
       if (await page.getByTestId('unified-complete').count() === 0) await advance(page);
       assert.equal(await page.getByTestId('unified-complete').count(), 1, `${expression} ${mode}: full authored lesson should complete`);
       assert.equal(await page.getByTestId('multiplication-final-result').innerText(), `${expression} = ${Number(leftText) * Number(rightText)}`);
@@ -328,42 +356,50 @@ try {
     const page = await browser.newPage({ viewport: { width: 447, height: 900 }, reducedMotion: 'reduce' });
     const context = multiplicationEventsFor(24, 13);
     await openFirstCheckpoint(page, '24 × 13', 'intensive');
+    const journey = [];
     for (let index = 0; index < context.steps.length; index += 1) {
       const step = context.steps[index];
-      if (await page.getByTestId('unified-math-board').getAttribute('data-active-row') !== String(step.row) || await page.getByTestId('unified-math-board').getAttribute('data-active-column') !== String(step.column)) await advance(page);
-      assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-active-row'), String(step.row));
-      assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-active-column'), String(step.column));
-      await solveEventChecks(page, step, step.multiplierDigit, true);
+      if (step.row === 1 && step.column === 0) assert.equal(await page.locator('[data-testid="partial-product-1"]').count(), 0, 'the second line is not started before the learner decides where it goes');
+      journey.push(...await enterColumn(page, step));
+      journey.push(...(await solveEventChecks(page, step, true)).map(item => item.target));
       if (step.row === 1 && step.column === 1) {
         assert.equal(await page.locator('[data-testid="partial-product-1"]').count(), 1);
-        assert.equal((await page.locator('[data-testid="partial-product-1"]').innerText()).replace(/\s+/g, ''), '+24');
+        // 24 × 1 ten = 240: the line starts in the tens column and keeps its placeholder zero.
+        assert.equal((await page.locator('[data-testid="partial-product-1"]').innerText()).replace(/\s+/g, ''), '+240');
+        assert.equal(await page.locator('[data-testid="partial-product-1"] [data-shift-zero="true"]').getAttribute('data-place-value'), 'unités');
       }
     }
+    assert(journey.includes('decision-row-shift'), `the learner decides where the second line starts: ${journey.join(', ')}`);
+    assert(journey.includes('decision-completion'), `the learner decides to add the lines: ${journey.join(', ')}`);
     const sumSteps = context.sums;
+    const sum = page.getByTestId('active-multiplication-sum');
     for (let index = 0; index < sumSteps.length; index += 1) {
       const step = sumSteps[index];
-      if (await page.getByTestId('active-multiplication-sum').getAttribute('data-column') !== String(step.column)) await advance(page);
-      assert.equal(await page.getByTestId('active-multiplication-sum').getAttribute('data-column'), String(step.column));
-      for (let guard = 0; guard < 4; guard += 1) {
-        const checkpoint = page.getByTestId('unified-checkpoint');
-        if (await checkpoint.count() === 0 || await checkpoint.getAttribute('data-event-ref') !== `multiplication:sum:column${step.column}`) break;
-        assert.equal(await page.getByTestId('active-multiplication-sum').getAttribute('data-total'), null, 'current partial-product sum remains concealed');
-        const target = await checkpoint.getAttribute('data-checkpoint-target');
-        const expected = { 'addition-total': step.total, 'addition-digit': step.writtenDigit, 'addition-carry': step.outgoingCarry }[target];
-        assert.notEqual(expected, undefined, `no deterministic answer for ${target}`);
-        await page.getByRole('button', { name: /Indice/ }).click();
-        const previousId = await checkpoint.getAttribute('data-checkpoint-id');
-        await page.getByLabel('Ta réponse').fill(String(expected));
-        await page.getByRole('button', { name: 'Valider', exact: true }).click();
-        await page.getByTestId('unified-primary-continue').waitFor();
-        assert.equal(await page.getByTestId('active-multiplication-sum').getAttribute('data-total'), String(step.total));
-        assert.equal(await page.getByTestId('active-multiplication-sum').getAttribute('data-written-digit'), String(step.writtenDigit));
-        if (step.outgoingCarry > 0) assert.equal(await page.locator(`[data-testid="addition-carry-row"] [data-position="${step.column + 1}"]`).getAttribute('data-carry-value'), String(step.outgoingCarry));
-        await page.getByTestId('unified-primary-continue').click();
-        await page.waitForFunction(previous => { const current = document.querySelector('[data-testid="unified-checkpoint"]'); return !current || current.getAttribute('data-checkpoint-id') !== previous; }, previousId);
+      for (let guard = 0; guard < 5; guard += 1) {
+        journey.push(...(await resolveOrientation(page)).map(item => `sum:${item.target}`));
+        if (await sum.count() && await sum.getAttribute('data-column') === String(step.column)) break;
+        assert.equal(await pendingCheckpoint(page), null, 'a pending checkpoint must be answered before leaving the column');
+        await advance(page);
       }
+      assert.equal(await sum.getAttribute('data-column'), String(step.column));
+      const pending = await pendingCheckpoint(page);
+      if (pending) {
+        assert.equal(pending.eventRef, `multiplication:sum:column${step.column}`);
+        assert.equal(await sum.getAttribute('data-total'), null, 'current partial-product sum remains concealed');
+        assert.equal(await page.locator(`[data-testid="final-total"] [data-position="${step.column}"][data-total-digit]`).count(), 0, 'the total digit is not written before the response');
+        const answered = await resolveEvent(page, { useHint: true });
+        const calculations = answered.filter(item => item.kind !== 'decision');
+        assert.equal(calculations.at(-1).answer, String(step.total), `sum column ${step.column}: total calculated by the learner`);
+        journey.push(...answered.map(item => `sum:${item.target}`));
+      }
+      assert.equal(await sum.getAttribute('data-total'), String(step.total));
+      assert.equal(await sum.getAttribute('data-written-digit'), String(step.writtenDigit));
+      assert.equal(await page.locator(`[data-testid="final-total"] [data-position="${step.column}"]`).innerText(), String(step.writtenDigit));
+      if (step.outgoingCarry > 0) assert.equal(await page.locator(`[data-testid="addition-carry-row"] [data-position="${step.column + 1}"]`).getAttribute('data-carry-value'), String(step.outgoingCarry));
       if (index === 1) await page.screenshot({ path: `${screenshotDir}/24x13-partial-product-addition-carry-447px.png`, fullPage: true });
+      if (await page.getByTestId('unified-primary-continue').count()) await page.getByTestId('unified-primary-continue').click();
     }
+    assert(journey.includes('sum:decision-start-column'), `the learner chooses where the addition starts: ${journey.join(', ')}`);
     if (await page.getByTestId('unified-complete').count() === 0 && await page.getByTestId('active-multiplication-sum').count() === 0) await advance(page);
     assert.equal(await page.getByTestId('multiplication-final-result').innerText(), '24 × 13 = 312');
     await page.close();
@@ -377,9 +413,10 @@ try {
     await openFirstCheckpoint(page, '105 × 4', 'guided');
     for (let index = 0; index < context.steps.length; index += 1) {
       const step = context.steps[index];
-      if (await page.getByTestId('unified-math-board').getAttribute('data-active-column') !== String(step.column)) await advance(page);
+      await enterColumn(page, step);
       assert.equal(await page.locator(`[data-testid="multiplicand-row"] [data-position="${step.column}"]`).getAttribute('data-digit-value'), String(step.digit));
-      await solveEventChecks(page, step, 4);
+      const answered = await solveEventChecks(page, step);
+      if (!answered.length) await advance(page);
       if (step.column === 1) {
         assert.equal(await page.locator('[data-testid="multiplicand-row"] [data-position="1"]').innerText(), '0');
         assert.equal(await page.locator('[data-testid="partial-product-0"] [data-position="1"]').innerText(), '2');
@@ -413,12 +450,11 @@ try {
     await page.screenshot({ path: `${screenshotDir}/126x5-explicit-guided-demonstration-390px.png`, fullPage: true });
     await page.getByRole('button', { name: 'J’ai compris, continuer' }).click();
     assert.match(await page.getByTestId('multiplication-assistance-mode').innerText(), /Pas à pas/);
-    const steps = multiplicationEventsFor(126, 5).steps;
-    for (const step of steps.slice(1)) {
-      if (await page.getByTestId('unified-math-board').getAttribute('data-active-column') !== String(step.column)) await advance(page);
-      await solveEventChecks(page, step, 5);
-    }
+    // Complete guidance from here on: the learner makes every remaining decision.
+    const remaining = await completeGuidedJourney(page);
+    assert(remaining.includes('decision-next-step') && remaining.includes('decision-missing-operation'), `complete guidance asks the remaining decisions: ${remaining.join(', ')}`);
     assert.equal(await page.getByTestId('unified-complete').count(), 1);
+    assert.equal(await page.getByTestId('multiplication-final-result').innerText(), '126 × 5 = 630');
     await page.close();
     console.log('PASS explicit demonstration, progressive support and new intensive checks for 126 × 5');
   }
@@ -427,12 +463,7 @@ try {
   {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
     await openFirstCheckpoint(page, '23 × 4', 'guided');
-    await page.getByLabel('Ta réponse').fill('12');
-    await page.getByRole('button', { name: 'Valider', exact: true }).click();
-    await advance(page);
-    await page.getByLabel('Ta réponse').fill('9');
-    await page.getByRole('button', { name: 'Valider', exact: true }).click();
-    await advance(page);
+    assert.deepEqual(await completeGuidedJourney(page), ['intermediate', 'decision-write-result', 'multiplication-fact', 'decision-missing-operation', 'carry-sum']);
     await page.getByRole('button', { name: 'Essayer seul', exact: true }).click();
     const transferExpression = await page.getByTestId('transfer-checkpoint').locator('h4').innerText();
     const match = transferExpression.match(/(\d+) × (\d+)/);
@@ -458,7 +489,8 @@ try {
     const page = await context.newPage();
     await openFirstCheckpoint(page, '126 × 5', mode);
     await page.screenshot({ path: `${screenshotDir}/126x5-${mode}-checkpoint-before-answer-1280px.png`, fullPage: true });
-    await solveEventChecks(page, multiplicationEventsFor(126, 5).steps[0], 5);
+    await resolveOrientation(page);
+    await solveEventChecks(page, multiplicationEventsFor(126, 5).steps[0]);
     await page.screenshot({ path: `${screenshotDir}/126x5-${mode}-checkpoint-after-answer-1280px.png`, fullPage: true });
     await context.close();
     console.log(`PASS recorded video for ${mode} assistance mode`);

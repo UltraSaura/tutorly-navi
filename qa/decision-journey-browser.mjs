@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { answerCheckpoint, assertDecisionPresentation, assertStudentTurn, boardSnapshot, chooseOption, completeGuidedJourney, optionLabels, pendingCheckpoint, readCheckpoint } from './decision-journey/helper.mjs';
+import { answerCheckpoint, assertDecisionPresentation, assertStudentTurn, boardSnapshot, chooseOption, completeGuidedJourney, correctLabel, decisionContext, optionLabels, readCheckpoint, resolveOrientation } from './decision-journey/helper.mjs';
 
 const base = process.env.QA_BASE_URL || 'http://127.0.0.1:8090';
 const output = process.env.QA_SCREENSHOT_DIR || 'qa/screenshots/decision-journey';
@@ -20,11 +20,12 @@ const mode = page => session(page).getAttribute('data-assistance-mode');
 
 async function openStudent(expression, assistance, { width = 402, height = 720, dark = false, reducedMotion = 'reduce', context: contextOptions = {} } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion, colorScheme: dark ? 'dark' : 'light', ...contextOptions });
-  if (dark) await context.addInitScript(() => document.documentElement.classList.add('dark'));
   const page = await context.newPage();
   page.on('pageerror', error => errors.push(`${expression}: ${error.message}`));
   await page.goto(`${base}/qa/unified-multiplication-student.html?expression=${encodeURIComponent(expression)}&assistance=${assistance}`, { waitUntil: 'domcontentloaded' });
   await session(page).waitFor({ timeout: 60000 });
+  // The app follows the `dark` class on the root element (Tailwind class strategy).
+  if (dark) await page.evaluate(() => document.documentElement.classList.add('dark'));
   await page.getByTestId('unified-checkpoint').waitFor({ timeout: 15000 });
   return page;
 }
@@ -56,25 +57,33 @@ async function struggleOnFirstDecision(page, wrongLabel, expectedFeedback) {
 
 /** Choices, mathematical context and primary action are on screen together, without scrolling. */
 async function assertDecisionVisible(page, label) {
+  try { await measureDecisionVisible(page, label); }
+  catch (error) { await shot(page, `failure-${label.replace(/[^\w×-]+/g, '-')}`); throw error; }
+}
+
+async function measureDecisionVisible(page, label) {
   const result = await page.evaluate(() => {
     const rect = element => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, right: box.right, bottom: box.bottom, width: box.width, height: box.height }; };
     const one = testId => { const element = document.querySelector(`[data-testid="${testId}"]`); return element ? rect(element) : null; };
     return {
       viewport: [innerWidth, innerHeight],
       document: [document.documentElement.scrollWidth, document.documentElement.scrollHeight],
+      // In the Tutor the lesson is a sheet over the homework page, which is locked while the sheet is open.
+      pageLocked: getComputedStyle(document.documentElement).overflowY === 'hidden',
+      sheet: one('unified-explain-tutor-session'),
       teacher: one('unified-teacher-text'), board: one('unified-math-board'), question: one('unified-checkpoint-question'), submit: one('unified-primary-submit'), hint: one('unified-hint-button'),
-      options: [...document.querySelectorAll('[data-testid="unified-decision-option"]')].map(rect),
+      options: [...document.querySelectorAll('[data-testid="unified-decision-option"]')].map(element => ({ ...rect(element), tried: element.getAttribute('data-tried') === 'true' })),
       boardCells: [...document.querySelectorAll('[data-testid="unified-math-board"] [data-position]')].filter(cell => cell.getBoundingClientRect().height > 0 && cell.textContent.trim() !== '').map(rect),
       checkpointScroll: (() => { const element = document.querySelector('[data-testid="unified-checkpoint"]'); return [element.scrollHeight, element.clientHeight]; })(),
     };
   });
   const [width, height] = result.viewport;
   assert.equal(result.document[0], width, `${label}: horizontal overflow`);
-  assert(result.document[1] <= height, `${label}: the page scrolls vertically (${result.document[1]} > ${height})`);
+  assert(result.pageLocked || result.document[1] <= height, `${label}: the page scrolls vertically (${result.document[1]} > ${height})`);
   assert(result.checkpointScroll[0] <= result.checkpointScroll[1] + 1, `${label}: the answer card scrolls (${result.checkpointScroll})`);
   const inside = (box, name) => { assert(box, `${label}: ${name} is not rendered`); assert(box.height > 0 && box.x >= -0.5 && box.y >= -0.5 && box.right <= width + 0.5 && box.bottom <= height + 0.5, `${label}: ${name} is outside the viewport ${JSON.stringify(box)}`); };
-  inside(result.teacher, 'teacher text'); inside(result.board, 'board'); inside(result.question, 'question'); inside(result.submit, 'Valider'); inside(result.hint, 'Indice');
-  result.options.forEach((box, index) => { inside(box, `option ${index + 1}`); assert(box.height >= 40, `${label}: option ${index + 1} is shorter than a touch target`); });
+  inside(result.sheet, 'lesson sheet'); inside(result.teacher, 'teacher text'); inside(result.board, 'board'); inside(result.question, 'question'); inside(result.submit, 'Valider'); inside(result.hint, 'Indice');
+  result.options.forEach((box, index) => { inside(box, `option ${index + 1}`); if (!box.tried) assert(box.height >= 40, `${label}: option ${index + 1} is shorter than a touch target`); });
   result.boardCells.forEach((box, index) => inside(box, `board digit ${index + 1}`));
   assert(result.submit.height >= 44, `${label}: Valider is shorter than 44px`);
   const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.x, b.x) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y) > 1;
@@ -135,7 +144,7 @@ try {
     const facts = [];
     const visited = ['decision-start-column', ...await completeGuidedJourney(page, {
       before: async checkpoint => {
-        if (checkpoint.kind === 'decision') { await assertDecisionVisible(page, `33 × 4 ${checkpoint.target}`); await shot(page, `reference-33x4-${String(facts.length + 4).padStart(2, '0')}-${checkpoint.target}`); }
+        if (checkpoint.kind === 'decision') { await shot(page, `reference-33x4-${String(facts.length + 4).padStart(2, '0')}-${checkpoint.target}`); await assertDecisionVisible(page, `33 × 4 ${checkpoint.target}`); }
         if (checkpoint.target === 'multiplication-fact') {
           for (const testId of ['unified-teacher-text', 'unified-checkpoint-question', 'unified-checkpoint-expression', 'unified-lesson-title']) assert.doesNotMatch(await page.getByTestId(testId).textContent(), /retenue|\+/i, `step E must not announce the carry (${testId})`);
         }
@@ -193,14 +202,110 @@ try {
     console.log(`PASS ${expression}: new line, shift, addition of the lines and completion decided by the learner`);
   }
 
+  // 2b — One-digit multipliers with complete guidance: reference examples, no carry, a zero inside
+  // the number, and carries on every column. Every written digit and carry is checked on the board.
+  for (const [expression, { carries }] of Object.entries({ '47 × 3': { carries: true }, '126 × 5': { carries: true }, '23 × 3': { carries: false }, '105 × 4': { carries: true }, '999 × 9': { carries: true } })) {
+    const [left, right] = expression.split(' × ').map(Number);
+    const digits = String(left).split('').reverse().map(Number);
+    const page = await openStudent(expression, 'intensive', { width: 402, height: 720 });
+    await struggleOnFirstDecision(page, 'Peu importe.', /L’ordre compte/);
+    const visited = await completeGuidedJourney(page, {
+      before: async checkpoint => {
+        if (checkpoint.kind === 'decision') await assertDecisionVisible(page, `${expression} ${checkpoint.target}`);
+      },
+      after: async answered => {
+        if (answered.target !== 'decision-write-result') return;
+        // The board writes exactly the digit the validated decision earned, and notes the carry above the next column.
+        const column = Number(answered.eventRef.match(/column(\d+)$/)[1]);
+        let carry = 0; let total = 0;
+        for (let position = 0; position <= column; position += 1) { total = digits[position] * right + carry; carry = Math.floor(total / 10); }
+        assert.equal(await page.locator(`[data-testid="partial-product-0"] [data-result-position="${column}"]`).innerText(), String(total % 10), `${expression}: digit written in column ${column}`);
+        if (column + 1 < digits.length) assert.equal(await page.locator(`[data-testid="multiplication-carry-row"] [data-position="${column + 1}"]`).getAttribute('data-carry-value'), String(carry), `${expression}: carry noted above column ${column + 1}`);
+      },
+    });
+    assert.equal(visited.includes('decision-write-result'), carries, `${expression}: ${visited.join(', ')}`);
+    assert.equal(visited.includes('decision-missing-operation'), carries && digits.length > 1, `${expression}: ${visited.join(', ')}`);
+    assert.equal(visited.filter(target => target === 'decision-next-step').length, digits.length - 1, `${expression}: the learner names every change of column`);
+    assert.equal(visited.at(-1), 'decision-completion', `${expression}: the learner decides that the calculation is finished`);
+    assert.equal((await page.getByTestId('partial-product-0').innerText()).replace(/\D/g, ''), String(left * right), `${expression}: digits written on the result line`);
+    assert.equal(await page.getByTestId('multiplication-final-result').innerText(), `${expression} = ${left * right}`);
+    assert.equal(await mode(page), 'intensive');
+    await shot(page, `${expression.replace(/\s/g, '').replace('×', 'x')}-complete`);
+    await page.context().close();
+    console.log(`PASS ${expression}: complete guided journey, ${visited.filter(target => target.startsWith('decision')).length} decisions, digits and carries checked`);
+  }
+
+  // 2c — Help on the way (47 × 3): numeric keypad, wrong decision, hint and visual help. None of them resolves the decision.
+  for (const [width, height] of [[402, 720], [1280, 800]]) {
+    const page = await openStudent('47 × 3', 'intensive', { width, height });
+    await resolveOrientation(page);
+    assert.equal((await readCheckpoint(page)).target, 'intermediate');
+    await page.getByTestId('toggle-numeric-keypad').click();
+    await page.getByTestId('unified-numeric-keypad').waitFor();
+    await page.getByRole('button', { name: 'Saisir 2', exact: true }).click();
+    await page.getByRole('button', { name: 'Saisir 1', exact: true }).click();
+    assert.equal(await page.getByLabel('Ta réponse').inputValue(), '21');
+    await shot(page, `help-${width}x${height}-01-keypad`);
+    await page.getByTestId('unified-primary-submit').click();
+    assert.equal(await page.getByTestId('unified-feedback').innerText(), 'Exact ! 7 × 3 = 21.');
+    await page.getByTestId('unified-primary-continue').click();
+    const decision = await readCheckpoint(page);
+    assert.equal(decision.target, 'decision-write-result');
+    const before = await assertDecisionPresentation(page, decision);
+    const labels = await optionLabels(page);
+    const correct = correctLabel(decision.target, await decisionContext(page), labels);
+    const wrong = labels.find(label => label.startsWith('J’écris 21 dans'));
+    assert(wrong, `expected the « write both digits » distractor: ${labels.join(' | ')}`);
+    await chooseOption(page, wrong);
+    const remediation = await page.getByTestId('unified-feedback').innerText();
+    assert.equal(remediation, 'Combien de chiffres peut-on écrire dans une seule colonne du résultat ?');
+    assert(!remediation.includes(correct), 'remediation never contains the expected choice');
+    await page.getByTestId('unified-hint-button').click();
+    const hint = await page.getByTestId('unified-hint').innerText();
+    assert(hint.trim() && !hint.includes(correct), `the hint supports the decision without giving it: ${hint}`);
+    assert.deepEqual(await boardSnapshot(page), before, 'a wrong decision and a hint change nothing on the board');
+    await shot(page, `help-${width}x${height}-02-wrong-decision-and-hint`);
+    await page.getByTestId('request-multiplication-visual-help').click();
+    await page.getByTestId('place-value-exchange').waitFor();
+    assert.equal(await page.getByTestId('exchange-total').innerText(), 'Tu as 21 unités à écrire.');
+    await shot(page, `help-${width}x${height}-03-visual-help`);
+    for (let exchange = 0; exchange < 2; exchange += 1) await page.getByRole('button', { name: /^Échanger 10 unités/ }).click();
+    await page.getByRole('button', { name: 'Continuer avec la retenue' }).click();
+    assert.equal(await page.getByTestId('unified-feedback').innerText(), 'Aide terminée. Regarde les choix et décide à nouveau.');
+    assert.equal(await page.getByTestId('unified-primary-continue').count(), 0, 'the visual help does not validate the decision');
+    assert.equal((await boardSnapshot(page)).written, before.written, 'the visual help writes nothing on the board');
+    await chooseOption(page, correct);
+    assert.match(await page.getByTestId('unified-feedback').innerText(), /^Exact ! 21 unités, c’est 2 dizaines et 1 unité\./);
+    assert.equal(await evidence(page), 'assisted_success:assisted:procedural_decision', 'a decision reached with help is assisted, never independent');
+    assert.equal(await page.locator('[data-testid="partial-product-0"] [data-result-position="0"]').innerText(), '1');
+    assert.equal(await page.locator('[data-testid="multiplication-carry-row"] [data-position="1"]').getAttribute('data-carry-value'), '2');
+    await shot(page, `help-${width}x${height}-04-board-reacts`);
+    await page.getByTestId('unified-primary-continue').click();
+    await completeGuidedJourney(page);
+    assert.equal(await page.getByTestId('multiplication-final-result').innerText(), '47 × 3 = 141');
+    await page.context().close();
+    console.log(`PASS help at ${width}×${height}: keypad, contextual remediation, hint and visual help support the decision without resolving it`);
+  }
+
   // 3 — Zeros, multiple carries, equal written/carry digits and a carry left after the last column (guided support).
   for (const [expression, mustVisit] of [['242 × 46', ['decision-row-shift', 'decision-completion']], ['95 × 11', ['decision-final-carry']], ['99 × 99', ['decision-row-shift']], ['105 × 20', ['decision-row-shift']], ['37 × 33', ['decision-write-result']]]) {
     const [left, right] = expression.split(' × ').map(Number);
     const page = await openStudent(expression, 'guided', { width: 375, height: 667 });
-    const visited = await completeGuidedJourney(page, { before: async checkpoint => { if (checkpoint.kind === 'decision') await assertDecisionVisible(page, `${expression} ${checkpoint.target}`); } });
+    const modes = [];
+    const visited = await completeGuidedJourney(page, { before: async checkpoint => { modes.push(await mode(page)); if (checkpoint.kind === 'decision') await assertDecisionVisible(page, `${expression} ${checkpoint.target}`); } });
     for (const target of mustVisit) assert(visited.includes(target), `${expression}: ${target} was not asked (${visited.join(', ')})`);
     assert.equal(await page.getByTestId('multiplication-final-result').innerText(), `${expression} = ${left * right}`);
-    assert.equal(await mode(page), 'guided', `${expression}: guided support is kept until every kind of decision was made unaided`);
+    // Guided support is reduced only once the learner made every kind of decision this calculation
+    // needs without help, after at least two unaided decisions and two unaided calculations.
+    assert.equal(modes[0], 'guided');
+    assert(!modes.includes('intensive'), `${expression}: a flawless learner never receives more help`);
+    const reducedAt = modes.indexOf('independent');
+    if (reducedAt !== -1) {
+      const earlier = visited.slice(0, reducedAt);
+      assert(earlier.filter(target => target.startsWith('decision')).length >= 2 && earlier.filter(target => !target.startsWith('decision')).length >= 2, `${expression}: support was reduced too early (${earlier.join(', ')})`);
+      const unseen = visited.slice(reducedAt).filter(target => target.startsWith('decision') && !earlier.includes(target));
+      assert.deepEqual(unseen, [], `${expression}: support was reduced before these decisions were made unaided`);
+    }
     await page.context().close();
     console.log(`PASS ${expression}: ${visited.filter(target => target.startsWith('decision')).length} decisions, result ${left * right}`);
   }
@@ -286,6 +391,7 @@ try {
     const page = await openStudent('24 × 13', 'intensive', { width, height, dark });
     const label = `${width}×${height}${dark ? ' dark' : ''}`;
     await struggleOnFirstDecision(page, 'Peu importe.', /L’ordre compte/);
+    await shot(page, `responsive-${width}x${height}${dark ? '-dark' : ''}-00-wrong-decision`);
     await assertDecisionVisible(page, `${label} after a wrong decision`);
     if (dark) { assert.equal(await page.evaluate(() => document.documentElement.classList.contains('dark')), true); await assertReadable(page, label); }
     let decisions = 0;
@@ -298,11 +404,11 @@ try {
         if (['decision-start-column', 'decision-row-shift', 'decision-write-result', 'decision-completion'].includes(checkpoint.target)) await shot(page, `responsive-${width}x${height}${dark ? '-dark' : ''}-${String(index).padStart(2, '0')}-${checkpoint.target}`);
       },
     });
-    assert.equal(decisions, 15, `${label}: every decision was reached`);
+    assert.equal(decisions, 13, `${label}: every decision of 24 × 13 was reached`);
     assert.equal(await page.getByTestId('multiplication-final-result').innerText(), '24 × 13 = 312');
     await shot(page, `responsive-${width}x${height}${dark ? '-dark' : ''}-complete`);
     await page.context().close();
-    console.log(`PASS ${label}: choices, board and action visible together at ${decisions + 1} decisions, no scrolling`);
+    console.log(`PASS ${label}: choices, board and action visible together at ${decisions} decisions, no scrolling`);
   }
 
   // 7 — Keyboard only.

@@ -718,14 +718,70 @@
   }
 }
 
-@media (max-width: 767px) and (max-height: 620px) {
-  /* The teacher's sentence states the situation; its label gives its height to the choices. */
+@media (max-width: 767px) and (max-height: 760px) {
+  /* The teacher's sentence states the situation; its label gives its height to the choices
+     (two choices that wrap would otherwise push the primary action off a 402×720 screen). */
   [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-teacher-card > div:first-child {
     display: none;
   }
 
+  /* Three choices that each wrap: « À toi ! » moves beside the question instead of using a row. */
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-checkpoint > div:first-child {
+    display: none;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-turn-inline {
+    display: inline;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] [data-testid="unified-math-board"] {
+    padding: 4px;
+  }
+}
+
+@media (max-width: 767px) and (max-height: 620px) {
   [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-checkpoint form {
     margin-top: 4px;
+  }
+
+  /* The screen title already says « À toi de décider » and the board shows both factors:
+     while multiplying, the board's own header gives its height to the choices. (While adding
+     the lines the factors are hidden, so the header stays to name the calculation.) */
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] [data-testid="unified-math-board"]:not([data-phase="sum"]) > div:first-child {
+    display: none;
+  }
+
+  [data-testid="unified-explain-tutor-session"] .unified-decision-options {
+    gap: 3px;
+  }
+
+  /* Smallest phones: a choice already tried can no longer be touched, so it shrinks to a
+     reminder and the correction takes its height; the action row stays on screen. */
+  [data-testid="unified-explain-tutor-session"] .unified-decision-options label {
+    min-height: 40px;
+    padding-block: 2px;
+    line-height: 1.05rem;
+  }
+
+  [data-testid="unified-explain-tutor-session"] .unified-decision-options label[data-tried="true"] {
+    min-height: 22px;
+    padding-block: 1px;
+    font-size: 12px;
+    line-height: 1rem;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-checkpoint > div[aria-live="polite"] {
+    padding-top: 2px;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-checkpoint-actions {
+    padding-top: 0;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] [data-testid="unified-feedback"],
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] [data-testid="unified-hint"] {
+    font-size: 13px;
+    line-height: 1rem;
   }
 }
 
