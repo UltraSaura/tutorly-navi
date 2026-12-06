@@ -32,6 +32,9 @@ export default defineConfig(async (environment) => {
       },
     },
     preview: { host: '127.0.0.1', port: 8090, strictPort: true },
+    // Fixture-only compilation retains the existing development eligibility gate.
+    // The production application config and preview-host allowlist are untouched.
+    define: { 'import.meta.env.DEV': 'true' },
     resolve: {
       alias: [
         { find: '@/integrations/supabase/client', replacement: stubs },
