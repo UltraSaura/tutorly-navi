@@ -151,13 +151,15 @@ jobs:
         env:
           VITE_UNIFIED_TUTOR_EXPLAIN_ENABLED: 'true'
         run: |
-          npx vite --config qa/tutor-entry.vite.config.ts > /tmp/tutor-entry-vite.log 2>&1 &
+          npx vite build --config qa/tutor-entry.vite.config.ts
+          npx vite preview --config qa/tutor-entry.vite.config.ts > /tmp/tutor-entry-vite.log 2>&1 &
           tutor_server_pid=$!
           trap 'kill "$tutor_server_pid" || true' EXIT
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8090/qa/tutor-entry.html > /dev/null; then break; fi
             sleep 2
           done
+          curl -fsS http://127.0.0.1:8090/qa/tutor-entry.html > /dev/null
           QA_BASE_URL=http://127.0.0.1:8090 node qa/tutor-entry-browser.mjs
           QA_BASE_URL=http://127.0.0.1:8090 node qa/unified-explain-mobile-browser.mjs
           QA_BASE_URL=http://127.0.0.1:8090 node qa/decision-journey-browser.mjs
