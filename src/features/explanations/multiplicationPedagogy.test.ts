@@ -28,6 +28,13 @@ describe('natural multiplication teaching', () => {
     expect(multiplicationRemediation(target, '12')).toContain('retenue');
     expect(multiplicationRemediation(target, '7')).toContain('groupes égaux');
   });
+  it('uses the actual operands to teach equal groups after a calculation error', () => {
+    const checkpoint = buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 4), 'guided').find(c => c.target === 'intermediate')!;
+    const text = multiplicationRemediation(checkpoint, '10');
+    expect(text).toContain('4 groupes de 3');
+    expect(text).not.toContain('12');
+    expect(multiplicationConceptIntro(33, 4, 'CM1', 'guided')).toContain('4 boîtes de 33 crayons');
+  });
   it('explains the meaning of a retained quantity and a positional decision', () => {
     const checkpoints = buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 4), 'intensive');
     const write = checkpoints.find(c => c.target === 'decision-write-result')!;
