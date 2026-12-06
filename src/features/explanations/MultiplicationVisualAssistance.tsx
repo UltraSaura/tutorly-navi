@@ -64,7 +64,9 @@ export function MultiplicationVisualAssistance({
 
   const checkNumeric = (expected: number, target: MultiplicationCheckpointTarget, completesPrimary: boolean) => {
     if (answer.trim() !== String(expected)) {
-      setFeedback('Recompte les éléments visibles, puis vérifie la colonne concernée.');
+      setFeedback(kind === 'groups' && stage === 'groups'
+        ? `Chaque groupe contient ${step.multiplicandDigit} objets. Compte le premier groupe, puis ajoute la même quantité pour chacun des groupes suivants. Si tu hésites, pointe les objets un par un.`
+        : 'Recompte les éléments visibles, puis vérifie la colonne concernée.');
       return;
     }
     setFeedback(null);
@@ -124,7 +126,8 @@ export function MultiplicationVisualAssistance({
     {!kind && showMenu()}
 
     {kind === 'groups' && <div className="space-y-3" data-testid="equal-groups-remediation">
-      <p className="text-sm">Ajoute un groupe de {step.multiplicandDigit} objets à la fois. Chaque rangée représente un groupe égal.</p>
+      <p className="text-sm">Multiplier, c’est réunir des groupes de même taille. Construis {step.multiplierDigit} groupes de {step.multiplicandDigit} objets, puis compte-les.</p>
+      <p className="text-xs text-muted-foreground" data-testid="equal-groups-progress" aria-live="polite">{shownGroups} / {step.multiplierDigit} groupes construits</p>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" aria-label={`${shownGroups} groupes visibles sur ${step.multiplierDigit}`}>
         {Array.from({ length: shownGroups }, (_, group) => <div key={group} className="flex min-h-14 flex-wrap items-center justify-center gap-1 rounded-lg border border-emerald-300 bg-white p-2" aria-label={`Groupe ${group + 1}`}>
           {Array.from({ length: step.multiplicandDigit }, (_, item) => <span key={item} className="h-3.5 w-3.5 rounded-full border border-emerald-500 bg-emerald-300" aria-hidden="true" />)}
