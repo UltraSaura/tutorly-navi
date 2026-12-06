@@ -17,6 +17,8 @@ function answerFor(question) {
   if (multiply) return Number(multiply[1]) * Number(multiply[2]) + Number(multiply[3] || 0);
   const add = question.match(/Additionne ([\d, et]+?)(?:, puis ajoute la retenue (\d+))?\./i);
   if (add) return (add[1].match(/\d+/g) || []).reduce((total, digit) => total + Number(digit), Number(add[2] || 0));
+  const subtract = question.match(/Calcule (\d+) moins (\d+)/i);
+  if (subtract) return Number(subtract[1]) - Number(subtract[2]);
   const arithmetic = question.match(/Combien font (\d+)\s*([×+−-])\s*(\d+)(?:\s*\+\s*(\d+))?/i);
   const afterExchange = question.match(/combien font (\d+)\s*([×+−-])\s*(\d+)/i);
   const match = arithmetic || afterExchange;

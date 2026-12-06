@@ -18,3 +18,4 @@
 - Presentation states (observe/interact/feedback/progress) are derived from the session, never stored in the mathematical engines; a new domain reuses `derivePresentation` rather than adding its own labels.
 - A validated-answer message starts with "Correct", "Exact" or "Bravo" (`isCorrectFeedback`), because the session unlocks "Continuer" from it; corrective messages must not.
 - Corrective feedback names a mistake only when the answer establishes it and never contains the expected answer; the dialogue tests enforce both.
+- Column addition/subtraction dialogue takes the whole engine (`left` and `steps`), not one step, because an exchange through an empty column is only visible across steps.

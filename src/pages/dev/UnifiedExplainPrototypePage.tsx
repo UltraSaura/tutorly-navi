@@ -27,7 +27,7 @@ import { resolveLibraryFirstExample, retrieveApprovedUnifiedFractionAdditionArti
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum, type StepNarration } from '@/features/explanations/unifiedTeachingNarration';
 import { buildMultiplicationCheckpoints, checkpointFeedback, classifyMultiplicationResponse, chooseInitialMultiplicationAssistance, chooseMultiplicationTransfer, decreaseMultiplicationAssistance, increaseMultiplicationAssistance, normalizeCheckpointAnswer, type MultiplicationAssistanceMode, type MultiplicationCheckpoint } from '@/features/explanations/multiplicationCheckpointEngine';
-import { derivePresentation, isCorrectFeedback, multiplicationCompletionPraise, multiplicationConsequence, multiplicationExpression, multiplicationInstruction, multiplicationLead, multiplicationWriteAction, STUDENT_TURN_LABEL, sumConsequence, sumExpression, sumInstruction, sumLead, sumWriteAction } from '@/features/explanations/teacherDialogue';
+import { columnCompletionPraise, columnConsequence, columnDemonstration, columnExpression, columnInstruction, columnLead, columnRetryFeedback, columnWriteAction, divisionConsequence, derivePresentation, isCorrectFeedback, multiplicationCompletionPraise, multiplicationConsequence, multiplicationExpression, multiplicationInstruction, multiplicationLead, multiplicationWriteAction, STUDENT_TURN_LABEL, sumConsequence, sumExpression, sumInstruction, sumLead, sumWriteAction } from '@/features/explanations/teacherDialogue';
 import { createLearningSessionId, getLearningEvidenceSummary, recordLearningEvidence } from '@/services/learningEvidence';
 import { getObjectiveMasterySnapshot } from '@/lib/mastery';
 
@@ -173,8 +173,8 @@ function UnifiedMathBoard({ engine, event, expression, revealCheckpoint, checkpo
 
   return <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 shadow-inner dark:border-sky-900 dark:bg-sky-950/30" data-testid="unified-math-board"><div className="mb-3 flex items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-sky-800 dark:text-sky-200"><span>{event.kind === 'sum' ? 'Addition des produits' : active ? 'Calcul de la colonne active' : event.kind === 'complete' ? 'Calcul terminé' : 'Préparation'}</span><span>{expression}</span></div><div className="mx-auto max-w-sm overflow-hidden rounded-xl bg-white px-3 py-5 shadow-sm dark:bg-slate-950 sm:px-5">
     <div className="grid gap-1 text-center font-mono text-sm font-bold text-slate-600 dark:text-slate-300" style={gridStyle} data-testid="carry-row"><span />{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const value = carryMap.get(position); return cell(position, value ?? '', value && activeColumn === position ? 'bg-amber-100 text-amber-900' : ''); })}</div>
-    <div className="grid gap-1 text-center font-mono text-2xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} data-testid="multiplicand-row"><span />{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const digit = leftDigits[leftDigits.length - 1 - position]; return cell(position, digit ?? '', activeColumn === position ? 'bg-amber-100 text-amber-950' : '', activeColumn === position); })}</div>
-    <div className="grid gap-1 text-center font-mono text-2xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} data-testid="multiplier-row"><span className="text-xl font-sans font-normal text-slate-500">{operator}</span>{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const digit = rightDigits[rightDigits.length - 1 - position]; return cell(position, digit ?? '', activeColumn === position ? 'bg-amber-100 text-amber-950' : '', activeColumn === position); })}</div>
+    <div className="grid gap-1 text-center font-mono text-2xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} data-testid="multiplicand-row"><span />{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const digit = leftDigits[position]; return cell(position, digit ?? '', activeColumn === position ? 'bg-amber-100 text-amber-950' : '', activeColumn === position); })}</div>
+    <div className="grid gap-1 text-center font-mono text-2xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} data-testid="multiplier-row"><span className="text-xl font-sans font-normal text-slate-500">{operator}</span>{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const digit = rightDigits[position]; return cell(position, digit ?? '', activeColumn === position ? 'bg-amber-100 text-amber-950' : '', activeColumn === position); })}</div>
     <div className="my-2 border-t-2 border-slate-400 dark:border-slate-600" />
     <div className="space-y-1" data-testid="partial-products">{partialRows.map(row => <div className="grid gap-1 text-center font-mono text-xl font-bold text-slate-900 dark:text-slate-100" style={gridStyle} key={row.row} data-testid={`partial-product-${row.row}`}><span className="text-xs font-sans text-slate-400">{row.row > 0 ? '+' : ''}</span>{Array.from({ length: columns }, (_, index) => { const position = columns - index - 1; const isCurrent = activeColumnStep?.column === position; return cell(position, row.digits[position] ?? '', isCurrent ? 'bg-emerald-100 text-emerald-900' : ''); })}</div>)}</div>
     {event.kind === 'complete' && <p className="mt-3 text-center text-sm font-medium text-emerald-800 dark:text-emerald-200">{expression} = {engine.result}</p>}
@@ -387,8 +387,17 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
     : dialogueSumStep
       ? checkpointAnswered ? sumWriteAction(dialogueSumStep) : sumLead(dialogueSumStep)
       : null;
-  const dialogueInstruction = dialogueDigitStep ? multiplicationInstruction(dialogueDigitStep) : dialogueSumStep ? sumInstruction(dialogueSumStep) : null;
-  const dialogueExpression = dialogueDigitStep ? multiplicationExpression(dialogueDigitStep) : dialogueSumStep ? sumExpression(dialogueSumStep) : null;
+  const columnOperation = engine.operation === 'addition' || engine.operation === 'subtraction' ? engine.operation : null;
+  const dialogueColumnStep = columnOperation ? columnStep : null;
+  const columnEngine = engine.operation === 'addition' || engine.operation === 'subtraction' ? engine : { left: engine.left, steps: [] };
+  const dialogueInstruction = dialogueDigitStep ? multiplicationInstruction(dialogueDigitStep) : dialogueSumStep ? sumInstruction(dialogueSumStep) : dialogueColumnStep && columnOperation ? columnInstruction(columnOperation, dialogueColumnStep) : null;
+  const dialogueExpression = dialogueDigitStep ? multiplicationExpression(dialogueDigitStep) : dialogueSumStep ? sumExpression(dialogueSumStep) : dialogueColumnStep && columnOperation && checkpoint ? columnExpression(columnOperation, dialogueColumnStep) : null;
+  // Addition and subtraction: the teacher points, the learner acts, then the teacher says what is written.
+  const columnTeacherLine = dialogueColumnStep && columnOperation
+    ? checkpoint
+      ? checkpointRevealed ? columnWriteAction(columnOperation, dialogueColumnStep) : columnLead(columnOperation, dialogueColumnStep, columnEngine)
+      : columnDemonstration(columnOperation, dialogueColumnStep, columnEngine)
+    : null;
   const activePlace = multiplicationStep ? ['unités', 'dizaines', 'centaines', 'milliers', 'dizaines de milliers'][multiplicationStep.multiplicandColumn] ?? 'unités' : null;
   const title = transferStarted && transferTask ? 'À toi de transférer la méthode' : event.kind === 'intro' ? 'Regardons un exemple différent' : event.kind === 'complete' ? 'Méthode terminée' : event.kind === 'sum' ? 'Additionnons les produits partiels' : engine.operation === 'division' ? divisionStage === 'consider' ? 'Réunissons les chiffres nécessaires' : divisionStage === 'bring-down' ? 'Abaisser le chiffre suivant' : divisionStage === 'checkpoint' ? 'À toi de trouver le quotient' : 'Construisons la division' : activePlace ? (multiplicationStep && multiplicationStep.multiplicandColumn > 0 ? `Passons aux ${activePlace}` : `Commençons par les ${activePlace}`) : engine.operation === 'addition' ? 'Additionnons les nombres' : 'Soustrayons les nombres';
   const arithmeticOperation = engine.operation === 'multiplication' || engine.operation === 'addition' || engine.operation === 'subtraction' ? engine.operation : null;
@@ -400,12 +409,12 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       ? (artifactUsable && authoredEvent?.explanation && (checkpointRevealed || authoredEvent.question) && pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints[0]?.id
         ? authoredEvent.explanation
         : dialogueTeacherLine ?? pendingMultiplicationCheckpoint.guidance)
-      : authoredEvent?.explanation ?? (checkpoint && !checkpointRevealed && stepNarration?.checkpointExplanation
+      : authoredEvent?.explanation ?? columnTeacherLine ?? (checkpoint && !checkpointRevealed && stepNarration?.checkpointExplanation
       ? stepNarration.checkpointExplanation
       : event.kind === 'intro' && arithmeticOperation
       ? narrateArithmeticIntro(selectedExpression, arithmeticOperation)
       : event.kind === 'complete' && arithmeticOperation
-        ? `${multiplicationEngine ? `${multiplicationCompletionPraise(multiplicationEngine.digitSteps)} ` : ''}${narrateArithmeticCompletion(selectedExpression, engine.result, arithmeticOperation)}`
+        ? `${multiplicationEngine ? `${multiplicationCompletionPraise(multiplicationEngine.digitSteps)} ` : engine.operation === 'addition' || engine.operation === 'subtraction' ? `${columnCompletionPraise(engine.operation, engine.steps)} ` : ''}${narrateArithmeticCompletion(selectedExpression, engine.result, arithmeticOperation)}`
         : stepNarration?.explanation ?? '');
   const checkpointQuestion = isDivision && divisionStep
     ? `Combien de groupes de ${engine.right} peux-tu faire avec ${divisionStep.partialDividend} sans dépasser cette quantité ?`
@@ -413,7 +422,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       ? pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints[0]?.id && artifactUsable && authoredEvent?.question
         ? authoredEvent.question
         : dialogueInstruction ?? pendingMultiplicationCheckpoint.question
-      : authoredEvent?.question ?? stepNarration?.question ?? '';
+      : authoredEvent?.question ?? (dialogueColumnStep ? dialogueInstruction : null) ?? stepNarration?.question ?? '';
   const hints = isDivision && divisionStep
     ? divisionHints(divisionStep, engine.right)
     : pendingMultiplicationCheckpoint
@@ -456,7 +465,11 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
         : pendingMultiplicationCheckpoint?.target === 'addition-total' && pendingMultiplicationCheckpoint.sumStep
           ? sumConsequence(pendingMultiplicationCheckpoint.sumStep)
           : null;
-      setFeedback(consequence ?? (isDivision ? 'Correct. Tu as trouvé la quantité à donner à chaque part.' : `Correct : ${expected}. On peut continuer.`));
+      setFeedback(consequence ?? (engine.operation === 'division' && divisionStep
+        ? divisionConsequence(divisionStep, engine.right)
+        : columnStep && (engine.operation === 'addition' || engine.operation === 'subtraction')
+          ? columnConsequence(engine.operation, columnStep)
+          : `Correct : ${expected}. On peut continuer.`));
       setPaused(false);
       if (pendingMultiplicationCheckpoint) {
         setCheckpointAwaitingContinue(pendingMultiplicationCheckpoint);
@@ -519,7 +532,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
         : Number.isFinite(guess) && Number.isFinite(numericExpected) && guess > numericExpected
           ? remediation?.tooHigh
           : remediation?.incorrect;
-      setFeedback(targeted ?? (Number.isFinite(guess) && Number.isFinite(numericExpected) && guess < numericExpected
+      setFeedback(targeted ?? (columnStep && (engine.operation === 'addition' || engine.operation === 'subtraction') ? columnRetryFeedback(engine.operation, columnStep, input) : Number.isFinite(guess) && Number.isFinite(numericExpected) && guess < numericExpected
         ? `Le résultat est trop petit. Reprends ${checkpointQuestion.toLowerCase()}`
         : Number.isFinite(guess) && Number.isFinite(numericExpected) && guess > numericExpected
           ? `Le résultat est trop grand. Reprends ${checkpointQuestion.toLowerCase()}`

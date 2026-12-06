@@ -71,6 +71,8 @@
 - [x] Presentation states (Regarde / À toi ! / Bien joué · Réessayons ensemble / Continuons) derived from the session and shown with an icon and text.
 - [x] Multiplication: contextual teacher lines, named student action, place-value consequence after a validated answer, targeted or neutral retry feedback, completion praise — all generated from engine steps; authored artifacts keep priority.
 - [x] Dialogue unit tests, five multiplication/Tutor browser suites and a phone-size student journey (47 × 3) pass.
-- [ ] Extend the same dialogue to addition, subtraction, division, fractions, algebra, functions and geometry sessions (they still use their previous wording; only the shared state cue applies to addition/subtraction/division).
+- [x] Addition and subtraction: contextual lead (carry reminder, exchange explained, exchange through an empty column), named action, integrated expression, place-value consequence, established-mistake or neutral retry feedback, completion praise; watched columns show the calculation with what is written. Division: validated-answer feedback states the product and what is left. 1478 Vitest, six browser suites and a phone-size subtraction journey (326 − 157) pass.
+- [x] Fixed the column board showing the digits of addition/subtraction operands in reverse order.
+- [ ] Extend the same dialogue to fractions, decimals, algebra, functions and geometry sessions (separate session components with their own wording); addition/subtraction still ask the learner only at the units column.
 - [ ] Signed-in Tutor acceptance with a real CM1 learner (blocked: no test session on this external Supabase project).
 - [ ] Unify the teacher card and answer card into one canvas (needs the "Premium Unified Mathematical Canvas" brief, which is not in this project).
