@@ -502,8 +502,14 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
     setAssistanceMode('intensive');
     setSuccessfulCheckpointStreak(0);
     setCheckpointAwaitingContinue(null);
+    setAnswer('');
+    setHintLevel(0);
+    setTriedOptions([]);
+    setAttempts(0);
     setKeypadOpen(false);
     setDemonstrationRevealed(false);
+    setShowMultiplicationAssistance(false);
+    setSuggestedMultiplicationAssistance(undefined);
     setGuided(false);
     setFeedback('Tu as vu la démonstration. Essaie maintenant la prochaine petite étape.');
     setPaused(false);
