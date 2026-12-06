@@ -707,7 +707,16 @@ try {
     await stopAutoplay(page);
     await page.getByTestId('request-multiplication-visual-help').click();
     await page.getByRole('button', { name: 'Voir les groupes égaux' }).click();
-    for (let group = 1; group <= 4; group += 1) await page.getByRole('button', { name: `Ajouter le groupe ${group}` }).click();
+    for (let group = 1; group <= 4; group += 1) {
+      await page.getByRole('button', { name: `Ajouter le groupe ${group}` }).click();
+      assert.equal(await page.getByTestId('equal-groups-progress').innerText(), `${group} / 4 groupes construits`);
+    }
+    await page.getByLabel('Nombre total dans les groupes').fill('7');
+    await page.getByRole('button', { name: 'Vérifier' }).click();
+    const groupsFeedback = page.getByTestId('multiplication-visual-assistance').getByRole('status');
+    assert.match(await groupsFeedback.innerText(), /Chaque groupe contient 3 objets/);
+    assert.doesNotMatch(await groupsFeedback.innerText(), /\b12\b/);
+    assert.equal(await page.getByTestId('place-value-exchange').count(), 0, 'wrong group total must not advance the visual activity');
     await page.screenshot({ path: `${dir}/phase10c3d-equal-groups-390.png`, fullPage: true });
     await page.getByLabel('Nombre total dans les groupes').fill('12');
     await page.getByRole('button', { name: 'Vérifier' }).click();
