@@ -15,6 +15,21 @@ try {
       const errors = [];
       const consoleErrors = [];
       const navigations = [];
+      const documents = [];
+      const lifecycle = [];
+      await page.exposeBinding('__qaLifecycle', (_source, event) => lifecycle.push(event));
+      await page.addInitScript(() => {
+        window.__qaDocumentIdentity = crypto.randomUUID();
+        document.addEventListener('submit', event => {
+          window.__qaLifecycle({ kind: 'submit', action: event.target.action, submitter: event.submitter?.outerHTML });
+        }, true);
+        window.addEventListener('pagehide', () => window.__qaLifecycle({ kind: 'pagehide', identity: window.__qaDocumentIdentity }));
+      });
+      page.on('request', request => {
+        if (request.isNavigationRequest() && request.frame() === page.mainFrame()) {
+          documents.push({ url: request.url(), method: request.method() });
+        }
+      });
       page.on('framenavigated', frame => {
         if (frame === page.mainFrame()) navigations.push(frame.url());
       });
@@ -22,20 +37,16 @@ try {
       page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
       try {
         await page.goto(`${base}/qa/tutor-entry.html?flow=${flow}&answer=${answer}`, { waitUntil: 'networkidle' });
+        const initialDocument = await page.evaluate(() => window.__qaDocumentIdentity);
         if (flow === 'simple') {
           await page.getByRole('button', { name: "Afficher l'explication" }).click();
         } else {
           await page.getByRole('button', { name: 'Explication question a' }).click();
         }
         const route = page.getByTestId('unified-tutor-explanation-routing');
-        try {
-          await route.waitFor({ timeout: 30000 });
-        } catch {
-          await page.screenshot({ path: `${screenshotDir}/failure-${flow}-${answer}.png`, fullPage: true });
-          await context.tracing.stop({ path: `${screenshotDir}/trace-${flow}-${answer}.zip` });
-          throw new Error(`Tutor route missing for ${flow}/${answer}. Page errors: ${errors.join(' | ')}. Console errors: ${consoleErrors.join(' | ')}. Main-frame navigations: ${JSON.stringify(navigations)}. Body: ${(await page.locator('body').innerText()).slice(0, 1200)}`);
-        }
-        assert.equal(navigations.length, 1, `Tutor entry must not reload the document: ${JSON.stringify(navigations)}`);
+        await route.waitFor({ timeout: 30000 });
+        assert.equal(await page.evaluate(() => window.__qaDocumentIdentity), initialDocument, 'Tutor entry must preserve the original document');
+        assert.equal(documents.length, 1, 'Tutor entry must not request another main document');
         assert.equal(await route.getAttribute('data-route'), 'unified', `${flow}, answer ${answer}: actual Tutor explanation should use Unified Explain`);
         assert.equal(await route.getAttribute('data-renderer-eligibility'), 'eligible');
         assert.equal(await route.getAttribute('data-curriculum-resolution'), 'unresolved');
@@ -50,7 +61,8 @@ try {
         assert.equal(await page.getByTestId('unified-teacher-text').innerText(), introduction, 'the introduction does not advance on a timer');
         await page.getByTestId('unified-intro-continue').click();
         await page.getByTestId('unified-checkpoint').waitFor();
-        assert.equal(navigations.length, 1, 'continuing the introduction must not reload the document');
+        assert.equal(await page.evaluate(() => window.__qaDocumentIdentity), initialDocument, 'continuing the introduction must preserve the document');
+        assert.equal(documents.length, 1, 'continuing the introduction must not request another document');
         assert.equal(await page.locator('[data-route="legacy"]').count(), 0);
         const telemetry = await page.evaluate(() => (window).__tutorEntryTelemetry);
         assert.equal(telemetry.providerCalls, 0, `${flow}: provider calls are forbidden`);
@@ -63,6 +75,14 @@ try {
         }
         console.log(`PASS actual ${flow} Tutor entry, 23 × 4 wrong answer ${answer}: Unified renderer, curriculum-safe deterministic fallback, no provider/cache`);
         await context.tracing.stop();
+      } catch (error) {
+        const diagnostic = { navigations, documents, lifecycle, errors, consoleErrors,
+          body: await page.locator('body').innerText().catch(() => '') };
+        await fs.writeFile(`${screenshotDir}/diagnostic-${flow}-${answer}.json`, JSON.stringify(diagnostic, null, 2));
+        console.error(JSON.stringify(diagnostic));
+        await page.screenshot({ path: `${screenshotDir}/failure-${flow}-${answer}.png`, fullPage: true }).catch(() => {});
+        await context.tracing.stop({ path: `${screenshotDir}/trace-${flow}-${answer}.zip` });
+        throw error;
       } finally {
         await context.close();
       }
