@@ -854,10 +854,10 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
               <p className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide text-teal-800 dark:text-teal-200" data-testid="teaching-content-provenance">{authoredExplanationShown ? 'Explication du professeur · contenu externe validé' : 'Explication du professeur'}</p>
             </div>
             <p className="mt-1 text-base leading-6 text-slate-800 dark:text-slate-100 sm:text-lg" data-testid="unified-teacher-text" data-content-source={authoredExplanationShown ? 'external-validated' : 'engine-derived'}>{explanation}</p>
-            {pendingMultiplicationCheckpoint && attempts > 0 && feedback && !isCorrectFeedback(feedback) && !demonstrationRevealed && <details key={pendingMultiplicationCheckpoint.id} className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-200" data-testid="unified-concept-remediation">
-              <summary className="cursor-pointer font-semibold text-teal-800 dark:text-teal-200">Comprendre mon erreur</summary>
+            {pendingMultiplicationCheckpoint && attempts > 0 && feedback && !isCorrectFeedback(feedback) && !demonstrationRevealed && <div key={pendingMultiplicationCheckpoint.id} className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-200" data-testid="unified-concept-remediation" role="status">
+              <p className="font-semibold text-teal-800 dark:text-teal-200">Comprenons ensemble</p>
               <p>{multiplicationRemediation(pendingMultiplicationCheckpoint, lastIncorrectResponse?.checkpointId === pendingMultiplicationCheckpoint.id ? lastIncorrectResponse.answer : '')}</p>
-            </details>}
+            </div>}
             {!pendingMultiplicationCheckpoint && authoredEvent?.visualAid && <p className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-300" data-testid="authored-visual-aid">{authoredEvent.visualAid.description}</p>}
           </div>
 
