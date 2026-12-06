@@ -59,3 +59,9 @@
 - [ ] Read docs/STUWY_PROJECT_LEDGER.md and record this delivery there (blocked: branch docs/stuwy-project-ledger is not on this workspace's remote).
 - [ ] Product decision: at 320×568 with keypad open plus a three-line correction and a hint, the answer card still scrolls.
 - [ ] Authenticated learner acceptance (not claimable from synthetic fixtures).
+
+# Unified Explain in the Lovable preview (Dec 6, 2026)
+
+- [x] Runtime cause confirmed: the Lovable preview runs in development mode, so the hostname guard already passes; `VITE_UNIFIED_TUTOR_EXPLAIN_ENABLED` was unset (`feature_flag_disabled`) and the session was English (`language_not_supported`).
+- [x] Enable the flag through `.env.development` only; production build verified to compile the flag to false. No hostname allowlist, language rule, engine, schema or RLS change.
+- [ ] Signed-in acceptance of 23 × 4 → 90 → Afficher l'explication at 402×720 (blocked: no session can be created for this user-managed Supabase project; the product owner must test in French).

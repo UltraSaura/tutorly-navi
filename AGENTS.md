@@ -10,3 +10,4 @@
 - In the Tutor learning sheet the board row sizes to its content and the answer card takes the remainder; a fixed board height lets revealed rows cover the answer controls on small phones.
 - Browser acceptance measures bounding rectangles after feedback, hints and keypad opening, not only at the first checkpoint, because overflow appears only once content is revealed.
 - When package.json changes, regenerate package-lock.json with `npm install --package-lock-only`; CI installs with `npm ci`, which fails on any mismatch.
+- Enable preview-only `VITE_*` rollout flags in `.env.development`, never `.env`; production builds must compile them off and the hostname guard stays the second barrier.
