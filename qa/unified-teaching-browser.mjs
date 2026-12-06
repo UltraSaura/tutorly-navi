@@ -654,6 +654,10 @@ try {
         if (checkpoint.target !== 'carry-sum') return;
         // One slip on the addition: corrected by the learner, but no longer unaided evidence.
         await submit(page, 15);
+        const remediation = page.getByTestId('unified-concept-remediation');
+        assert.equal(await remediation.isVisible(), true, 'the first mistake automatically explains the concept');
+        assert.match(await remediation.innerText(), /retenue.*regroupement/i);
+        assert.doesNotMatch(await remediation.innerText(), /\b16\b/, 'conceptual remediation must not reveal the result');
         assert.doesNotMatch(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact|Bravo)/);
         assert.doesNotMatch(await page.getByTestId('unified-feedback').textContent(), /\b16\b/, 'corrective feedback never contains the expected answer');
       },
