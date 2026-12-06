@@ -18,19 +18,20 @@ export default defineConfig(async (environment) => {
     // The standard QA server uses node_modules/.vite. Keep this aliased,
     // provider-free server's optimized graph isolated from that server.
     cacheDir: path.join(resolvedNodeModules, '.vite-tutor-entry'),
-    optimizeDeps: {
-      // Vite 5/6: disable runtime discovery in this isolated QA server.
-      // Native ESM dependencies are served directly; lazy loading must not
-      // trigger an optimizer-driven full reload during a learner session.
-      noDiscovery: true,
-      include: [],
-      entries: [
-        path.resolve(root, 'tutor-entry.html'),
-        path.resolve(root, 'unified-multiplication-student.html'),
-        // Explicitly scan the lazy lesson graph before the first homework click.
-        path.resolve(root, '../src/pages/dev/UnifiedExplainPrototypePage.tsx'),
-      ],
+    // Build the real fixture entrypoints with Rollup, rather than relying on
+    // dev-server dependency optimization during student interaction.
+    build: {
+      outDir: path.resolve(root, '../dist-tutor-qa'),
+      emptyOutDir: true,
+      rollupOptions: {
+        input: {
+          tutor: path.resolve(root, 'tutor-entry.html'),
+          student: path.resolve(root, 'unified-multiplication-student.html'),
+        },
+        output: { manualChunks: undefined },
+      },
     },
+    preview: { host: '127.0.0.1', port: 8090, strictPort: true },
     resolve: {
       alias: [
         { find: '@/integrations/supabase/client', replacement: stubs },
