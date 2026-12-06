@@ -84,16 +84,19 @@ describe('teacher dialogue stays dynamic and never leaks the answer', () => {
 });
 
 describe('contextual feedback after a wrong answer', () => {
-  const checkpoints = buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 4), 'guided');
-  const [units, tens] = checkpoints;
+  const checkpoints = [...buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 4), 'guided'), ...buildMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 'guided')];
+  const units = checkpoints[0];
+  // Once the learner has decided alone to add a carry, later columns ask for the whole calculation: 1 × 5 + 1.
+  const hundreds = checkpoints.at(-1)!;
   it('names the forgotten carry only when the answer shows it', () => {
-    expect(checkpointFeedback(tens, '12')).toContain('N’oublie pas la retenue');
-    expect(checkpointFeedback(tens, '14')).toBe('Tu as ajouté la retenue deux fois. Ajoute-la une seule fois.');
+    expect(hundreds.target).toBe('intermediate');
+    expect(checkpointFeedback(hundreds, '5')).toContain('N’oublie pas la retenue');
+    expect(checkpointFeedback(hundreds, '7')).toBe('Tu as ajouté la retenue deux fois. Ajoute-la une seule fois.');
   });
   it('stays neutral and suggests a strategy when the mistake is ambiguous', () => {
     expect(checkpointFeedback(units, '10')).toBe('C’est un peu trop petit. Essaie de compter 4 groupes de 3.');
     expect(checkpointFeedback(units, '15')).not.toMatch(/retenue/);
-    expect(checkpointFeedback(tens, '20')).toBe('C’est un peu trop grand. Calcule d’abord 3 × 4, puis ajoute la retenue.');
+    expect(checkpointFeedback(hundreds, '20')).toBe('C’est un peu trop grand. Calcule d’abord 1 × 5, puis ajoute la retenue.');
   });
   it('never reveals the expected answer', () => {
     for (const checkpoint of checkpoints) for (const guess of ['0', '7', '10', '12', '14', '20', 'abc']) {

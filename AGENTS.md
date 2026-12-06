@@ -19,3 +19,12 @@
 - A validated-answer message starts with "Correct", "Exact" or "Bravo" (`isCorrectFeedback`), because the session unlocks "Continuer" from it; corrective messages must not.
 - Corrective feedback names a mistake only when the answer establishes it and never contains the expected answer; the dialogue tests enforce both.
 - Column addition/subtraction dialogue takes the whole engine (`left` and `steps`), not one step, because an exchange through an empty column is only visible across steps.
+
+# Decision-based guided learning
+
+- A decision checkpoint is an ordinary adaptive checkpoint with `kind: 'decision'` whose `expectedAnswer` is the correct option id; a new family builds its choices with `buildDecisionChoices` (`decisionCheckpoint.ts`) instead of adding a second teaching engine.
+- Nothing shown before a decision (teacher line, title, board highlight, calculation line, earlier feedback on the same column) may point at its correct option; the journey tests enforce it, because a hint given in advance turns the decision into an instruction.
+- The board writes or highlights only what a validated checkpoint has earned (`revealStage`, `decisionState`); the session derives this from completed checkpoints, never from the mathematical engine.
+- An unassisted decision is recorded as `correct_attempt`/`correct` with `evidenceFacet: 'procedural_decision'`, never as `independent`, and does not count towards reducing support; choosing among options is not mastery of the procedure.
+- A column keeps the support level it started with; a change of support applies from the next column so a validated step is never asked again.
+- Authored artifact text is not used on a column while that column still has a pending decision, since it was written for one calculation per column; it applies again once the board has reacted.

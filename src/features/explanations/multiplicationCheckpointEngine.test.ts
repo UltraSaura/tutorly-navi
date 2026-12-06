@@ -36,13 +36,16 @@ describe('adaptive multiplication checkpoints', () => {
   it('keeps the authored first question and derives each guided column check from actual carry events', () => {
     const engine = buildMultiplicationEngine(126, 5);
     const guided = buildMultiplicationCheckpoints(engine, 'guided');
-    expect(guided.filter(item => item.eventKind === 'calculation').map(item => item.question)).toEqual([
+    const calculations = guided.filter(item => item.eventKind === 'calculation' && item.kind !== 'decision');
+    // The first carry is the learner's own decision, so its column asks for the product and the sum separately.
+    expect(calculations.map(item => item.question)).toEqual([
       'Combien font 6 × 5 ?',
-      'Au rang des dizaines, combien font 2 × 5 + 3 de retenue ?',
+      'Multiplie 2 par 5.',
+      'Ajoute 3 à 10.',
       'Au rang des centaines, combien font 1 × 5 + 1 de retenue ?',
     ]);
-    expect(guided.filter(item => item.eventKind === 'calculation').map(item => item.expectedAnswer)).toEqual(['30', '13', '6']);
-    expect(guided.filter(item => item.eventKind === 'calculation').map(item => item.eventRef)).toEqual([
+    expect(calculations.map(item => item.expectedAnswer)).toEqual(['30', '10', '13', '6']);
+    expect([...new Set(guided.map(item => item.eventRef))]).toEqual([
       'multiplication:digit:row0:column0',
       'multiplication:digit:row0:column1',
       'multiplication:digit:row0:column2',
@@ -61,10 +64,11 @@ describe('adaptive multiplication checkpoints', () => {
     for (const target of ['multiplication-fact', 'incoming-carry', 'intermediate', 'written-digit', 'outgoing-carry', 'place-value', 'partial-product', 'addition-total', 'addition-digit', 'addition-carry']) {
       expect(targets.has(target as never), `missing target ${target}`).toBe(true);
     }
+    // Support decides how many steps the learner is asked to choose and calculate.
     expect(buildMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 'intensive'))
-      .toHaveLength(3);
+      .toHaveLength(13);
     expect(buildMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 'guided'))
-      .toHaveLength(3);
+      .toHaveLength(6);
     expect(buildMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 'independent'))
       .toHaveLength(1);
     expect(digitDiagnostics.find(item => item.target === 'incoming-carry')?.expectedAnswer).toBe('1');
@@ -73,7 +77,7 @@ describe('adaptive multiplication checkpoints', () => {
 
   it('gives error-specific feedback for forgotten carries and writing the full intermediate', () => {
     const step = buildMultiplicationEngine(126, 5).digitSteps[1];
-    const intermediate = buildMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 'intensive').find(item => item.eventRef.endsWith('column1') && item.target === 'intermediate')!;
+    const intermediate = buildConditionalMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 1).find(item => item.target === 'intermediate')!;
     const written = buildConditionalMultiplicationCheckpoints(buildMultiplicationEngine(126, 5), 1).find(item => item.target === 'written-digit')!;
     expect(step.intermediate).toBe(13);
     expect(checkpointFeedback(intermediate, '10')).toContain('manque la retenue 3');

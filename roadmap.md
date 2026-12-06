@@ -76,3 +76,15 @@
 - [ ] Extend the same dialogue to fractions, decimals, algebra, functions and geometry sessions (separate session components with their own wording); addition/subtraction still ask the learner only at the units column.
 - [ ] Signed-in Tutor acceptance with a real CM1 learner (blocked: no test session on this external Supabase project).
 - [ ] Unify the teacher card and answer card into one canvas (needs the "Premium Unified Mathematical Canvas" brief, which is not in this project).
+
+# Decision-based guided multiplication (Dec 6, 2026)
+
+- [x] Decision checkpoints on the existing adaptive checkpoint architecture (shared `decisionCheckpoint.ts`); multiplication journey A–I generated from the engine.
+- [x] Board, title and teacher text wait for the validated decision; no advance mention of the carry.
+- [x] Support levels: intensive = every decision, guided = each carry decision once, independent = unchanged.
+- [x] Evidence: procedural decisions separated from calculations through existing event kinds and metadata; no schema change.
+- [x] Choices shown inside the learning surface (no yellow card); verified at 320×568 and 402×720 in the synthetic simple and grouped Tutor flows.
+- [ ] Extend decisions to the addition of partial products, then addition, subtraction and division (waits on owner review of the multiplication reference).
+- [x] Phone suite `qa/unified-explain-mobile-browser.mjs` updated to the new journey (32 checks pass); Tutor entry suite passes unchanged; new `qa/decision-journey/acceptance.py` passes.
+- [ ] Rewrite the three older multiplication scripts (`unified-multiplication-student`, `-renderer`, `unified-teaching`): they still type the column total directly and stop at the first carry decision.
+- [ ] Signed-in learner acceptance, hosted CI results and the project ledger entry (not reachable from this workspace).

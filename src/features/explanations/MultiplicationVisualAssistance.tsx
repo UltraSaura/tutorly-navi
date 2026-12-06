@@ -14,6 +14,8 @@ function choiceForTarget(target: MultiplicationCheckpointTarget): Multiplication
   if (target === 'written-digit') return 'written-digit';
   if (target === 'outgoing-carry') return 'outgoing-carry';
   if (target === 'place-value') return 'place-value';
+  // A learner who hesitates on how to write a two-digit total sees the exchange directly.
+  if (target === 'decision-write-result') return 'outgoing-carry';
   return null;
 }
 
@@ -34,7 +36,7 @@ export function MultiplicationVisualAssistance({
 }) {
   const [kind, setKind] = useState<MultiplicationAssistanceChoice | null>(suggestedKind ?? choiceForTarget(checkpoint.target));
   const [shownGroups, setShownGroups] = useState(0);
-  const [stage, setStage] = useState<'groups' | 'carry-choice' | 'carry-total' | 'reveal-total' | 'written-choice' | 'carry-output' | 'place-choice' | 'exchange'>(() => suggestedKind === 'carry' ? 'carry-choice' : 'groups');
+  const [stage, setStage] = useState<'groups' | 'carry-choice' | 'carry-total' | 'reveal-total' | 'written-choice' | 'carry-output' | 'place-choice' | 'exchange'>(() => checkpoint.target === 'decision-write-result' ? 'exchange' : suggestedKind === 'carry' ? 'carry-choice' : 'groups');
   const [answer, setAnswer] = useState('');
   const [exchangedGroups, setExchangedGroups] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -66,6 +68,11 @@ export function MultiplicationVisualAssistance({
       return;
     }
     setFeedback(null);
+    // The learner is only asked for the product here; the carry stays their own decision.
+    if (checkpoint.target === 'multiplication-fact' && kind === 'groups' && stage === 'groups') {
+      onResolved({ target: 'multiplication-fact', completesPrimary: true });
+      return;
+    }
     if (kind === 'groups' && step.incomingCarry > 0 && stage === 'groups') {
       setStage('carry-total');
       setAnswer('');
@@ -165,6 +172,7 @@ export function MultiplicationVisualAssistance({
     </div>}
 
     {kind && stage === 'exchange' && <div className="space-y-3" data-testid="place-value-exchange">
+      {checkpoint.kind === 'decision' && <p className="text-sm font-semibold" data-testid="exchange-total">Tu as {step.intermediate} {placeName(step.resultPosition)} à écrire.</p>}
       <p className="text-sm">Dans la colonne des {placeName(step.resultPosition)}, chaque groupe de 10 unités devient 1 unité du rang des {placeName(step.resultPosition + 1)}. Fais chaque échange pour voir la retenue se former.</p>
       <div className="flex flex-wrap gap-2" aria-label={`Échanges effectués : ${exchangedGroups} sur ${step.outgoingCarry}`}>
         {Array.from({ length: exchangedGroups }, (_, index) => <span key={index} className="grid h-12 w-12 place-items-center rounded-lg border-2 border-violet-400 bg-violet-100 font-mono font-bold text-violet-900" aria-label={`1 unité du rang des ${placeName(step.resultPosition + 1)}`}>1 {placeName(step.resultPosition + 1).slice(0, 1)}</span>)}
@@ -174,7 +182,7 @@ export function MultiplicationVisualAssistance({
             <div className="grid w-fit grid-cols-5 gap-1 rounded-lg border border-sky-300 bg-white p-2" data-testid="ten-place-units" aria-label={`10 unités du rang des ${placeName(step.resultPosition)}`}>
               {Array.from({ length: 10 }, (_, index) => <span key={index} className="grid h-8 w-8 place-items-center rounded border border-sky-400 bg-sky-100 text-xs font-bold text-sky-900" aria-hidden="true">1</span>)}
             </div>
-            <Button type="button" size="sm" onClick={() => setExchangedGroups(count => count + 1)}>Échanger 10 unités des {placeName(step.resultPosition)} en 1 unité des {placeName(step.resultPosition + 1)}</Button>
+            <Button type="button" size="sm" className="h-auto min-h-10 max-w-full whitespace-normal text-left" onClick={() => setExchangedGroups(count => count + 1)}>Échanger 10 unités des {placeName(step.resultPosition)} en 1 unité des {placeName(step.resultPosition + 1)}</Button>
           </>
         : <Button type="button" size="sm" onClick={() => onResolved({ target: kind === 'outgoing-carry' ? 'outgoing-carry' : checkpoint.target, completesPrimary: kind !== 'outgoing-carry' })}>Continuer avec la retenue</Button>}
       <p className="text-xs text-muted-foreground">{exchangedGroups} retenue(s) formée(s) sur {step.outgoingCarry}.</p>

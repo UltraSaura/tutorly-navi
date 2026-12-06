@@ -28,6 +28,7 @@ import { extractExpressionFromText } from '@/utils/mathStepper/parser';
 import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum, type StepNarration } from '@/features/explanations/unifiedTeachingNarration';
 import { buildMultiplicationCheckpoints, checkpointFeedback, classifyMultiplicationResponse, chooseInitialMultiplicationAssistance, chooseMultiplicationTransfer, decreaseMultiplicationAssistance, increaseMultiplicationAssistance, normalizeCheckpointAnswer, type MultiplicationAssistanceMode, type MultiplicationCheckpoint } from '@/features/explanations/multiplicationCheckpointEngine';
 import { columnCompletionPraise, columnConsequence, columnDemonstration, columnExpression, columnInstruction, columnLead, columnRetryFeedback, columnWriteAction, divisionConsequence, derivePresentation, isCorrectFeedback, multiplicationCompletionPraise, multiplicationConsequence, multiplicationExpression, multiplicationInstruction, multiplicationLead, multiplicationWriteAction, STUDENT_TURN_LABEL, sumConsequence, sumExpression, sumInstruction, sumLead, sumWriteAction } from '@/features/explanations/teacherDialogue';
+import { classifyCheckpointEvidence } from '@/features/explanations/decisionCheckpoint';
 import { createLearningSessionId, getLearningEvidenceSummary, recordLearningEvidence } from '@/services/learningEvidence';
 import { getObjectiveMasterySnapshot } from '@/lib/mastery';
 
@@ -132,7 +133,9 @@ function isCheckpoint(engine: PrototypeEngine, event: PrototypeEvent) {
 
 function cell(position: number, content: ReactNode, className = '', active = false) { return <span key={position} data-position={position} data-active-digit={active ? 'true' : undefined} className={cn('flex min-h-10 items-center justify-center rounded-lg', className)}>{content}</span>; }
 
-function UnifiedMathBoard({ engine, event, expression, revealCheckpoint, checkpointTarget }: { engine: PrototypeEngine; event: PrototypeEvent; expression: string; revealCheckpoint: boolean; checkpointTarget?: MultiplicationCheckpoint['target'] }) {
+interface MultiplicationBoardDecisionState { concealActiveColumn: boolean; concealCarryOperation: boolean; productValidated: boolean; totalValidated: boolean }
+
+function UnifiedMathBoard({ engine, event, expression, revealCheckpoint, checkpointTarget, decisionState }: { engine: PrototypeEngine; event: PrototypeEvent; expression: string; revealCheckpoint: boolean; checkpointTarget?: MultiplicationCheckpoint['target']; decisionState?: MultiplicationBoardDecisionState }) {
   if (engine.operation === 'division') {
     const stepIndex = event.kind === 'calculation' ? event.stepIndex : event.kind === 'complete' ? engine.steps.length - 1 : 0;
     const stage = event.kind === 'calculation' ? event.divisionStage || 'subtract' : event.kind === 'complete' ? 'complete' : 'consider';
@@ -146,6 +149,7 @@ function UnifiedMathBoard({ engine, event, expression, revealCheckpoint, checkpo
         revealCheckpointAnswer: revealCheckpoint,
         concealIncomingCarry: checkpointTarget === 'incoming-carry',
         concealActivePlaceValue: checkpointTarget === 'place-value',
+        ...decisionState,
       }
       : event.kind === 'sum'
         ? { kind: 'sum' as const, stepIndex: event.stepIndex, revealCheckpointAnswer: revealCheckpoint }
@@ -194,10 +198,12 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const [visualAssistanceTarget, setVisualAssistanceTarget] = useState<HTMLElement | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [hintLevel, setHintLevel] = useState(0);
+  const [triedOptions, setTriedOptions] = useState<string[]>([]);
   const [attempts, setAttempts] = useState(0);
   const [guided, setGuided] = useState(false);
   const [demonstrationRevealed, setDemonstrationRevealed] = useState(false);
   const [increaseSupportAfterCheckpoint, setIncreaseSupportAfterCheckpoint] = useState(false);
+  const [eventAssistance, setEventAssistance] = useState<Record<number, MultiplicationAssistanceMode>>({});
   const [showMultiplicationAssistance, setShowMultiplicationAssistance] = useState(false);
   const [suggestedMultiplicationAssistance, setSuggestedMultiplicationAssistance] = useState<MultiplicationAssistanceChoice | undefined>();
   const guidedDemonstrationRef = useRef<HTMLButtonElement | null>(null);
@@ -308,7 +314,11 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const multiplicationStep = engine.operation === 'multiplication' && event.kind === 'calculation' ? engine.multiplication.digitSteps[event.stepIndex] ?? null : null;
   const columnStep = (engine.operation === 'addition' || engine.operation === 'subtraction') && event.kind === 'calculation' ? engine.steps[event.stepIndex] ?? null : null;
   const divisionStep = engine.operation === 'division' && event.kind === 'calculation' ? engine.steps[event.stepIndex] ?? null : null;
-  const allMultiplicationCheckpoints = useMemo(() => multiplicationEngine ? buildMultiplicationCheckpoints(multiplicationEngine, assistanceMode) : [], [multiplicationEngine, assistanceMode]);
+  // A column keeps the level of support it was started with; a change of support applies from the next column,
+  // so a learner is never asked again for a step that was already validated.
+  const eventAssistanceMode = eventAssistance[eventIndex] ?? assistanceMode;
+  const lockEventAssistance = () => setEventAssistance(current => current[eventIndex] ? current : { ...current, [eventIndex]: assistanceMode });
+  const allMultiplicationCheckpoints = useMemo(() => multiplicationEngine ? buildMultiplicationCheckpoints(multiplicationEngine, eventAssistanceMode) : [], [multiplicationEngine, eventAssistanceMode]);
   const currentMultiplicationCheckpoints = allMultiplicationCheckpoints.filter(checkpoint =>
     (event.kind === 'calculation' && checkpoint.eventKind === 'calculation' && checkpoint.stepIndex === event.stepIndex) ||
     (event.kind === 'sum' && checkpoint.eventKind === 'sum' && checkpoint.stepIndex === event.stepIndex));
@@ -316,6 +326,18 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const pendingMultiplicationCheckpoint = checkpointAwaitingContinue ?? nextMultiplicationCheckpoint;
   const hasPendingMultiplicationCheckpoint = pendingMultiplicationCheckpoint !== null;
   const completedInCurrentEvent = currentMultiplicationCheckpoints.filter(checkpoint => completedCheckpoints.has(checkpoint.id)).length;
+  // Decision-based journey: the board only reacts to what the learner has validated.
+  const pendingDecision = pendingMultiplicationCheckpoint?.kind === 'decision' ? pendingMultiplicationCheckpoint : null;
+  const checkpointResolved = (candidate: MultiplicationCheckpoint) => completedCheckpoints.has(candidate.id) || (demonstrationRevealed && pendingMultiplicationCheckpoint?.id === candidate.id);
+  const unresolvedTargets = new Set(currentMultiplicationCheckpoints.filter(candidate => !checkpointResolved(candidate)).map(candidate => candidate.target));
+  const multiplicationBoardRevealed = currentMultiplicationCheckpoints.filter(candidate => candidate.revealStage !== 'after-write').every(checkpointResolved);
+  const eventHasDecision = currentMultiplicationCheckpoints.some(candidate => candidate.kind === 'decision');
+  const boardDecisionState: MultiplicationBoardDecisionState = {
+    concealActiveColumn: unresolvedTargets.has('decision-start-column') || unresolvedTargets.has('decision-next-step'),
+    concealCarryOperation: unresolvedTargets.has('decision-missing-operation'),
+    productValidated: currentMultiplicationCheckpoints.some(candidate => candidate.target === 'multiplication-fact' && checkpointResolved(candidate)),
+    totalValidated: currentMultiplicationCheckpoints.some(candidate => (candidate.target === 'intermediate' || candidate.target === 'carry-sum') && checkpointResolved(candidate)),
+  };
   const transferTask = multiplicationEngine ? chooseMultiplicationTransfer(multiplicationEngine, originalHomeworkText, excludedTransferExpressions) : null;
   const divisionContext = {
     ...(studentContext ? {
@@ -366,6 +388,11 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       ? `multiplication:sum:column${engine.multiplication.additionSteps[event.stepIndex]?.column}`
       : event.kind;
   const authoredEvent = artifactUsable && candidateArtifact ? getUnifiedTeachingArtifactEvent(candidateArtifact, authoredEventRef) : null;
+  // Authored text was written for a single calculation per column. While the learner still has
+  // decisions to make on this column it could announce them, so it waits until the board has reacted.
+  // Its question, hints and remediation still belong to the column's own calculation.
+  const authoredCalculationApplies = artifactUsable && pendingMultiplicationCheckpoint?.target === 'intermediate' && pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints.find(candidate => candidate.kind !== 'decision')?.id;
+  const authoredCheckpointApplies = authoredCalculationApplies && !eventHasDecision;
   let stepNarration: StepNarration | null = null;
   if (multiplicationStep) stepNarration = narrateMultiplicationDigit(multiplicationStep);
   else if (event.kind === 'sum' && engine.operation === 'multiplication') {
@@ -375,14 +402,17 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
     stepNarration = narrateColumnOperation(engine.operation, columnStep);
   }
   // Teacher dialogue derived from the validated engine step of the pending checkpoint.
-  const dialogueDigitStep = pendingMultiplicationCheckpoint?.target === 'intermediate' ? pendingMultiplicationCheckpoint.digitStep ?? null : null;
+  const journeyDialogue = pendingMultiplicationCheckpoint?.dialogue ?? null;
+  const dialogueDigitStep = !journeyDialogue && pendingMultiplicationCheckpoint?.target === 'intermediate' ? pendingMultiplicationCheckpoint.digitStep ?? null : null;
   const dialogueSumStep = pendingMultiplicationCheckpoint?.target === 'addition-total' ? pendingMultiplicationCheckpoint.sumStep ?? null : null;
   const dialogueContext = {
     multiRow: (multiplicationEngine?.multiplierDigits.length ?? 1) > 1,
     lastInRow: Boolean(dialogueDigitStep && multiplicationEngine && !multiplicationEngine.digitSteps.some(candidate => candidate.row === dialogueDigitStep.row && candidate.multiplicandColumn > dialogueDigitStep.multiplicandColumn)),
   };
   const checkpointAnswered = checkpointAwaitingContinue !== null;
-  const dialogueTeacherLine = dialogueDigitStep
+  const dialogueTeacherLine = journeyDialogue
+    ? checkpointAnswered ? journeyDialogue.afterLine ?? journeyDialogue.situation : journeyDialogue.situation
+    : dialogueDigitStep
     ? checkpointAnswered ? multiplicationWriteAction(dialogueDigitStep, dialogueContext) : multiplicationLead(dialogueDigitStep, dialogueContext)
     : dialogueSumStep
       ? checkpointAnswered ? sumWriteAction(dialogueSumStep) : sumLead(dialogueSumStep)
@@ -390,8 +420,8 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const columnOperation = engine.operation === 'addition' || engine.operation === 'subtraction' ? engine.operation : null;
   const dialogueColumnStep = columnOperation ? columnStep : null;
   const columnEngine = engine.operation === 'addition' || engine.operation === 'subtraction' ? engine : { left: engine.left, steps: [] };
-  const dialogueInstruction = dialogueDigitStep ? multiplicationInstruction(dialogueDigitStep) : dialogueSumStep ? sumInstruction(dialogueSumStep) : dialogueColumnStep && columnOperation ? columnInstruction(columnOperation, dialogueColumnStep) : null;
-  const dialogueExpression = dialogueDigitStep ? multiplicationExpression(dialogueDigitStep) : dialogueSumStep ? sumExpression(dialogueSumStep) : dialogueColumnStep && columnOperation && checkpoint ? columnExpression(columnOperation, dialogueColumnStep) : null;
+  const dialogueInstruction = journeyDialogue ? pendingMultiplicationCheckpoint?.question ?? null : dialogueDigitStep ? multiplicationInstruction(dialogueDigitStep) : dialogueSumStep ? sumInstruction(dialogueSumStep) : dialogueColumnStep && columnOperation ? columnInstruction(columnOperation, dialogueColumnStep) : null;
+  const dialogueExpression = journeyDialogue ? journeyDialogue.expression ?? null : dialogueDigitStep ? multiplicationExpression(dialogueDigitStep) : dialogueSumStep ? sumExpression(dialogueSumStep) : dialogueColumnStep && columnOperation && checkpoint ? columnExpression(columnOperation, dialogueColumnStep) : null;
   // Addition and subtraction: the teacher points, the learner acts, then the teacher says what is written.
   const columnTeacherLine = dialogueColumnStep && columnOperation
     ? checkpoint
@@ -399,14 +429,14 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       : columnDemonstration(columnOperation, dialogueColumnStep, columnEngine)
     : null;
   const activePlace = multiplicationStep ? ['unités', 'dizaines', 'centaines', 'milliers', 'dizaines de milliers'][multiplicationStep.multiplicandColumn] ?? 'unités' : null;
-  const title = transferStarted && transferTask ? 'À toi de transférer la méthode' : event.kind === 'intro' ? 'Regardons un exemple différent' : event.kind === 'complete' ? 'Méthode terminée' : event.kind === 'sum' ? 'Additionnons les produits partiels' : engine.operation === 'division' ? divisionStage === 'consider' ? 'Réunissons les chiffres nécessaires' : divisionStage === 'bring-down' ? 'Abaisser le chiffre suivant' : divisionStage === 'checkpoint' ? 'À toi de trouver le quotient' : 'Construisons la division' : activePlace ? (multiplicationStep && multiplicationStep.multiplicandColumn > 0 ? `Passons aux ${activePlace}` : `Commençons par les ${activePlace}`) : engine.operation === 'addition' ? 'Additionnons les nombres' : 'Soustrayons les nombres';
+  const title = transferStarted && transferTask ? 'À toi de transférer la méthode' : boardDecisionState.concealActiveColumn ? 'À toi de décider' : event.kind === 'intro' ? 'Regardons un exemple différent' : event.kind === 'complete' ? 'Méthode terminée' : event.kind === 'sum' ? 'Additionnons les produits partiels' : engine.operation === 'division' ? divisionStage === 'consider' ? 'Réunissons les chiffres nécessaires' : divisionStage === 'bring-down' ? 'Abaisser le chiffre suivant' : divisionStage === 'checkpoint' ? 'À toi de trouver le quotient' : 'Construisons la division' : activePlace ? (multiplicationStep && multiplicationStep.multiplicandColumn > 0 ? `Passons aux ${activePlace}` : `Commençons par les ${activePlace}`) : engine.operation === 'addition' ? 'Additionnons les nombres' : 'Soustrayons les nombres';
   const arithmeticOperation = engine.operation === 'multiplication' || engine.operation === 'addition' || engine.operation === 'subtraction' ? engine.operation : null;
   const explanation = transferStarted && transferTask
     ? 'Tu as vu comment multiplier chiffre par chiffre en respectant les colonnes. À toi d’utiliser la même méthode sur un nouvel exemple, sans regarder son résultat.'
     : isDivision
     ? teachDivision(engine, divisionStage ?? (event.kind === 'complete' ? 'complete' : 'intro'), divisionStep, divisionContext)
     : pendingMultiplicationCheckpoint
-      ? (artifactUsable && authoredEvent?.explanation && (checkpointRevealed || authoredEvent.question) && pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints[0]?.id
+      ? (authoredCheckpointApplies && authoredEvent?.explanation && (checkpointRevealed || authoredEvent.question)
         ? authoredEvent.explanation
         : dialogueTeacherLine ?? pendingMultiplicationCheckpoint.guidance)
       : authoredEvent?.explanation ?? columnTeacherLine ?? (checkpoint && !checkpointRevealed && stepNarration?.checkpointExplanation
@@ -419,18 +449,18 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const checkpointQuestion = isDivision && divisionStep
     ? `Combien de groupes de ${engine.right} peux-tu faire avec ${divisionStep.partialDividend} sans dépasser cette quantité ?`
     : pendingMultiplicationCheckpoint
-      ? pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints[0]?.id && artifactUsable && authoredEvent?.question
+      ? authoredCalculationApplies && authoredEvent?.question
         ? authoredEvent.question
         : dialogueInstruction ?? pendingMultiplicationCheckpoint.question
       : authoredEvent?.question ?? (dialogueColumnStep ? dialogueInstruction : null) ?? stepNarration?.question ?? '';
   const hints = isDivision && divisionStep
     ? divisionHints(divisionStep, engine.right)
     : pendingMultiplicationCheckpoint
-      ? pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints[0]?.id && artifactUsable && authoredEvent?.hints?.length
+      ? authoredCalculationApplies && authoredEvent?.hints?.length
         ? authoredEvent.hints
         : pendingMultiplicationCheckpoint.hints
       : authoredEvent?.hints ?? stepNarration?.hints ?? [];
-  useEffect(() => { setAnswer(''); setFeedback(hasPendingMultiplicationCheckpoint ? null : current => isCorrectFeedback(current) ? current : null); setHintLevel(0); setAttempts(0); setGuided(false); setDemonstrationRevealed(false); setShowMultiplicationAssistance(false); setSuggestedMultiplicationAssistance(undefined); setKeypadOpen(false); }, [pendingMultiplicationCheckpoint?.id, hasPendingMultiplicationCheckpoint]);
+  useEffect(() => { setAnswer(''); setFeedback(hasPendingMultiplicationCheckpoint ? null : current => isCorrectFeedback(current) ? current : null); setHintLevel(0); setTriedOptions([]); setAttempts(0); setGuided(false); setDemonstrationRevealed(false); setShowMultiplicationAssistance(false); setSuggestedMultiplicationAssistance(undefined); setKeypadOpen(false); }, [pendingMultiplicationCheckpoint?.id, hasPendingMultiplicationCheckpoint]);
   const moveTo = (index: number) => { setEventIndex(Math.max(0, Math.min(events.length - 1, index))); setPaused(false); setAutoPlaying(false); setAnswer(''); setFeedback(null); setHintLevel(0); setAttempts(0); setGuided(false); setDemonstrationRevealed(false); setShowMultiplicationAssistance(false); setSuggestedMultiplicationAssistance(undefined); setMethodHelp(false); setCheckpointAwaitingContinue(null); setKeypadOpen(false); };
   useEffect(() => { if (checkpoint) { setPaused(true); setAutoPlaying(false); } }, [checkpoint, eventIndex]);
   useEffect(() => { if (!assistanceReady || !autoPlaying || paused || checkpoint || event.kind === 'complete') return undefined; const timer = window.setTimeout(() => { setEventIndex(index => Math.min(events.length - 1, index + 1)); }, 900); return () => window.clearTimeout(timer); }, [assistanceReady, autoPlaying, paused, checkpoint, event.kind, eventIndex, events.length]);
@@ -447,6 +477,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const continueAfterDemonstration = () => {
     if (!pendingMultiplicationCheckpoint) return;
     setCompletedCheckpoints(current => new Set(current).add(pendingMultiplicationCheckpoint.id));
+    lockEventAssistance();
     emitLearningEvidence(`${pendingMultiplicationCheckpoint.id}:demonstration-complete`, 'guided_completion', 'guided', pendingMultiplicationCheckpoint.id, { attempts, hintsUsed: hintLevel });
     setAssistanceMode('intensive');
     setSuccessfulCheckpointStreak(0);
@@ -460,7 +491,9 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const submitAnswer = () => {
     const input = normalizeCheckpointAnswer(answer);
     if (input === normalizeCheckpointAnswer(String(expected))) {
-      const consequence = pendingMultiplicationCheckpoint?.target === 'intermediate' && pendingMultiplicationCheckpoint.digitStep
+      const consequence = pendingMultiplicationCheckpoint?.dialogue
+        ? pendingMultiplicationCheckpoint.dialogue.success
+        : pendingMultiplicationCheckpoint?.target === 'intermediate' && pendingMultiplicationCheckpoint.digitStep
         ? multiplicationConsequence(pendingMultiplicationCheckpoint.digitStep)
         : pendingMultiplicationCheckpoint?.target === 'addition-total' && pendingMultiplicationCheckpoint.sumStep
           ? sumConsequence(pendingMultiplicationCheckpoint.sumStep)
@@ -474,17 +507,20 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       if (pendingMultiplicationCheckpoint) {
         setCheckpointAwaitingContinue(pendingMultiplicationCheckpoint);
         setCompletedCheckpoints(current => new Set(current).add(pendingMultiplicationCheckpoint.id));
-        const responseEvidence = classifyMultiplicationResponse({ previousIncorrectAttempts: attempts, hintsUsed: hintLevel, demonstrationViewed: demonstrationRevealed, guidedSupportUsed: guided });
-        const supported = responseEvidence.evidenceClass === 'assisted';
+        lockEventAssistance();
+        const checkpointKind = pendingMultiplicationCheckpoint.kind ?? 'calculation';
+        const responseEvidence = classifyCheckpointEvidence({ kind: checkpointKind, previousIncorrectAttempts: attempts, hintsUsed: hintLevel, demonstrationViewed: demonstrationRevealed, guidedSupportUsed: guided });
+        const supported = responseEvidence.assisted;
         emitLearningEvidence(
           `${pendingMultiplicationCheckpoint.id}:success`,
           responseEvidence.eventKind,
           responseEvidence.evidenceClass,
           pendingMultiplicationCheckpoint.id,
-          { attempts: attempts + 1, hintsUsed: hintLevel, wasCorrect: true },
+          { attempts: attempts + 1, hintsUsed: hintLevel, wasCorrect: true, evidenceFacet: responseEvidence.facet, checkpointTarget: pendingMultiplicationCheckpoint.target, assistanceMode },
         );
         if (!supported) {
-          const nextStreak = successfulCheckpointStreak + 1;
+          // Choosing among options is not counted towards reducing support; only calculations are.
+          const nextStreak = successfulCheckpointStreak + (checkpointKind === 'decision' ? 0 : 1);
           setSuccessfulCheckpointStreak(nextStreak);
           const remainingInEvent = currentMultiplicationCheckpoints.filter(checkpoint => checkpoint.id !== pendingMultiplicationCheckpoint.id && !completedCheckpoints.has(checkpoint.id)).length;
           if (nextStreak >= 2 && remainingInEvent === 0 && assistanceMode !== 'independent') setAssistanceMode(decreaseMultiplicationAssistance(assistanceMode));
@@ -499,15 +535,26 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
     const nextAttempts = attempts + 1;
     setAttempts(nextAttempts);
     if (pendingMultiplicationCheckpoint) {
-      const authoredRemediationApplies = artifactUsable && pendingMultiplicationCheckpoint.id === currentMultiplicationCheckpoints[0]?.id && pendingMultiplicationCheckpoint.target === 'intermediate';
+      const authoredRemediationApplies = authoredCalculationApplies;
       const numericGuess = Number(input);
       const authoredFeedback = authoredRemediationApplies && Number.isFinite(numericGuess)
         ? numericGuess < Number(expected) ? authoredEvent?.remediation?.tooLow : numericGuess > Number(expected) ? authoredEvent?.remediation?.tooHigh : undefined
         : undefined;
       setFeedback(authoredFeedback ?? checkpointFeedback(pendingMultiplicationCheckpoint, answer));
       setSuccessfulCheckpointStreak(0);
-      emitLearningEvidence(nextEvidenceKey(`${pendingMultiplicationCheckpoint.id}:incorrect`), 'incorrect_attempt', 'incorrect', pendingMultiplicationCheckpoint.id, { attempts: nextAttempts, wasCorrect: false });
+      emitLearningEvidence(nextEvidenceKey(`${pendingMultiplicationCheckpoint.id}:incorrect`), 'incorrect_attempt', 'incorrect', pendingMultiplicationCheckpoint.id, { attempts: nextAttempts, wasCorrect: false, evidenceFacet: pendingMultiplicationCheckpoint.kind === 'decision' ? 'procedural_decision' : 'numerical_calculation', checkpointTarget: pendingMultiplicationCheckpoint.target });
       if (nextAttempts >= 2) setGuided(true);
+      if (pendingMultiplicationCheckpoint.kind === 'decision') {
+        // The option stays visible but cannot be chosen twice; the learner decides again.
+        setTriedOptions(current => [...current, answer]);
+        setAnswer('');
+        // Repeated difficulty on how to write a total: the place-value exchange is offered on the board.
+        if (nextAttempts >= 2 && pendingMultiplicationCheckpoint.target === 'decision-write-result') {
+          setShowMultiplicationAssistance(true);
+          setSuggestedMultiplicationAssistance(undefined);
+        }
+        return;
+      }
       const missedIncomingCarry = pendingMultiplicationCheckpoint.target === 'intermediate'
         && Boolean(pendingMultiplicationCheckpoint.digitStep?.incomingCarry)
         && numericGuess === pendingMultiplicationCheckpoint.digitStep!.multiplicandDigit * pendingMultiplicationCheckpoint.digitStep!.multiplierDigit;
@@ -544,6 +591,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
     setSelectedExpression(expression);
     setIndependent(false);
     setCompletedCheckpoints(new Set());
+    setEventAssistance({});
     setTransferStarted(false);
     setTransferAnswer('');
     setTransferFeedback(null);
@@ -637,6 +685,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const CueIcon = presentation.state === 'feedback' ? (presentation.outcome === 'retry' ? HelpCircle : CheckCircle2) : presentation.state === 'progress' ? ArrowRight : Eye;
   const replaySession = () => {
     setCompletedCheckpoints(new Set());
+    setEventAssistance({});
     setIndependent(false);
     setCheckpointAwaitingContinue(null);
     setTransferStarted(false);
@@ -666,6 +715,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       )}
       data-testid={demoMode ? 'unified-explain-prototype' : 'unified-explain-tutor-session'}
       data-checkpoint={checkpoint ? 'active' : 'inactive'}
+      data-decision={pendingDecision && !checkpointCanContinue ? 'true' : 'false'}
       data-presentation-state={presentation.state}
       data-presentation-outcome={presentation.outcome ?? undefined}
       data-input-active={presentation.inputActive ? 'true' : 'false'}
@@ -727,33 +777,49 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
             {!pendingMultiplicationCheckpoint && authoredEvent?.visualAid && <p className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-300" data-testid="authored-visual-aid">{authoredEvent.visualAid.description}</p>}
           </div>
 
-          {checkpoint && <div key={pendingMultiplicationCheckpoint?.id ?? 'checkpoint:' + eventIndex} className="unified-checkpoint unified-turn-enter rounded-xl border border-l-4 border-amber-200 border-l-amber-500 bg-amber-50 p-3 dark:border-amber-900 dark:border-l-amber-500 dark:bg-amber-950/30" data-testid="unified-checkpoint" data-checkpoint-id={pendingMultiplicationCheckpoint?.id} data-checkpoint-target={pendingMultiplicationCheckpoint?.target} data-event-ref={pendingMultiplicationCheckpoint?.eventRef}>
+          {checkpoint && <div key={pendingMultiplicationCheckpoint?.id ?? 'checkpoint:' + eventIndex} className="unified-checkpoint unified-turn-enter rounded-xl border border-l-4 border-[#9FE1CB] border-l-[#12C6A0] bg-white p-3 dark:border-teal-900 dark:border-l-teal-500 dark:bg-slate-900" data-testid="unified-checkpoint" data-checkpoint-kind={pendingMultiplicationCheckpoint?.kind ?? 'calculation'} data-checkpoint-id={pendingMultiplicationCheckpoint?.id} data-checkpoint-target={pendingMultiplicationCheckpoint?.target} data-event-ref={pendingMultiplicationCheckpoint?.eventRef}>
             <div className="flex items-center justify-between gap-2">
-              <p className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-amber-800 dark:text-amber-200" data-testid="unified-turn-label">{checkpointCanContinue ? <><CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />Bien joué</> : <><Pencil className="h-3.5 w-3.5" aria-hidden="true" />{STUDENT_TURN_LABEL}</>}</p>
-              {pendingMultiplicationCheckpoint && <p className="text-xs text-amber-800" data-testid="multiplication-checkpoint-progress">Vérification {Math.min(completedInCurrentEvent + 1, currentMultiplicationCheckpoints.length)} / {currentMultiplicationCheckpoints.length}</p>}
+              <p className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wide text-[#0F6E56] dark:text-teal-200" data-testid="unified-turn-label">{checkpointCanContinue ? <><CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />Bien joué</> : <><Pencil className="h-3.5 w-3.5" aria-hidden="true" />{STUDENT_TURN_LABEL}</>}</p>
+              {pendingMultiplicationCheckpoint && <p className="text-xs text-[#667085]" data-testid="multiplication-checkpoint-progress">Vérification {Math.min(completedInCurrentEvent + 1, currentMultiplicationCheckpoints.length)} / {currentMultiplicationCheckpoints.length}</p>}
             </div>
             <h3 className="mt-1 font-bold leading-5" data-testid="unified-checkpoint-question">{checkpointQuestion}</h3>
             {checkpointExpression && <p className="mt-1 font-mono text-lg font-bold tabular-nums text-slate-900" data-testid="unified-checkpoint-expression">{checkpointExpression}</p>}
-            <form className="mt-2 flex min-w-0 flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); if (checkpointCanContinue) continueCorrectAnswer(); else submitAnswer(); }}>
-              {!checkpointCanContinue && <input ref={answerInputRef} aria-label="Ta réponse" inputMode={keypadOpen ? 'none' : (pendingMultiplicationCheckpoint?.target === 'place-value' ? 'text' : 'numeric')} value={answer} onChange={event => setAnswer(event.target.value)} className="h-11 min-w-0 flex-1 rounded-md border border-amber-300 bg-white px-3 text-slate-900" placeholder="Ta réponse" data-testid="unified-answer-input" autoComplete="off" />}
-              {!checkpointCanContinue && <Button type="button" variant="outline" className="h-11 shrink-0" aria-pressed={keypadOpen} aria-label={keypadOpen ? 'Fermer le clavier numérique' : 'Ouvrir le clavier numérique'} data-testid="toggle-numeric-keypad" onClick={() => { const opening = !keypadOpen; setKeypadOpen(opening); if (!opening) requestAnimationFrame(() => answerInputRef.current?.focus()); }}>{keypadOpen ? <><span className="max-[400px]:hidden">Masquer les chiffres</span><span className="hidden max-[400px]:inline">Masquer</span></> : '123'}</Button>}
+            <form id="unified-checkpoint-form" className="mt-2 flex min-w-0 flex-wrap items-center gap-2" onSubmit={event => { event.preventDefault(); if (checkpointCanContinue) continueCorrectAnswer(); else submitAnswer(); }}>
+              {pendingDecision?.decision && !checkpointCanContinue && !demonstrationRevealed && <div role="radiogroup" aria-label={checkpointQuestion} className="unified-decision-options grid w-full gap-1.5" data-testid="unified-decision-options">
+                {pendingDecision.decision.options.map(option => {
+                  const tried = triedOptions.includes(option.id);
+                  const selected = answer === option.id;
+                  return <label key={option.id} className={cn(
+                    'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-1.5 text-[15px] font-medium leading-5 text-[#0F172A] transition-colors motion-reduce:transition-none focus-within:ring-2 focus-within:ring-[#12C6A0] focus-within:ring-offset-1 dark:text-slate-100',
+                    selected ? 'border-[#12C6A0] bg-[#F2FBF8] dark:bg-teal-950/40' : 'border-[#EAECEF] bg-white dark:border-slate-700 dark:bg-slate-900',
+                    tried && 'cursor-not-allowed border-dashed text-[#9CA3AF] line-through dark:text-slate-500',
+                  )} data-testid="unified-decision-option" data-selected={selected ? 'true' : 'false'} data-tried={tried ? 'true' : 'false'}>
+                    <input type="radio" name={pendingDecision.id} className="h-4 w-4 shrink-0 accent-[#12C6A0]" value={option.id} checked={selected} disabled={tried} onChange={() => setAnswer(option.id)} />
+                    <span className="min-w-0">{option.label}{tried && <span className="sr-only"> (déjà essayé)</span>}</span>
+                  </label>;
+                })}
+              </div>}
+              {!pendingDecision && !checkpointCanContinue && <input ref={answerInputRef} aria-label="Ta réponse" inputMode={keypadOpen ? 'none' : (pendingMultiplicationCheckpoint?.target === 'place-value' ? 'text' : 'numeric')} value={answer} onChange={event => setAnswer(event.target.value)} className="h-11 min-w-0 flex-1 rounded-md border border-[#9FE1CB] bg-white px-3 text-slate-900" placeholder="Ta réponse" data-testid="unified-answer-input" autoComplete="off" />}
+              {!pendingDecision && !checkpointCanContinue && <Button type="button" variant="outline" className="h-11 shrink-0" aria-pressed={keypadOpen} aria-label={keypadOpen ? 'Fermer le clavier numérique' : 'Ouvrir le clavier numérique'} data-testid="toggle-numeric-keypad" onClick={() => { const opening = !keypadOpen; setKeypadOpen(opening); if (!opening) requestAnimationFrame(() => answerInputRef.current?.focus()); }}>{keypadOpen ? <><span className="max-[400px]:hidden">Masquer les chiffres</span><span className="hidden max-[400px]:inline">Masquer</span></> : '123'}</Button>}
               {checkpointCanContinue
                 ? <Button type="button" className="h-11 min-w-32" onClick={continueCorrectAnswer} data-testid="unified-primary-continue">Continuer <ChevronRight className="ml-1 h-4 w-4" /></Button>
-                : <Button type="submit" className="h-11 min-w-28" disabled={!answer.trim()} data-testid="unified-primary-submit">Valider <ChevronRight className="ml-1 h-4 w-4" /></Button>}
+                : !pendingDecision && <Button type="submit" className="h-11 min-w-28" disabled={!answer.trim()} data-testid="unified-primary-submit">Valider <ChevronRight className="ml-1 h-4 w-4" /></Button>}
             </form>
-            {keypadOpen && !checkpointCanContinue && <div className="mt-2 max-w-xs" data-testid="checkpoint-keypad"><NumericKeypad onDigit={appendKeypadValue} onClear={() => setAnswer('')} onDelete={deleteKeypadValue} /></div>}
-            <div className="min-h-6 pt-1" aria-live="polite">
+            {keypadOpen && !pendingDecision && !checkpointCanContinue && <div className="mt-2 max-w-xs" data-testid="checkpoint-keypad"><NumericKeypad onDigit={appendKeypadValue} onClear={() => setAnswer('')} onDelete={deleteKeypadValue} /></div>}
+            <div className={cn('pt-1', !pendingDecision && 'min-h-6')} aria-live="polite">
               {feedback && <p role="status" className={cn('text-sm font-medium leading-5', checkpointCorrect ? 'text-emerald-700' : 'text-rose-700')} data-testid="unified-feedback">{feedback}</p>}
             </div>
-            {hintLevel > 0 && <p className="pb-1 text-sm leading-5 text-amber-950 dark:text-amber-100" data-testid="unified-hint">{hints[hintLevel - 1]}</p>}
+            {hintLevel > 0 && <p className="pb-1 text-sm leading-5 text-[#374151] dark:text-slate-200" data-testid="unified-hint">{hints[hintLevel - 1]}</p>}
             <div className="flex flex-wrap items-center gap-1.5 pt-1">
               <Button type="button" size="sm" variant="outline" className="min-h-10" data-testid="unified-hint-button" disabled={hintLevel >= hints.length} onClick={() => { const next = Math.min(hints.length, hintLevel + 1); setHintLevel(next); if (pendingMultiplicationCheckpoint) { emitLearningEvidence(nextEvidenceKey(pendingMultiplicationCheckpoint.id + ':hint'), 'hint_used', 'hint', pendingMultiplicationCheckpoint.id, { hintNumber: next, hintsUsed: next }); if (next >= 2) setIncreaseSupportAfterCheckpoint(true); } }}><Lightbulb className="mr-1 h-4 w-4" />Indice{hintLevel > 0 ? ' (' + hintLevel + '/' + hints.length + ')' : ''}</Button>
-              {pendingMultiplicationCheckpoint?.digitStep && multiplicationStep && !demonstrationRevealed && !showMultiplicationAssistance && <Button type="button" size="sm" variant="outline" className="min-h-10" data-testid="request-multiplication-visual-help" onClick={() => { setShowMultiplicationAssistance(true); setSuggestedMultiplicationAssistance(undefined); setAutoPlaying(false); setPaused(true); }}>Aide visuelle</Button>}
+              {pendingMultiplicationCheckpoint?.digitStep && multiplicationStep && !demonstrationRevealed && !showMultiplicationAssistance && (pendingDecision ? pendingDecision.target === 'decision-write-result' : pendingMultiplicationCheckpoint.target !== 'carry-sum') && <Button type="button" size="sm" variant="outline" className="min-h-10" data-testid="request-multiplication-visual-help" onClick={() => { if (pendingDecision) setGuided(true); setShowMultiplicationAssistance(true); setSuggestedMultiplicationAssistance(undefined); setAutoPlaying(false); setPaused(true); }}>Aide visuelle</Button>}
               {guided && pendingMultiplicationCheckpoint && !demonstrationRevealed && <Button ref={guidedDemonstrationRef} type="button" size="sm" variant="outline" className="min-h-10" data-testid="show-guided-demonstration" onClick={revealGuidedDemonstration}>Démonstration</Button>}
               {!assistanceReady && <span role="status" className="text-xs text-muted-foreground">Ajustement de l’aide…</span>}
+              {/* A decision keeps its primary action beside the help buttons, so the choices and the board stay visible together. */}
+              {pendingDecision && !checkpointCanContinue && !demonstrationRevealed && <Button type="submit" form="unified-checkpoint-form" className="ml-auto h-11 min-w-28 flex-1" disabled={!answer.trim()} data-testid="unified-primary-submit">Valider <ChevronRight className="ml-1 h-4 w-4" /></Button>}
             </div>
-            {demonstrationRevealed && pendingMultiplicationCheckpoint && <div className="mt-2 rounded-lg bg-white p-2 text-sm leading-5 text-slate-700 shadow-sm dark:bg-slate-900 dark:text-slate-200" data-testid="guided-demonstration">
-              <p>{authoredEvent?.remediation?.afterRepeatedErrors ?? (dialogueExpression ? 'Regardons ensemble : ' + dialogueExpression + ' = ' + expected + '.' : 'Démonstration guidée : ' + checkpointQuestion + ' ' + expected + '.')}</p>
+            {demonstrationRevealed && pendingMultiplicationCheckpoint && <div className="mt-2 rounded-lg bg-[#F2FBF8] p-2 text-sm leading-5 text-slate-700 dark:bg-slate-800 dark:text-slate-200" data-testid="guided-demonstration">
+              <p>{pendingMultiplicationCheckpoint.dialogue?.demonstration ?? (authoredCalculationApplies ? authoredEvent?.remediation?.afterRepeatedErrors : undefined) ?? (dialogueExpression ? 'Regardons ensemble : ' + dialogueExpression + ' = ' + expected + '.' : 'Démonstration guidée : ' + checkpointQuestion + ' ' + expected + '.')}</p>
               <Button type="button" size="sm" className="mt-2 min-h-10" onClick={continueAfterDemonstration}>J’ai compris, continuer</Button>
             </div>}
             {showMultiplicationAssistance && visualAssistanceTarget && pendingMultiplicationCheckpoint?.digitStep && multiplicationStep && createPortal(<MultiplicationVisualAssistance
@@ -764,16 +830,21 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
               onClose={() => { setShowMultiplicationAssistance(false); setSuggestedMultiplicationAssistance(undefined); }}
               onInteraction={kind => {
                 setGuided(true);
-                setDemonstrationRevealed(true);
+                // A decision stays the learner's: visual help supports it without resolving it.
+                if (!pendingDecision) setDemonstrationRevealed(true);
                 setAutoPlaying(false);
                 setPaused(true);
                 emitLearningEvidence(nextEvidenceKey(pendingMultiplicationCheckpoint.id + ':visual-help'), 'demonstration_viewed', 'demonstration', pendingMultiplicationCheckpoint.id, { assistance: kind, attempts, hintsUsed: hintLevel });
               }}
               onResolved={({ target, completesPrimary }) => {
                 if (['place-value', 'incoming-carry', 'written-digit', 'outgoing-carry', 'intermediate'].includes(target)) setGuided(true);
-                if (completesPrimary) {
+                if (pendingDecision) {
+                  setGuided(true);
+                  setFeedback('Aide terminée. Regarde les choix et décide à nouveau.');
+                } else if (completesPrimary) {
                   setCheckpointAwaitingContinue(pendingMultiplicationCheckpoint);
                   setCompletedCheckpoints(current => new Set(current).add(pendingMultiplicationCheckpoint.id));
+                  lockEventAssistance();
                   emitLearningEvidence(nextEvidenceKey(pendingMultiplicationCheckpoint.id + ':success'), 'assisted_success', 'assisted', pendingMultiplicationCheckpoint.id, { attempts, hintsUsed: hintLevel });
                   setFeedback('Réussi avec l’aide visuelle. Tu peux continuer.');
                   setSuccessfulCheckpointStreak(0);
@@ -828,7 +899,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
             : <div className="unified-board-slot min-w-0" data-testid="unified-board-slot">
               {transferStarted && transferTask
                 ? <UnifiedMultiplicationMathBoard engine={transferTask.engine} event={{ kind: 'calculation', stepIndex: 0, revealCheckpointAnswer: false }} expression={transferTask.expression} />
-                : <UnifiedMathBoard engine={engine} event={event} expression={selectedExpression} revealCheckpoint={checkpointRevealed} checkpointTarget={pendingMultiplicationCheckpoint?.target} />}
+                : <UnifiedMathBoard engine={engine} event={event} expression={selectedExpression} revealCheckpoint={multiplicationEngine ? multiplicationBoardRevealed : checkpointRevealed} checkpointTarget={pendingMultiplicationCheckpoint?.target} decisionState={boardDecisionState} />}
             </div>}
           {multiplicationEngine && <div className={cn('unified-playback-controls', studentContext && 'hidden')} aria-label="Contrôles de l’explication">
             <Button type="button" variant="outline" size="sm" className="min-h-10" onClick={replaySession}><RotateCcw className="mr-1 h-4 w-4" />Rejouer</Button>

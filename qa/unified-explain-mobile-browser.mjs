@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { completeGuidedJourney } from './decision-journey/helper.mjs';
 
 const base = process.env.QA_BASE_URL || 'http://127.0.0.1:8090';
 const output = process.env.QA_SCREENSHOT_DIR || 'qa/screenshots/mobile-first-unified-explain';
@@ -243,11 +244,7 @@ try {
   }
 
   await captureJourney('06-transfer-exercise', async page => {
-    for (const expected of ['12', '13']) {
-      await page.getByLabel('Ta réponse').fill(expected);
-      await page.getByTestId('unified-primary-submit').click();
-      await page.getByTestId('unified-primary-continue').click();
-    }
+    await completeGuidedJourney(page);
     await page.getByTestId('unified-complete').waitFor();
     await page.getByRole('button', { name: 'Essayer seul', exact: true }).click();
     await page.getByTestId('transfer-checkpoint').waitFor();
@@ -255,11 +252,7 @@ try {
   });
 
   await captureJourney('07-return-to-original-homework', async page => {
-    for (const expected of ['12', '13']) {
-      await page.getByLabel('Ta réponse').fill(expected);
-      await page.getByTestId('unified-primary-submit').click();
-      await page.getByTestId('unified-primary-continue').click();
-    }
+    await completeGuidedJourney(page);
     await page.getByTestId('unified-complete').waitFor();
     await page.getByTestId('retry-original-homework').click();
     assert.equal(await page.getByTestId('unified-tutor-explanation-routing').count(), 0);

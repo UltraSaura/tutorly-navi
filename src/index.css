@@ -689,6 +689,34 @@
   }
 }
 
+/* Decision checkpoints: three choices replace the number field. On phones the
+   choices, the board and the primary action must be visible together. */
+@media (max-width: 767px) {
+  .unified-decision-options {
+    gap: 4px;
+  }
+}
+
+@media (max-width: 380px) {
+  .unified-decision-options label {
+    gap: 6px;
+    padding: 4px 10px;
+    font-size: 14px;
+    line-height: 1.15rem;
+  }
+}
+
+@media (max-width: 767px) and (max-height: 620px) {
+  /* The teacher's sentence states the situation; its label gives its height to the choices. */
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-teacher-card > div:first-child {
+    display: none;
+  }
+
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-checkpoint form {
+    margin-top: 4px;
+  }
+}
+
 /* The development demo page scrolls and also hosts the example selector, so
    its sheet grows with its content instead of squeezing the board over the
    answer card. The Tutor learning sheet above stays viewport-bounded. */

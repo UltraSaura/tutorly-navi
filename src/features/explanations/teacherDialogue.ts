@@ -9,6 +9,7 @@
  */
 import type { ColumnArithmeticStep, DivisionStep } from '@/utils/unifiedArithmeticEngine';
 import type { MultiplicationAdditionStep, MultiplicationDigitStep } from '@/utils/unifiedMultiplicationEngine';
+import type { DecisionCandidate } from './decisionCheckpoint';
 
 export type PresentationState = 'observe' | 'interact' | 'feedback' | 'progress';
 export type FeedbackOutcome = 'correct' | 'retry';
@@ -63,11 +64,13 @@ export interface MultiplicationDialogueContext {
   multiRow: boolean;
   /** This is the leftmost digit of the multiplicand for the current line. */
   lastInRow: boolean;
+  /** The learner still has to decide what to do with the carry: the teacher must not mention it. */
+  neutral?: boolean;
 }
 
 /** Teacher sentence that points at the active column before the learner acts. Never contains a result. */
 export function multiplicationLead(step: MultiplicationDigitStep, context: MultiplicationDialogueContext): string {
-  const reminder = step.incomingCarry > 0 ? ' N’oublie pas la retenue.' : '';
+  const reminder = step.incomingCarry > 0 && !context.neutral ? ' N’oublie pas la retenue.' : '';
   if (step.multiplicandColumn === 0) {
     if (step.row === 0) return 'On commence par les unités, à droite.';
     return `On multiplie maintenant par le chiffre des ${placeName(step.row)} : ${step.multiplierDigit}. On repart des unités, à droite.`;
@@ -248,4 +251,182 @@ export function divisionConsequence(step: DivisionStep, divisor: number): string
   if (step.quotientDigit === 0) return `Exact ! ${step.partialDividend} est plus petit que ${divisor} : on ne peut faire aucun groupe à ce rang.`;
   const used = `${step.quotientDigit} fois ${divisor}, ça fait ${step.product}`;
   return step.remainder === 0 ? `Exact ! ${used} : tout est partagé à ce rang.` : `Exact ! ${used}. Il reste ${step.remainder}, trop peu pour un groupe de plus.`;
+}
+
+// ---------------------------------------------------------------------------
+// Decision-based guided learning: the learner chooses the next step
+// ---------------------------------------------------------------------------
+
+/**
+ * Everything the session says around one decision. `situation` and `question`
+ * are shown before the learner chooses and therefore never point at the
+ * correct option; each distractor is a real procedural mistake.
+ */
+export interface DecisionDialogue {
+  situation: string;
+  question: string;
+  correct: DecisionCandidate;
+  distractors: DecisionCandidate[];
+  hints: [string, string, string];
+  /** Starts with « Exact » so the session unlocks « Continuer ». */
+  success: string;
+  /** Teacher sentence said while the board reacts to the validated decision. */
+  afterLine: string;
+  demonstration: string;
+}
+
+/** Step A — where does a written multiplication start? */
+export function startColumnDecision(step: MultiplicationDigitStep, multiplicandLength: number): DecisionDialogue {
+  const highest = placeName(multiplicandLength - 1);
+  return {
+    situation: 'Voici le calcul posé. Regarde bien ses colonnes.',
+    question: 'Par quelle colonne dois-tu commencer ?',
+    correct: { id: 'units', label: 'Les unités.' },
+    distractors: [
+      { id: 'highest', label: `Les ${highest}.`, reconsider: 'Imagine qu’une colonne donne une retenue : vers quelle colonne part-elle ? Cette colonne doit être calculée après.' },
+      { id: 'any', label: 'Peu importe.', reconsider: 'L’ordre compte : une retenue doit pouvoir rejoindre une colonne qui n’est pas encore calculée.' },
+    ],
+    hints: ['Une retenue se reporte toujours vers la colonne de gauche.', 'La colonne qui reçoit une retenue doit être calculée après celle qui la donne.', 'Cherche la colonne qui ne peut recevoir aucune retenue.'],
+    success: 'Exact ! On commence par les unités, à droite.',
+    afterLine: `Je surligne la colonne des unités : ${step.multiplicandDigit} et ${step.multiplierDigit}.`,
+    demonstration: 'Regardons ensemble : les retenues partent vers la gauche. On commence donc par la colonne des unités, tout à droite.',
+  };
+}
+
+/** Steps C and H — what to do with a product that does not fit in one column. */
+export function writeResultDecision(step: MultiplicationDigitStep, context: MultiplicationDialogueContext): DecisionDialogue {
+  const column = step.resultPosition;
+  const here = placeName(column);
+  const next = placeName(column + 1);
+  const total = quantity(step.intermediate, column);
+  const split = `${total}, c’est ${quantity(step.outgoingCarry, column + 1)} et ${quantity(step.writtenDigit, column)}.`;
+  const full = { id: 'full', label: `J’écris ${step.intermediate} dans la colonne des ${here}.`, reconsider: 'Combien de chiffres peut-on écrire dans une seule colonne du résultat ?' };
+  const swappedReconsider = `Dans ${step.intermediate}, quel chiffre compte les ${here} et lequel compte les ${next} ?`;
+  const droppedReconsider = 'Tu as écrit une partie du nombre. Que devient l’autre partie ?';
+  const hints: [string, string, string] = ['Une colonne du résultat ne contient qu’un seul chiffre.', `10 ${here} forment 1 ${singularPlaces[column + 1] ?? 'unité du rang suivant'}.`, `Sépare ${step.intermediate} en deux chiffres : celui de droite compte les ${here}.`];
+  const shared = { situation: `Tu as obtenu ${total}.`, hints, success: `Exact ! ${split}`, afterLine: multiplicationWriteAction(step, context), demonstration: `Regardons ensemble : ${split} ${multiplicationWriteAction(step, context)}` };
+  if (context.lastInRow) {
+    return {
+      ...shared,
+      question: `Comment écris-tu ${total} dans le résultat ?`,
+      correct: { id: 'split', label: `J’écris ${step.writtenDigit} aux ${here} et ${step.outgoingCarry} aux ${next}.` },
+      distractors: [
+        full,
+        { id: 'swapped', label: `J’écris ${step.outgoingCarry} aux ${here} et ${step.writtenDigit} aux ${next}.`, reconsider: swappedReconsider },
+        { id: 'dropped', label: `J’écris ${step.writtenDigit} aux ${here} et rien d’autre.`, reconsider: droppedReconsider },
+      ],
+    };
+  }
+  return {
+    ...shared,
+    question: 'Que fais-tu maintenant ?',
+    correct: { id: 'split', label: `J’écris ${step.writtenDigit} et je retiens ${quantity(step.outgoingCarry, column + 1)}.` },
+    distractors: [
+      full,
+      { id: 'swapped', label: `J’écris ${step.outgoingCarry} et je retiens ${step.writtenDigit}.`, reconsider: swappedReconsider },
+      { id: 'dropped', label: `J’écris ${step.writtenDigit} et je ne retiens rien.`, reconsider: droppedReconsider },
+    ],
+  };
+}
+
+/** Step D — which operation comes next, once a digit has been written. */
+export function nextStepDecision(step: MultiplicationDigitStep, previous: MultiplicationDigitStep): DecisionDialogue {
+  const hints: [string, string, string] = ['Repère les chiffres qui ont déjà été utilisés.', 'Dans une multiplication posée, on avance d’un chiffre à la fois, de la droite vers la gauche.', 'Cherche le chiffre qui n’a pas encore été multiplié.'];
+  if (step.multiplicandColumn === 0) {
+    const row = placeName(step.row);
+    return {
+      situation: `La ligne du chiffre ${previous.multiplierDigit} est terminée.`,
+      question: 'Quelle est la prochaine étape ?',
+      correct: { id: 'next-row', label: `Je multiplie le nombre du haut par le chiffre des ${row} du bas.` },
+      distractors: [
+        { id: 'add-rows', label: 'J’additionne tout de suite les lignes.', reconsider: 'Tous les chiffres du nombre du bas ont-ils déjà été utilisés ?' },
+        { id: 'same-row', label: `Je multiplie encore par le chiffre des ${placeName(step.row - 1)} du bas.`, reconsider: 'Ce chiffre a déjà donné sa ligne. Lequel n’a pas encore servi ?' },
+      ],
+      hints,
+      success: `Exact ! On multiplie maintenant par le chiffre des ${row} : ${step.multiplierDigit}.`,
+      afterLine: `Je commence une nouvelle ligne, décalée d’un rang, et je repars des unités du nombre du haut.`,
+      demonstration: `Regardons ensemble : chaque chiffre du nombre du bas donne une ligne. Après le chiffre des ${placeName(step.row - 1)}, on multiplie par celui des ${row}.`,
+    };
+  }
+  const here = placeName(step.multiplicandColumn);
+  const before = placeName(step.multiplicandColumn - 1);
+  return {
+    situation: previous.outgoingCarry > 0 ? `Le chiffre ${previous.writtenDigit} est écrit et la retenue ${previous.outgoingCarry} est notée.` : `Le chiffre ${previous.writtenDigit} est écrit.`,
+    question: 'Quelle est la prochaine étape ?',
+    correct: { id: 'next-column', label: `Je multiplie le chiffre des ${here} par ${step.multiplierDigit}.` },
+    distractors: [
+      ...(step.incomingCarry > 0 ? [{ id: 'write-carry', label: `J’écris la retenue ${step.incomingCarry} dans le résultat.`, reconsider: 'La retenue attend encore. Reste-t-il un chiffre du nombre du haut à multiplier ?' }] : []),
+      { id: 'add-digits', label: `J’additionne le chiffre des ${here} et ${step.multiplierDigit}.`, reconsider: 'Regarde le signe du calcul posé : quelle opération fait-on avec chaque chiffre du haut ?' },
+      { id: 'repeat', label: `Je multiplie encore le chiffre des ${before} par ${step.multiplierDigit}.`, reconsider: 'Ce chiffre a déjà donné son résultat. Quel chiffre du nombre du haut n’a pas encore été utilisé ?' },
+    ],
+    hints,
+    success: `Exact ! On multiplie maintenant le chiffre des ${here}.`,
+    afterLine: `Je surligne la colonne des ${here}.`,
+    demonstration: `Regardons ensemble : après les ${before}, on avance d’une colonne vers la gauche et on multiplie le chiffre des ${here} par ${step.multiplierDigit}.`,
+  };
+}
+
+/** Step F — the product is known, a carry is waiting: the learner has to notice it. */
+export function missingOperationDecision(step: MultiplicationDigitStep): DecisionDialogue {
+  const product = step.multiplicandDigit * step.multiplierDigit;
+  const here = placeName(step.resultPosition);
+  return {
+    situation: `Tu as obtenu ${quantity(product, step.resultPosition)}.`,
+    question: 'Que dois-tu faire maintenant ?',
+    correct: { id: 'add-carry', label: `J’ajoute la retenue de ${step.incomingCarry}.` },
+    distractors: [
+      { id: 'write-product', label: `J’écris directement ${product}.`, reconsider: 'Regarde au-dessus de cette colonne : tout a-t-il été compté ?' },
+      { id: 'multiply-again', label: `Je multiplie encore par ${step.multiplierDigit}.`, reconsider: `Le chiffre des ${placeName(step.multiplicandColumn)} a déjà été multiplié. Que reste-t-il au-dessus de la colonne ?` },
+    ],
+    hints: ['Observe le petit chiffre noté au-dessus de la colonne.', `Il vient du calcul précédent et compte des ${here}.`, 'Ce qui a été mis de côté doit rejoindre le produit de cette colonne.'],
+    success: `Exact ! La retenue de ${step.incomingCarry} compte aussi des ${here} : on l’ajoute.`,
+    afterLine: 'J’ajoute la retenue au produit de cette colonne.',
+    demonstration: `Regardons ensemble : la retenue ${step.incomingCarry} notée au-dessus compte des ${here}. On l’ajoute au produit : ${product} + ${step.incomingCarry}.`,
+  };
+}
+
+/** Step I — is the calculation finished? */
+export function completionDecision(lastStep: MultiplicationDigitStep, multiRow: boolean): DecisionDialogue {
+  if (multiRow) {
+    return {
+      situation: 'Chaque chiffre du nombre du bas a donné sa ligne.',
+      question: 'Que reste-t-il à faire ?',
+      correct: { id: 'add-rows', label: 'J’additionne les lignes obtenues.' },
+      distractors: [
+        { id: 'last-row', label: 'Rien : la dernière ligne est le résultat.', reconsider: 'Chaque ligne ne compte qu’une partie du calcul. Comment réunir ces parties ?' },
+        { id: 'multiply-rows', label: 'Je multiplie les lignes entre elles.', reconsider: 'Chaque ligne est déjà un produit. Quelle opération réunit plusieurs parties ?' },
+      ],
+      hints: ['Chaque ligne correspond à un chiffre du nombre du bas.', 'Le résultat doit tenir compte de toutes les lignes.', 'Pense à l’opération qui réunit plusieurs quantités.'],
+      success: 'Exact ! On additionne les lignes pour réunir les parties du calcul.',
+      afterLine: 'Je trace un trait et j’additionne les lignes, colonne par colonne.',
+      demonstration: 'Regardons ensemble : chaque ligne est une partie du produit. On les additionne colonne par colonne pour obtenir le résultat.',
+    };
+  }
+  return {
+    situation: 'Regarde le calcul posé et la ligne du résultat.',
+    question: 'Que reste-t-il à faire ?',
+    correct: { id: 'finished', label: 'Rien : le calcul est terminé, je lis le résultat.' },
+    distractors: [
+      { id: 'more-carry', label: 'J’ajoute encore une retenue.', reconsider: 'Reste-t-il une retenue qui n’a été ni ajoutée ni écrite ?' },
+      { id: 'more-product', label: `Je multiplie encore un chiffre du haut par ${lastStep.multiplierDigit}.`, reconsider: 'Compte les chiffres du nombre du haut : lesquels ont déjà été multipliés ?' },
+    ],
+    hints: ['Vérifie chaque chiffre du nombre du haut.', 'Vérifie qu’aucune retenue n’attend.', 'Quand tout est multiplié et écrit, il n’y a plus de calcul à faire.'],
+    success: 'Exact ! Tout est multiplié et écrit : le calcul est terminé.',
+    afterLine: 'Je lis le résultat sur la dernière ligne.',
+    demonstration: 'Regardons ensemble : chaque chiffre du nombre du haut a été multiplié et aucune retenue n’attend. Le calcul est terminé.',
+  };
+}
+
+/** Product of the two active digits, without the carry (steps B and E). */
+export function multiplicationFactSuccess(step: MultiplicationDigitStep): string {
+  return `Exact ! ${step.multiplicandDigit} × ${step.multiplierDigit} = ${step.multiplicandDigit * step.multiplierDigit}.`;
+}
+
+/** Step G — the learner adds the carry they decided to add. */
+export function carrySumInstruction(step: MultiplicationDigitStep): string {
+  return `Ajoute ${step.incomingCarry} à ${step.multiplicandDigit * step.multiplierDigit}.`;
+}
+
+export function carrySumExpression(step: MultiplicationDigitStep): string {
+  return `${step.multiplicandDigit * step.multiplierDigit} + ${step.incomingCarry}`;
 }
