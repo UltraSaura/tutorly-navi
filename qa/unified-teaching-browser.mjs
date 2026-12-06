@@ -186,7 +186,14 @@ try {
     assert.equal(await page.locator('[data-testid="unified-math-board"] [data-carry-value="1"]').count(), 1, 'the carried ten is noted above the tens column');
     await advanceIfAvailable(page);
 
-    // Tens column. The learner first says what comes next; nothing announces the carry before
+    // Tens column. Wait for the actual next event and its answer control, not
+    // merely the preceding click or the active digit's visual highlight.
+    await page.waitForFunction(() => {
+      const checkpoint = document.querySelector('[data-testid="unified-checkpoint"]');
+      return checkpoint?.getAttribute('data-event-ref') === 'multiplication:digit:row0:column1'
+        && Boolean(checkpoint.querySelector('[data-testid="unified-primary-submit"]'));
+    });
+    // The learner first says what comes next; nothing announces the carry before
     // the learner notices that it has to be added.
     await resolveOrientation(page);
     assert.equal(await page.locator('[data-testid="multiplicand-row"] [data-position="1"]').getAttribute('data-active-digit'), 'true');

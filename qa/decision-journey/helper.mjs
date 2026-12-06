@@ -230,10 +230,11 @@ export async function resolveEvent(page, options = {}) {
     const remaining = Number(await page.getByTestId('unified-checkpoint').getAttribute('data-remaining-in-event'));
     if (remaining === 0 && !options.continueLast) break;
     await page.getByTestId('unified-primary-continue').click();
-    await page.waitForFunction(previous => {
+    await page.waitForFunction(({ previous, expectNext }) => {
       const current = document.querySelector('[data-testid="unified-checkpoint"]');
+      if (expectNext) return Boolean(current && current.getAttribute('data-checkpoint-id') !== previous && current.querySelector('[data-testid="unified-primary-submit"]'));
       return !current || current.getAttribute('data-checkpoint-id') !== previous;
-    }, checkpoint.id);
+    }, { previous: checkpoint.id, expectNext: remaining > 0 });
   }
   return answered;
 }
@@ -250,7 +251,10 @@ export async function resolveOrientation(page) {
     await page.getByTestId('unified-primary-continue').waitFor();
     await assertDecisionValidated(page, checkpoint, before);
     await page.getByTestId('unified-primary-continue').click();
-    await page.waitForFunction(previous => document.querySelector('[data-testid="unified-checkpoint"]')?.getAttribute('data-checkpoint-id') !== previous, checkpoint.id);
+    await page.waitForFunction(previous => {
+      const current = document.querySelector('[data-testid="unified-checkpoint"]');
+      return Boolean(current && current.getAttribute('data-checkpoint-id') !== previous && current.querySelector('[data-testid="unified-primary-submit"]'));
+    }, checkpoint.id);
   }
   return resolved;
 }

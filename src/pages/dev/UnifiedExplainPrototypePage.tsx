@@ -699,7 +699,21 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const continueCorrectAnswer = () => {
     const completedId = checkpointAwaitingContinue?.id;
     setCheckpointAwaitingContinue(null);
-    if (completedId && currentMultiplicationCheckpoints.some(item => item.id !== completedId && !completedCheckpoints.has(item.id))) return;
+    if (completedId && currentMultiplicationCheckpoints.some(item => item.id !== completedId && !completedCheckpoints.has(item.id))) {
+      // Reset the outgoing checkpoint before exposing the next one in this event.
+      // Its success message and input must never unlock the next checkpoint.
+      setAnswer('');
+      setFeedback(null);
+      setHintLevel(0);
+      setTriedOptions([]);
+      setAttempts(0);
+      setGuided(false);
+      setDemonstrationRevealed(false);
+      setShowMultiplicationAssistance(false);
+      setSuggestedMultiplicationAssistance(undefined);
+      setKeypadOpen(false);
+      return;
+    }
     if (eventIndex < events.length - 1) moveTo(eventIndex + 1);
   };
   const appendKeypadValue = (value: string) => setAnswer(current => `${current}${value}`);
@@ -722,7 +736,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   }, []);
 
   const checkpointCorrect = isCorrectFeedback(feedback);
-  const checkpointCanContinue = checkpointCorrect || checkpointAwaitingContinue !== null;
+  const checkpointCanContinue = multiplicationEngine ? checkpointAwaitingContinue !== null : checkpointCorrect;
   const checkpointExpression = dialogueExpression ? dialogueExpression + ' = ' + (checkpointRevealed ? expected : '?') : null;
   const presentation = derivePresentation({
     checkpointActive: checkpoint,
