@@ -21,6 +21,8 @@ export interface PresentationInput {
   checkpointResolved: boolean;
   /** A corrective message is displayed and the learner must try again. */
   retryFeedbackShown: boolean;
+  /** The step is being explained to the learner (guided demonstration): they read, they do not answer. */
+  demonstrationShown?: boolean;
   eventKind: 'intro' | 'calculation' | 'sum' | 'complete';
   eventIndex: number;
 }
@@ -37,8 +39,10 @@ export interface Presentation {
 export function derivePresentation(input: PresentationInput): Presentation {
   if (input.checkpointActive) {
     if (input.checkpointResolved) return { state: 'feedback', outcome: 'correct', cue: 'Bien joué', inputActive: false };
+    if (input.demonstrationShown) return { state: 'observe', outcome: null, cue: 'Regarde', inputActive: false };
     if (input.retryFeedbackShown) return { state: 'feedback', outcome: 'retry', cue: 'Réessayons ensemble', inputActive: true };
-    return { state: 'interact', outcome: null, cue: 'Regarde', inputActive: true };
+    // The teacher has asked; the answer area carries « À toi ! ». « Regarde » here would tell the learner to wait.
+    return { state: 'interact', outcome: null, cue: 'Question', inputActive: true };
   }
   if (input.eventKind === 'complete') return { state: 'feedback', outcome: 'correct', cue: 'Bravo', inputActive: false };
   if (input.eventKind === 'intro' || input.eventIndex <= 1) return { state: 'observe', outcome: null, cue: 'Regarde', inputActive: false };
@@ -323,8 +327,10 @@ export function writeResultDecision(step: MultiplicationDigitStep, context: Mult
     correct: { id: 'split', label: `J’écris ${step.writtenDigit} et je retiens ${quantity(step.outgoingCarry, column + 1)}.` },
     distractors: [
       full,
-      { id: 'swapped', label: `J’écris ${step.outgoingCarry} et je retiens ${step.writtenDigit}.`, reconsider: swappedReconsider },
+      // With equal digits (11, 22…) swapping them describes the correct action: it cannot be a distractor.
+      ...(step.outgoingCarry !== step.writtenDigit ? [{ id: 'swapped', label: `J’écris ${step.outgoingCarry} et je retiens ${step.writtenDigit}.`, reconsider: swappedReconsider }] : []),
       { id: 'dropped', label: `J’écris ${step.writtenDigit} et je ne retiens rien.`, reconsider: droppedReconsider },
+      { id: 'carry-only', label: `Je retiens ${quantity(step.outgoingCarry, column + 1)} et je n’écris rien.`, reconsider: `Il reste des ${here} qui ne forment pas une ${singularPlaces[column + 1] ?? 'unité du rang suivant'} entière. Où vont-elles ?` },
     ],
   };
 }
@@ -344,8 +350,9 @@ export function nextStepDecision(step: MultiplicationDigitStep, previous: Multip
       ],
       hints,
       success: `Exact ! On multiplie maintenant par le chiffre des ${row} : ${step.multiplierDigit}.`,
-      afterLine: `Je commence une nouvelle ligne, décalée d’un rang, et je repars des unités du nombre du haut.`,
-      demonstration: `Regardons ensemble : chaque chiffre du nombre du bas donne une ligne. Après le chiffre des ${placeName(step.row - 1)}, on multiplie par celui des ${row}.`,
+      // Where this product is written is the learner's next decision: nothing here announces it.
+      afterLine: `Je surligne le chiffre des ${row} du bas et je repars des unités du nombre du haut.`,
+      demonstration: `Regardons ensemble : chaque chiffre du nombre du bas doit multiplier le nombre du haut. Après le chiffre des ${placeName(step.row - 1)}, on multiplie par celui des ${row}.`,
     };
   }
   const here = placeName(step.multiplicandColumn);
@@ -430,3 +437,153 @@ export function carrySumInstruction(step: MultiplicationDigitStep): string {
 export function carrySumExpression(step: MultiplicationDigitStep): string {
   return `${step.multiplicandDigit * step.multiplierDigit} + ${step.incomingCarry}`;
 }
+
+// ---------------------------------------------------------------------------
+// Decisions for a multiplier with several digits: new line, shift, addition
+// ---------------------------------------------------------------------------
+
+/** A new multiplier digit: on which line and from which column is its product written? */
+export function rowShiftDecision(step: MultiplicationDigitStep, multiplicand: number): DecisionDialogue {
+  const digit = step.multiplierDigit;
+  const place = placeName(step.row);
+  const zeros = step.row === 1 ? 'un zéro dans la colonne des unités' : `${step.row} zéros dans les colonnes de droite`;
+  return {
+    situation: `On multiplie maintenant ${multiplicand} par le chiffre ${digit} du bas.`,
+    question: 'Où écris-tu ce nouveau produit ?',
+    correct: { id: 'shifted-row', label: `Sur une nouvelle ligne, à partir de la colonne des ${place}.` },
+    distractors: [
+      { id: 'unshifted-row', label: 'Sur une nouvelle ligne, à partir de la colonne des unités.', reconsider: `Regarde où se trouve le chiffre ${digit} dans le nombre du bas. Que compte-t-il ?` },
+      { id: 'same-row', label: 'Sur la ligne déjà écrite, à la suite de ses chiffres.', reconsider: 'La ligne déjà écrite est le produit d’un autre chiffre du bas. Peut-on mélanger deux produits sur une seule ligne ?' },
+      { id: 'over-shifted', label: `Sur une nouvelle ligne, à partir de la colonne des ${placeName(step.row + 1)}.`, reconsider: `Regarde la colonne du chiffre ${digit} dans le nombre du bas : quel est son rang ?` },
+    ],
+    hints: [`Regarde dans quelle colonne se trouve le chiffre ${digit} du nombre du bas.`, `Ce chiffre ne compte pas des unités : il vaut ${digit * 10 ** step.row}.`, 'Chaque chiffre du bas donne son propre produit. Un produit qui ne compte pas d’unités n’a rien à écrire dans la colonne des unités.'],
+    success: `Exact ! Le chiffre ${digit} compte des ${place} : son produit a sa propre ligne et commence dans la colonne des ${place}.`,
+    afterLine: `Je commence une nouvelle ligne et j’écris ${zeros}.`,
+    demonstration: `Regardons ensemble : ${digit} est le chiffre des ${place}, il vaut ${digit * 10 ** step.row}. Son produit ne compte pas d’unités : on l’écrit sur une nouvelle ligne, avec ${zeros}.`,
+  };
+}
+
+/** Sum of the lines — where does the addition start? */
+export function sumStartDecision(step: MultiplicationAdditionStep, highestColumn: number): DecisionDialogue {
+  return {
+    situation: 'Les lignes sont prêtes. Regarde bien leurs colonnes.',
+    question: 'Par quelle colonne commences-tu l’addition ?',
+    correct: { id: 'units', label: 'Les unités.' },
+    distractors: [
+      { id: 'highest', label: `Les ${placeName(highestColumn)}.`, reconsider: 'Imagine qu’une colonne donne une retenue : vers quelle colonne part-elle ? Cette colonne doit être additionnée après.' },
+      { id: 'any', label: 'Peu importe.', reconsider: 'L’ordre compte : une retenue doit pouvoir rejoindre une colonne qui n’est pas encore additionnée.' },
+    ],
+    hints: ['Dans une addition aussi, une retenue se reporte vers la colonne de gauche.', 'La colonne qui reçoit une retenue doit être additionnée après celle qui la donne.', 'Cherche la colonne qui ne peut recevoir aucune retenue.'],
+    success: 'Exact ! On additionne aussi en commençant par les unités, à droite.',
+    afterLine: `Je surligne la colonne des unités : ${list(step.addends)}.`,
+    demonstration: 'Regardons ensemble : dans une addition, les retenues partent vers la gauche. On commence donc par la colonne des unités, tout à droite.',
+  };
+}
+
+/** Sum of the lines — which column comes next? */
+export function sumNextStepDecision(step: MultiplicationAdditionStep, previous: MultiplicationAdditionStep): DecisionDialogue {
+  const here = placeName(step.column);
+  return {
+    situation: previous.outgoingCarry > 0 ? `Le chiffre ${previous.writtenDigit} est écrit et la retenue ${previous.outgoingCarry} est notée.` : `Le chiffre ${previous.writtenDigit} est écrit.`,
+    question: 'Quelle est la prochaine étape ?',
+    correct: { id: 'next-column', label: `J’additionne les chiffres de la colonne des ${here}.` },
+    distractors: [
+      ...(step.incomingCarry > 0 ? [{ id: 'write-carry', label: `J’écris la retenue ${step.incomingCarry} dans le résultat.`, reconsider: 'La retenue attend encore. Reste-t-il des chiffres à additionner dans sa colonne ?' }] : []),
+      { id: 'multiply-column', label: `Je multiplie les chiffres de la colonne des ${here}.`, reconsider: 'Chaque ligne est déjà un produit. Quelle opération réunit les lignes ?' },
+      { id: 'repeat', label: `J’additionne encore la colonne des ${placeName(step.column - 1)}.`, reconsider: 'Cette colonne a déjà son chiffre dans le résultat. Laquelle n’en a pas encore ?' },
+    ],
+    hints: ['Repère les colonnes qui ont déjà un chiffre dans le résultat.', 'Dans une addition posée, on avance d’une colonne à la fois, de la droite vers la gauche.', 'Cherche la première colonne qui n’a pas encore de chiffre sous le trait.'],
+    success: `Exact ! On additionne maintenant la colonne des ${here}.`,
+    afterLine: `Je surligne la colonne des ${here}.`,
+    demonstration: `Regardons ensemble : après les ${placeName(step.column - 1)}, on avance d’une colonne vers la gauche et on additionne les chiffres des ${here}.`,
+  };
+}
+
+/** Sum of the lines — a column total that does not fit in one column. */
+export function sumWriteDecision(step: MultiplicationAdditionStep): DecisionDialogue {
+  const column = step.column;
+  const here = placeName(column);
+  const total = quantity(step.total, column);
+  const split = `${total}, c’est ${quantity(step.outgoingCarry, column + 1)} et ${quantity(step.writtenDigit, column)}.`;
+  return {
+    situation: `Tu as obtenu ${total}.`,
+    question: 'Que fais-tu maintenant ?',
+    correct: { id: 'split', label: `J’écris ${step.writtenDigit} et je retiens ${quantity(step.outgoingCarry, column + 1)}.` },
+    distractors: [
+      { id: 'full', label: `J’écris ${step.total} dans la colonne des ${here}.`, reconsider: 'Combien de chiffres peut-on écrire dans une seule colonne du résultat ?' },
+      ...(step.outgoingCarry !== step.writtenDigit ? [{ id: 'swapped', label: `J’écris ${step.outgoingCarry} et je retiens ${step.writtenDigit}.`, reconsider: `Dans ${step.total}, quel chiffre compte les ${here} et lequel compte les ${placeName(column + 1)} ?` }] : []),
+      { id: 'dropped', label: `J’écris ${step.writtenDigit} et je ne retiens rien.`, reconsider: 'Tu as écrit une partie du nombre. Que devient l’autre partie ?' },
+    ],
+    hints: ['Une colonne du résultat ne contient qu’un seul chiffre.', `10 ${here} forment 1 ${singularPlaces[column + 1] ?? 'unité du rang suivant'}.`, `Sépare ${step.total} en deux chiffres : celui de droite compte les ${here}.`],
+    success: `Exact ! ${split}`,
+    afterLine: sumWriteAction(step),
+    demonstration: `Regardons ensemble : ${split} ${sumWriteAction(step)}`,
+  };
+}
+
+/** Sum of the lines — the digits are added, a carry is waiting: the learner has to notice it. */
+export function sumMissingOperationDecision(step: MultiplicationAdditionStep): DecisionDialogue {
+  const digits = step.addends.reduce((total, digit) => total + digit, 0);
+  const here = placeName(step.column);
+  return {
+    situation: `Tu as obtenu ${quantity(digits, step.column)}.`,
+    question: 'Que dois-tu faire maintenant ?',
+    correct: { id: 'add-carry', label: `J’ajoute la retenue de ${step.incomingCarry}.` },
+    distractors: [
+      { id: 'write-sum', label: `J’écris directement ${digits}.`, reconsider: 'Regarde au-dessus de cette colonne : tout a-t-il été compté ?' },
+      { id: 'add-again', label: `J’additionne encore ${list(step.addends)}.`, reconsider: 'Ces chiffres sont déjà comptés. Que reste-t-il au-dessus de la colonne ?' },
+    ],
+    hints: ['Observe le petit chiffre noté au-dessus de la colonne.', `Il vient de la colonne précédente et compte des ${here}.`, 'Ce qui a été mis de côté doit rejoindre le total de cette colonne.'],
+    success: `Exact ! La retenue de ${step.incomingCarry} compte aussi des ${here} : on l’ajoute.`,
+    afterLine: 'J’ajoute la retenue au total de cette colonne.',
+    demonstration: `Regardons ensemble : la retenue ${step.incomingCarry} notée au-dessus compte des ${here}. On l’ajoute au total : ${digits} + ${step.incomingCarry}.`,
+  };
+}
+
+/** Sum of the lines — every column is added and one carry is left. */
+export function sumFinalCarryDecision(step: MultiplicationAdditionStep): DecisionDialogue {
+  const before = placeName(step.column - 1);
+  return {
+    situation: `Toutes les colonnes des lignes sont additionnées. Il reste une retenue de ${step.incomingCarry}.`,
+    question: 'Que fais-tu de cette retenue ?',
+    correct: { id: 'new-column', label: 'Je l’écris dans une nouvelle colonne, à gauche du résultat.' },
+    distractors: [
+      { id: 'forget', label: 'Rien : le calcul est déjà terminé.', reconsider: 'Cette retenue compte une partie du total. Peut-on la laisser de côté ?' },
+      { id: 'previous-column', label: `Je l’ajoute au chiffre des ${before} déjà écrit.`, reconsider: `La retenue vient justement des ${before}. Vers quelle colonne part une retenue ?` },
+    ],
+    hints: ['Une retenue part toujours vers la colonne de gauche.', 'Il n’y a plus de chiffre à additionner dans cette colonne : la retenue y est seule.', 'Un nombre peut gagner un chiffre de plus, à gauche.'],
+    success: `Exact ! La retenue devient le chiffre des ${placeName(step.column)}.`,
+    afterLine: `J’écris ${step.writtenDigit} dans la colonne des ${placeName(step.column)}, à gauche du résultat.`,
+    demonstration: `Regardons ensemble : il ne reste que la retenue ${step.incomingCarry}. Elle ouvre une nouvelle colonne, celle des ${placeName(step.column)}, à gauche du résultat.`,
+  };
+}
+
+/** Sum of the lines — is the whole calculation finished? */
+export function sumCompletionDecision(): DecisionDialogue {
+  return {
+    situation: 'Regarde les lignes et le résultat écrit sous le trait.',
+    question: 'Que reste-t-il à faire ?',
+    correct: { id: 'finished', label: 'Rien : toutes les colonnes sont additionnées, je lis le résultat.' },
+    distractors: [
+      { id: 'more-carry', label: 'J’ajoute encore une retenue.', reconsider: 'Reste-t-il une retenue qui n’a été ni ajoutée ni écrite ?' },
+      { id: 'more-column', label: 'J’additionne encore une colonne.', reconsider: 'Regarde chaque colonne des lignes : laquelle n’a pas de chiffre sous le trait ?' },
+    ],
+    hints: ['Vérifie chaque colonne des lignes à additionner.', 'Vérifie qu’aucune retenue n’attend.', 'Quand chaque colonne a son chiffre sous le trait, il n’y a plus de calcul à faire.'],
+    success: 'Exact ! Chaque colonne a son chiffre : le calcul est terminé.',
+    afterLine: 'Je lis le résultat sur la dernière ligne.',
+    demonstration: 'Regardons ensemble : chaque colonne des lignes a été additionnée et aucune retenue n’attend. Le calcul est terminé.',
+  };
+}
+
+/** Sum of the digits of a column, without the carry. */
+export function sumFactExpression(step: MultiplicationAdditionStep): string {
+  return step.addends.join(' + ');
+}
+
+/** The learner adds the carry they decided to add to the column total. */
+export function sumCarryExpression(step: MultiplicationAdditionStep): string {
+  return `${step.addends.reduce((total, digit) => total + digit, 0)} + ${step.incomingCarry}`;
+}
+
+/** Learner-facing reason for exhausting every option of a decision: the step is then explained, not guessed. */
+export const DECISION_EXHAUSTED_FEEDBACK = 'Cette étape mérite une explication. Regardons-la ensemble.';

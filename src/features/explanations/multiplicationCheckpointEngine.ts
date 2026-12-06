@@ -2,7 +2,7 @@ import type { MultiplicationAdditionStep, MultiplicationDigitStep, Multiplicatio
 import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
 import { multiplicationDigitEventRef } from './unifiedTeachingArtifact';
 import { buildDecisionChoices, decisionRetryFeedback, type CheckpointKind, type DecisionChoices } from './decisionCheckpoint';
-import { carrySumExpression, carrySumInstruction, completionDecision, missingOperationDecision, multiplicationConsequence, multiplicationExpression, multiplicationFactSuccess, multiplicationLead, multiplicationWriteAction, nextStepDecision, startColumnDecision, writeResultDecision, type DecisionDialogue, type MultiplicationDialogueContext } from './teacherDialogue';
+import { carrySumExpression, carrySumInstruction, completionDecision, missingOperationDecision, multiplicationConsequence, multiplicationExpression, multiplicationFactSuccess, multiplicationLead, multiplicationWriteAction, nextStepDecision, rowShiftDecision, startColumnDecision, sumCarryExpression, sumCompletionDecision, sumConsequence, sumExpression, sumFactExpression, sumFinalCarryDecision, sumLead, sumMissingOperationDecision, sumNextStepDecision, sumStartDecision, sumWriteAction, sumWriteDecision, writeResultDecision, type DecisionDialogue, type MultiplicationDialogueContext } from './teacherDialogue';
 
 export type AdaptiveAssistanceLevel = 'independent' | 'guided' | 'intensive';
 export type MultiplicationAssistanceMode = AdaptiveAssistanceLevel;
@@ -23,6 +23,11 @@ export interface AdaptiveTeachingCheckpoint<TTarget extends string = string, TEv
   dialogue?: CheckpointDialogue;
   /** `after-write` checkpoints are asked once the board has written the result of the event. */
   revealStage?: 'before-write' | 'after-write';
+  /**
+   * Options that can also be answered by touching the board. The board only
+   * reports the option id: validation stays with the checkpoint.
+   */
+  boardTargets?: { kind: 'column'; positionByOption: Record<string, number> };
 }
 
 export interface CheckpointDialogue {
@@ -40,9 +45,13 @@ export type MultiplicationCheckpointTarget =
   | 'multiplication-fact' | 'incoming-carry' | 'intermediate' | 'written-digit'
   | 'outgoing-carry' | 'place-value' | 'partial-product'
   | 'addition-total' | 'addition-digit' | 'addition-carry'
-  | 'carry-sum'
+  | 'carry-sum' | 'addition-fact'
   | 'decision-start-column' | 'decision-write-result' | 'decision-next-step'
-  | 'decision-missing-operation' | 'decision-completion';
+  | 'decision-missing-operation' | 'decision-completion'
+  | 'decision-row-shift' | 'decision-final-carry';
+
+/** Guided support: decisions the learner found difficult are asked again wherever they apply. */
+export interface MultiplicationCheckpointOptions { focus?: Iterable<MultiplicationCheckpointTarget> }
 
 export type MultiplicationCheckpoint = AdaptiveTeachingCheckpoint<MultiplicationCheckpointTarget, 'calculation' | 'sum'> & {
   role: 'primary' | 'conditional';
@@ -79,18 +88,24 @@ function makeSumCheckpoint(step: MultiplicationAdditionStep, stepIndex: number, 
   return { id: `${eventRef}:${target}`, eventRef, eventKind: 'sum', stepIndex, target, expectedAnswer: numberAnswer(expected), question, guidance: guidanceFor(target, undefined, step), hints, role, sumStep: step };
 }
 
-function makeDecisionCheckpoint(engine: MultiplicationEngineResult, step: MultiplicationDigitStep, stepIndex: number, target: MultiplicationCheckpointTarget, dialogue: DecisionDialogue, revealStage: 'before-write' | 'after-write' = 'before-write'): MultiplicationCheckpoint {
-  const eventRef = digitRef(step);
+type DecisionAnchor = { digitStep: MultiplicationDigitStep } | { sumStep: MultiplicationAdditionStep };
+
+function makeDecisionCheckpoint(engine: MultiplicationEngineResult, anchor: MultiplicationDigitStep | DecisionAnchor, stepIndex: number, target: MultiplicationCheckpointTarget, dialogue: DecisionDialogue, revealStage: 'before-write' | 'after-write' = 'before-write'): MultiplicationCheckpoint {
+  const resolved: DecisionAnchor = 'digitStep' in anchor || 'sumStep' in anchor ? anchor : { digitStep: anchor };
+  const isSum = 'sumStep' in resolved;
+  const eventRef = isSum ? sumRef(resolved.sumStep) : digitRef(resolved.digitStep);
   // The seed mixes the operands, the step and the kind of decision so the correct option moves around.
-  const seed = engine.multiplicand * 7 + engine.multiplier * 13 + stepIndex * 5 + target.length;
+  const seed = engine.multiplicand * 7 + engine.multiplier * 13 + stepIndex * 5 + target.length + (isSum ? 3 : 0);
   const decision = buildDecisionChoices(seed, dialogue.correct, dialogue.distractors);
   return {
-    id: `${eventRef}:${target}`, eventRef, eventKind: 'calculation', stepIndex, target,
+    id: `${eventRef}:${target}`, eventRef, eventKind: isSum ? 'sum' : 'calculation', stepIndex, target,
     kind: 'decision', decision, expectedAnswer: decision.correctOptionId,
-    question: dialogue.question, guidance: dialogue.situation, hints: dialogue.hints, role: 'primary', digitStep: step, revealStage,
+    question: dialogue.question, guidance: dialogue.situation, hints: dialogue.hints, role: 'primary', ...resolved, revealStage,
     dialogue: { situation: dialogue.situation, success: dialogue.success, afterLine: dialogue.afterLine, demonstration: dialogue.demonstration },
   };
 }
+
+interface JourneyMemory { write: boolean; missing: boolean; shift: boolean; sumWrite: boolean; sumMissing: boolean }
 
 /**
  * Decision-based journey for one column. The learner chooses each essential
@@ -98,9 +113,11 @@ function makeDecisionCheckpoint(engine: MultiplicationEngineResult, step: Multip
  * decision before it is asked.
  *
  * - intensive: every procedural decision, on every column.
- * - guided: only the carry decisions, the first time each one is needed.
+ * - guided: the essential decisions (carry, new line, adding the lines) the
+ *   first time each one is needed, and again wherever the learner had
+ *   difficulty with that kind of decision (`focus`).
  */
-function buildDigitJourney(engine: MultiplicationEngineResult, step: MultiplicationDigitStep, stepIndex: number, mode: Exclude<MultiplicationAssistanceMode, 'independent'>, asked: { write: boolean; missing: boolean }): MultiplicationCheckpoint[] {
+function buildDigitJourney(engine: MultiplicationEngineResult, step: MultiplicationDigitStep, stepIndex: number, mode: Exclude<MultiplicationAssistanceMode, 'independent'>, asked: JourneyMemory, focus: Set<MultiplicationCheckpointTarget>): MultiplicationCheckpoint[] {
   const journey: MultiplicationCheckpoint[] = [];
   const intensive = mode === 'intensive';
   const place = placeName(step.multiplicandColumn);
@@ -110,11 +127,21 @@ function buildDigitJourney(engine: MultiplicationEngineResult, step: Multiplicat
   const product = step.multiplicandDigit * step.multiplierDigit;
   const previous = engine.digitSteps[stepIndex - 1];
 
-  if (intensive && stepIndex === 0 && engine.multiplicandDigits.length > 1) journey.push(makeDecisionCheckpoint(engine, step, stepIndex, 'decision-start-column', startColumnDecision(step, engine.multiplicandDigits.length)));
-  if (intensive && previous) journey.push(makeDecisionCheckpoint(engine, step, stepIndex, 'decision-next-step', nextStepDecision(step, previous)));
+  if (intensive && stepIndex === 0 && engine.multiplicandDigits.length > 1) {
+    journey.push({
+      ...makeDecisionCheckpoint(engine, step, stepIndex, 'decision-start-column', startColumnDecision(step, engine.multiplicandDigits.length)),
+      boardTargets: { kind: 'column', positionByOption: { units: 0, highest: engine.multiplicandDigits.length - 1 } },
+    });
+  }
+  if (previous && (intensive || focus.has('decision-next-step'))) journey.push(makeDecisionCheckpoint(engine, step, stepIndex, 'decision-next-step', nextStepDecision(step, previous)));
+  // A new multiplier digit: the learner decides where its product is written before anything is written.
+  if (step.row > 0 && step.multiplicandColumn === 0 && (intensive || focus.has('decision-row-shift') || !asked.shift)) {
+    asked.shift = true;
+    journey.push(makeDecisionCheckpoint(engine, step, stepIndex, 'decision-row-shift', rowShiftDecision(step, engine.multiplicand)));
+  }
 
-  const askWrite = step.outgoingCarry > 0 && (intensive || !asked.write);
-  const askMissing = step.incomingCarry > 0 && (intensive || !asked.missing);
+  const askWrite = step.outgoingCarry > 0 && (intensive || focus.has('decision-write-result') || !asked.write);
+  const askMissing = step.incomingCarry > 0 && (intensive || focus.has('decision-missing-operation') || !asked.missing);
   if (askWrite) asked.write = true;
   if (askMissing) asked.missing = true;
   const closing = askWrite ? {} : { afterLine: multiplicationWriteAction(step, context) };
@@ -145,15 +172,79 @@ function buildDigitJourney(engine: MultiplicationEngineResult, step: Multiplicat
   }
 
   if (askWrite) journey.push(makeDecisionCheckpoint(engine, step, stepIndex, 'decision-write-result', writeResultDecision(step, context)));
-  if (intensive && stepIndex === engine.digitSteps.length - 1 && engine.digitSteps.length > 1) journey.push(makeDecisionCheckpoint(engine, step, stepIndex, 'decision-completion', completionDecision(step, multiRow), 'after-write'));
+  // Deciding to add the lines is essential, so guided support asks it too; « is it finished? » stays intensive.
+  const isLastDigitStep = stepIndex === engine.digitSteps.length - 1 && engine.digitSteps.length > 1;
+  if (isLastDigitStep && (intensive || multiRow || focus.has('decision-completion'))) journey.push(makeDecisionCheckpoint(engine, step, stepIndex, 'decision-completion', completionDecision(step, multiRow), 'after-write'));
+  return journey;
+}
+
+/**
+ * Decision-based journey for one column of the addition of the lines. It
+ * reuses the decision kinds of the multiplication phase, anchored on the
+ * validated addition steps of the engine.
+ */
+function buildSumJourney(engine: MultiplicationEngineResult, step: MultiplicationAdditionStep, stepIndex: number, mode: Exclude<MultiplicationAssistanceMode, 'independent'>, asked: JourneyMemory, focus: Set<MultiplicationCheckpointTarget>): MultiplicationCheckpoint[] {
+  const journey: MultiplicationCheckpoint[] = [];
+  const intensive = mode === 'intensive';
+  const anchor = { sumStep: step };
+  const isLast = stepIndex === engine.additionSteps.length - 1;
+  const digits = step.addends.reduce((total, digit) => total + digit, 0);
+  const terms = sumFactExpression(step);
+  const previous = engine.additionSteps[stepIndex - 1];
+  const completion = () => { if (isLast && (intensive || focus.has('decision-completion'))) journey.push(makeDecisionCheckpoint(engine, anchor, stepIndex, 'decision-completion', sumCompletionDecision(), 'after-write')); };
+
+  // Only a carry is left: the learner decides where it goes; there is nothing to calculate.
+  if (digits === 0 && step.incomingCarry > 0 && step.addends.every(digit => digit === 0) && isLast) {
+    journey.push(makeDecisionCheckpoint(engine, anchor, stepIndex, 'decision-final-carry', sumFinalCarryDecision(step)));
+    completion();
+    return journey;
+  }
+
+  const highestColumn = Math.max(0, ...engine.partialProducts.flatMap(partial => Object.keys(partial.digitsByResultPosition).map(Number)));
+  if (stepIndex === 0 && (intensive || focus.has('decision-start-column')) && highestColumn > 0) journey.push(makeDecisionCheckpoint(engine, anchor, stepIndex, 'decision-start-column', sumStartDecision(step, highestColumn)));
+  // The direction is the same for every column: it is asked once, then only if it was difficult.
+  if (previous && ((intensive && stepIndex === 1) || focus.has('decision-next-step'))) journey.push(makeDecisionCheckpoint(engine, anchor, stepIndex, 'decision-next-step', sumNextStepDecision(step, previous)));
+
+  const askWrite = step.outgoingCarry > 0 && (intensive || focus.has('decision-write-result') || !asked.sumWrite);
+  const askMissing = step.incomingCarry > 0 && (intensive || focus.has('decision-missing-operation') || !asked.sumMissing);
+  if (askWrite) asked.sumWrite = true;
+  if (askMissing) asked.sumMissing = true;
+  const closing = askWrite ? {} : { afterLine: sumWriteAction(step) };
+  const place = placeName(step.column);
+
+  if (askMissing) {
+    // The carry is not mentioned until the learner has decided to add it.
+    journey.push({
+      ...makeSumCheckpoint(step, stepIndex, 'addition-fact', digits, `Additionne les chiffres de la colonne des ${place}.`,
+        ['Additionne uniquement les chiffres alignés dans cette colonne.', 'Une case vide compte pour zéro.', 'Vérifie le total avant de continuer.'], 'primary'),
+      dialogue: { situation: step.column === 0 ? 'On commence par les unités, à droite.' : `Passons aux ${place}.`, expression: terms, success: `Exact ! ${terms} = ${digits}.` },
+    });
+    journey.push(makeDecisionCheckpoint(engine, anchor, stepIndex, 'decision-missing-operation', sumMissingOperationDecision(step)));
+    journey.push({
+      ...makeSumCheckpoint(step, stepIndex, 'carry-sum', step.total, `Ajoute ${step.incomingCarry} à ${digits}.`,
+        [`Pars de ${digits} et avance de ${step.incomingCarry}.`, 'Ajoute la retenue une seule fois.', 'Vérifie le total avant de continuer.'], 'primary'),
+      dialogue: { situation: 'Ajoutons la retenue au total de la colonne.', expression: sumCarryExpression(step), success: askWrite ? `Exact ! ${sumCarryExpression(step)} = ${step.total}.` : sumConsequence(step), ...closing },
+    });
+  } else {
+    const calculation = makeSumCheckpoint(step, stepIndex, 'addition-total', step.total,
+      `Au rang des ${place}, combien font ${terms}${step.incomingCarry ? ` + ${step.incomingCarry} de retenue` : ''} ?`,
+      ['Additionne uniquement les chiffres alignés dans cette colonne.', step.incomingCarry ? `N’oublie pas la retenue ${step.incomingCarry}.` : 'Vérifie si une retenue arrive de la colonne précédente.', 'Additionne les produits partiels puis la retenue éventuelle.'], 'primary');
+    // Followed by a decision: the feedback states the number only, not what to do with it.
+    journey.push(askWrite
+      ? { ...calculation, dialogue: { situation: sumLead(step), expression: sumExpression(step), success: `Exact ! ${sumExpression(step)} = ${step.total}.` } }
+      : calculation);
+  }
+  if (askWrite) journey.push(makeDecisionCheckpoint(engine, anchor, stepIndex, 'decision-write-result', sumWriteDecision(step)));
+  completion();
   return journey;
 }
 
 /** Core teaching path: calculations and, with support, the decisions that lead to them. */
-export function buildMultiplicationCheckpoints(engine: MultiplicationEngineResult, mode: MultiplicationAssistanceMode): MultiplicationCheckpoint[] {
+export function buildMultiplicationCheckpoints(engine: MultiplicationEngineResult, mode: MultiplicationAssistanceMode, options: MultiplicationCheckpointOptions = {}): MultiplicationCheckpoint[] {
+  const focus = new Set(options.focus ?? []);
   const checkpoints: MultiplicationCheckpoint[] = [];
   const scoped = () => checkpoints.map(checkpoint => ({ ...checkpoint, id: `${engine.multiplicand}x${engine.multiplier}:${checkpoint.id}` }));
-  const asked = { write: false, missing: false };
+  const asked: JourneyMemory = { write: false, missing: false, shift: false, sumWrite: false, sumMissing: false };
   engine.digitSteps.forEach((step, stepIndex) => {
     if (mode === 'independent') {
       if (stepIndex === 0) checkpoints.push(makeDigitCheckpoint(step, stepIndex, 'intermediate', step.intermediate,
@@ -161,19 +252,13 @@ export function buildMultiplicationCheckpoints(engine: MultiplicationEngineResul
         [`Calcule ${step.multiplierDigit} groupes de ${step.multiplicandDigit}.`, 'Tu peux additionner le même nombre plusieurs fois.', 'Vérifie le produit avant de continuer.'], 'primary'));
       return;
     }
-    checkpoints.push(...buildDigitJourney(engine, step, stepIndex, mode, asked));
+    checkpoints.push(...buildDigitJourney(engine, step, stepIndex, mode, asked, focus));
   });
 
   if (mode === 'independent') return scoped();
-  // Multi-row multiplication keeps one meaningful total checkpoint per
-  // result column. Digit, carry and place-value questions remain conditional.
+  // The addition of the lines follows the same decide–calculate–decide rhythm.
   if (engine.partialProducts.length < 2) return scoped();
-  engine.additionSteps.forEach((step, stepIndex) => {
-    const terms = step.addends.join(' + ');
-    checkpoints.push(makeSumCheckpoint(step, stepIndex, 'addition-total', step.total,
-      `Au rang des ${placeName(step.column)}, combien font ${terms}${step.incomingCarry ? ` + ${step.incomingCarry} de retenue` : ''} ?`,
-      ['Additionne uniquement les chiffres alignés dans cette colonne.', step.incomingCarry ? `N’oublie pas la retenue ${step.incomingCarry}.` : 'Vérifie si une retenue arrive de la colonne précédente.', 'Additionne les produits partiels puis la retenue éventuelle.'], 'primary'));
-  });
+  engine.additionSteps.forEach((step, stepIndex) => { checkpoints.push(...buildSumJourney(engine, step, stepIndex, mode, asked, focus)); });
   return scoped();
 }
 
@@ -264,6 +349,13 @@ export function checkpointFeedback(checkpoint: MultiplicationCheckpoint, rawAnsw
     return `${direction} ${strategy}`;
   }
   if (checkpoint.kind === 'decision' && checkpoint.decision) return decisionRetryFeedback(checkpoint.decision, answer);
+  if ((checkpoint.target === 'addition-fact' || checkpoint.target === 'carry-sum') && sum) {
+    if (!numeric) return 'Écris ta réponse avec des chiffres.';
+    const direction = value < Number(expected) ? 'C’est un peu trop petit.' : 'C’est un peu trop grand.';
+    return checkpoint.target === 'carry-sum'
+      ? `${direction} Pars du total de la colonne et ajoute la retenue une seule fois.`
+      : `${direction} Additionne seulement les chiffres alignés dans cette colonne.`;
+  }
   if ((checkpoint.target === 'multiplication-fact' || checkpoint.target === 'carry-sum') && step) {
     if (!numeric) return 'Écris ta réponse avec des chiffres.';
     const direction = value < Number(expected) ? 'C’est un peu trop petit.' : 'C’est un peu trop grand.';
@@ -316,6 +408,26 @@ export function increaseMultiplicationAssistance(mode: MultiplicationAssistanceM
 
 export function decreaseMultiplicationAssistance(mode: MultiplicationAssistanceMode): MultiplicationAssistanceMode {
   return mode === 'intensive' ? 'guided' : 'independent';
+}
+
+/**
+ * Support is reduced only on evidence of both facets. Correct calculations
+ * alone do not show that the learner can choose the steps, so leaving guided
+ * support — where decisions stop being asked — also needs unaided decisions,
+ * and never happens while the calculation still holds a kind of decision the
+ * learner has not yet made unaided (`untriedDecisionKinds`).
+ */
+export function shouldReduceSupport(input: { mode: MultiplicationAssistanceMode; calculationStreak: number; unaidedDecisions: number; decisionDifficulties: number; untriedDecisionKinds?: number }): boolean {
+  if (input.mode === 'independent' || input.calculationStreak < 2 || input.decisionDifficulties > 0) return false;
+  if (input.mode === 'intensive') return input.unaidedDecisions >= 1;
+  return input.unaidedDecisions >= 2 && (input.untriedDecisionKinds ?? 0) === 0;
+}
+
+/** Kinds of decision that guided support would still ask after the given event and that the learner has not yet made unaided. */
+export function untriedDecisionKindsAfter(engine: MultiplicationEngineResult, position: { eventKind: 'calculation' | 'sum'; stepIndex: number }, unaidedTargets: Iterable<MultiplicationCheckpointTarget>, options: MultiplicationCheckpointOptions = {}): MultiplicationCheckpointTarget[] {
+  const known = new Set(unaidedTargets);
+  const later = (checkpoint: MultiplicationCheckpoint) => checkpoint.eventKind === position.eventKind ? checkpoint.stepIndex > position.stepIndex : checkpoint.eventKind === 'sum';
+  return [...new Set(buildMultiplicationCheckpoints(engine, 'guided', options).filter(checkpoint => checkpoint.kind === 'decision' && later(checkpoint) && !known.has(checkpoint.target)).map(checkpoint => checkpoint.target))];
 }
 
 export function classifyMultiplicationResponse(input: { previousIncorrectAttempts: number; hintsUsed: number; demonstrationViewed: boolean; guidedSupportUsed?: boolean }): { eventKind: 'assisted_success' | 'independent_success'; evidenceClass: 'assisted' | 'independent' } {

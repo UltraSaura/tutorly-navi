@@ -416,6 +416,11 @@
   animation: stuwy-pulse-ring 1.4s ease-out infinite;
 }
 
+/* « À toi ! » beside the question: shown only where the label row above it is hidden. */
+.unified-turn-inline {
+  display: none;
+}
+
 /* Unified Explain's actual Tutor session: a viewport-bounded learning sheet. */
 @media (max-width: 767px) {
   [data-testid="unified-explain-tutor-session"] {
@@ -668,6 +673,9 @@
   [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] .unified-checkpoint > div:first-child {
     display: none;
   }
+  [data-testid="unified-explain-tutor-session"][data-keypad-open="true"] .unified-turn-inline {
+    display: inline;
+  }
 }
 
 /* Smallest phones (iPhone SE class): the question already states the
@@ -677,6 +685,10 @@
   [data-testid="unified-explain-tutor-session"] [data-testid="unified-checkpoint-expression"],
   [data-testid="unified-explain-tutor-session"] .unified-checkpoint > div:first-child {
     display: none;
+  }
+
+  [data-testid="unified-explain-tutor-session"] .unified-turn-inline {
+    display: inline;
   }
 
   [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"] [data-testid="multiplicand-row"],
@@ -714,6 +726,25 @@
 
   [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-checkpoint form {
     margin-top: 4px;
+  }
+}
+
+/* Addition of the lines: the lines, the carries and the result are the whole
+   context of the decision. On phones the empty carry row and the repeated
+   calculation line give their height to the choices; on short phones the two
+   factors do too (the header still shows the calculation). */
+@media (max-width: 767px) {
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"][data-phase="sum"] [data-testid="multiplication-carry-row"],
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"][data-phase="sum"] [data-testid="active-multiplication-sum"] {
+    display: none;
+  }
+}
+
+@media (max-width: 767px) and (max-height: 760px) {
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"][data-phase="sum"] [data-testid="multiplicand-row"],
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"][data-phase="sum"] [data-testid="multiplier-row"],
+  [data-testid="unified-explain-tutor-session"] [data-testid="unified-math-board"][data-phase="sum"] [data-testid="operand-separator"] {
+    display: none;
   }
 }
 

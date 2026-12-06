@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
-import { buildMultiplicationCheckpoints, checkpointFeedback, type MultiplicationCheckpoint } from './multiplicationCheckpointEngine';
+import { buildMultiplicationCheckpoints, checkpointFeedback, shouldReduceSupport, type MultiplicationCheckpoint } from './multiplicationCheckpointEngine';
 import { buildDecisionChoices, classifyCheckpointEvidence, decisionRetryFeedback, validateDecisionChoices } from './decisionCheckpoint';
-import { isCorrectFeedback } from './teacherDialogue';
+import { derivePresentation, isCorrectFeedback, STUDENT_TURN_LABEL } from './teacherDialogue';
 
 const journey = (left: number, right: number, mode: 'guided' | 'intensive' | 'independent') => buildMultiplicationCheckpoints(buildMultiplicationEngine(left, right), mode);
 const labels = (checkpoint: MultiplicationCheckpoint) => checkpoint.decision!.options.map(option => option.label);
@@ -167,5 +167,153 @@ describe('reasoning and calculation evidence stay separate', () => {
     { ...unaided, previousIncorrectAttempts: 1 }, { ...unaided, hintsUsed: 1 }, { ...unaided, demonstrationViewed: true }, { ...unaided, guidedSupportUsed: true },
   ])('classifies a helped decision as assisted', input => {
     expect(classifyCheckpointEvidence({ kind: 'decision', ...input })).toMatchObject({ eventKind: 'assisted_success', evidenceClass: 'assisted', facet: 'procedural_decision', assisted: true });
+  });
+});
+
+describe('multi-digit multiplier: new line, shift and addition of the lines', () => {
+  const targets = (steps: MultiplicationCheckpoint[]) => steps.map(step => `${step.eventKind === 'sum' ? 's' : 'c'}${step.stepIndex}:${step.target}`);
+  const sumSteps = (steps: MultiplicationCheckpoint[]) => steps.filter(step => step.eventKind === 'sum');
+
+  it('24 × 13 with complete guidance: every procedural step is the learner’s decision', () => {
+    const steps = journey(24, 13, 'intensive');
+    expect(targets(steps)).toEqual([
+      'c0:decision-start-column', 'c0:intermediate', 'c0:decision-write-result',
+      'c1:decision-next-step', 'c1:multiplication-fact', 'c1:decision-missing-operation', 'c1:carry-sum',
+      'c2:decision-next-step', 'c2:decision-row-shift', 'c2:intermediate',
+      'c3:decision-next-step', 'c3:intermediate', 'c3:decision-completion',
+      's0:decision-start-column', 's0:addition-total',
+      's1:decision-next-step', 's1:addition-total', 's1:decision-write-result',
+      's2:addition-fact', 's2:decision-missing-operation', 's2:carry-sum', 's2:decision-completion',
+    ]);
+    const answers = Object.fromEntries(steps.map(step => [`${step.eventKind === 'sum' ? 's' : 'c'}${step.stepIndex}:${step.target}`, step.kind === 'decision' ? correctLabel(step) : step.expectedAnswer]));
+    expect(answers['c2:decision-next-step']).toBe('Je multiplie le nombre du haut par le chiffre des dizaines du bas.');
+    expect(answers['c2:decision-row-shift']).toBe('Sur une nouvelle ligne, à partir de la colonne des dizaines.');
+    expect(answers['c3:decision-completion']).toBe('J’additionne les lignes obtenues.');
+    expect(answers['s1:addition-total']).toBe('11');
+    expect(answers['s1:decision-write-result']).toBe('J’écris 1 et je retiens 1 centaine.');
+    expect(answers['s2:addition-fact']).toBe('2');
+    expect(answers['s2:decision-missing-operation']).toBe('J’ajoute la retenue de 1.');
+    expect(answers['s2:carry-sum']).toBe('3');
+    expect(answers['s2:decision-completion']).toBe('Rien : toutes les colonnes sont additionnées, je lis le résultat.');
+  });
+
+  it('206 × 14: zeros in the top number and a sum without carry', () => {
+    const steps = journey(206, 14, 'intensive');
+    expect(steps.filter(step => step.target === 'decision-row-shift')).toHaveLength(1);
+    expect(sumSteps(steps).map(step => step.target)).toEqual(['decision-start-column', 'addition-total', 'decision-next-step', 'addition-total', 'addition-total', 'addition-total', 'decision-completion']);
+    expect(sumSteps(steps).filter(step => step.kind !== 'decision').map(step => step.expectedAnswer)).toEqual(['4', '8', '8', '2']);
+    // 0 × 4 with a carry of 2: the product is asked without the carry, then the learner notices it.
+    const zero = steps.find(step => step.target === 'multiplication-fact' && step.stepIndex === 1)!;
+    expect(zero.expectedAnswer).toBe('0');
+    expect(`${zero.question} ${zero.dialogue!.situation}`).not.toMatch(/retenue/);
+  });
+
+  it('the new-line decision is not announced by what precedes it', () => {
+    for (const [left, right] of [[24, 13], [206, 14], [242, 46], [105, 20]] as const) {
+      const steps = journey(left, right, 'intensive');
+      const index = steps.findIndex(step => step.target === 'decision-row-shift');
+      const before = steps[index - 1];
+      expect(before.target).toBe('decision-next-step');
+      expect(`${before.dialogue!.success} ${before.dialogue!.afterLine} ${steps[index].dialogue!.situation} ${steps[index].question}`).not.toMatch(/nouvelle ligne|décal|zéro|colonne des/);
+      expect(labels(steps[index])).toContain('Sur une nouvelle ligne, à partir de la colonne des unités.');
+    }
+  });
+
+  it('the carry of an addition column is not mentioned before the learner decides to add it', () => {
+    for (const [left, right] of [[24, 13], [242, 46], [95, 11], [99, 99]] as const) {
+      const steps = journey(left, right, 'intensive');
+      steps.forEach((step, index) => {
+        if (step.eventKind !== 'sum' || step.target !== 'decision-missing-operation') return;
+        const fact = steps[index - 1];
+        expect(fact.target).toBe('addition-fact');
+        expect(`${fact.question} ${fact.dialogue!.situation} ${fact.dialogue!.expression} ${fact.dialogue!.success} ${fact.hints.join(' ')} ${step.dialogue!.situation} ${step.question}`).not.toMatch(/retenue/);
+        expect(fact.expectedAnswer).toBe(String(step.sumStep!.addends.reduce((total, digit) => total + digit, 0)));
+        expect(steps[index + 1].expectedAnswer).toBe(String(step.sumStep!.total));
+      });
+    }
+  });
+
+  it('95 × 11: a carry left after the last column is placed by the learner', () => {
+    const steps = journey(95, 11, 'guided');
+    const last = steps.at(-1)!;
+    expect(last.target).toBe('decision-final-carry');
+    expect(last.dialogue!.situation).toBe('Toutes les colonnes des lignes sont additionnées. Il reste une retenue de 1.');
+    expect(correctLabel(last)).toBe('Je l’écris dans une nouvelle colonne, à gauche du résultat.');
+    expect(validateDecisionChoices(last.decision!)).toEqual([]);
+  });
+
+  it('multiple carries and equal written/carry digits keep three distinct options', () => {
+    for (const [left, right] of [[99, 99], [242, 46], [56, 24], [37, 33], [95, 11]] as const) {
+      for (const step of journey(left, right, 'intensive')) {
+        if (step.kind !== 'decision') continue;
+        expect(validateDecisionChoices(step.decision!)).toEqual([]);
+        expect(new Set(labels(step)).size).toBe(3);
+      }
+    }
+    // 7 + 4 = 11 tens: « écrire 1, retenir 1 centaine » and its mirror must stay different.
+    const eleven = journey(24, 13, 'intensive').find(step => step.eventKind === 'sum' && step.target === 'decision-write-result')!;
+    expect(eleven.sumStep!.total).toBe(11);
+    expect(new Set(labels(eleven)).size).toBe(3);
+    // Swapping two equal digits would describe the correct action a second time.
+    expect(eleven.decision!.options.some(option => option.id === 'swapped')).toBe(false);
+    const multiplicationEleven = journey(37, 3, 'intensive').find(step => step.target === 'decision-write-result' && step.digitStep?.intermediate === 11 && !labels(step)[0].includes(' aux '));
+    if (multiplicationEleven) expect(multiplicationEleven.decision!.options.some(option => option.id === 'swapped')).toBe(false);
+    for (const step of journey(24, 13, 'intensive')) if (step.target === 'decision-write-result') {
+      const correct = correctLabel(step).replace(/ (unité|dizaine|centaine|millier)s?\.$/, '.');
+      expect(labels(step).filter(label => label.replace(/ (unité|dizaine|centaine|millier)s?\.$/, '.') === correct)).toHaveLength(1);
+    }
+  });
+
+  it('guided support asks each essential decision once, including the new line and adding the lines', () => {
+    expect(targets(journey(24, 13, 'guided')).filter(target => target.includes('decision'))).toEqual([
+      'c0:decision-write-result', 'c1:decision-missing-operation', 'c2:decision-row-shift', 'c3:decision-completion',
+      's1:decision-write-result', 's2:decision-missing-operation',
+    ]);
+    expect(journey(24, 13, 'independent')).toHaveLength(1);
+  });
+});
+
+describe('guided support follows the learner’s difficulty', () => {
+  const guided = (left: number, right: number, focus: MultiplicationCheckpoint['target'][]) => buildMultiplicationCheckpoints(buildMultiplicationEngine(left, right), 'guided', { focus });
+
+  it('asks again the kind of decision that was difficult, on every later column', () => {
+    const base = journey(999, 9, 'guided').filter(step => step.target === 'decision-write-result');
+    const focused = guided(999, 9, ['decision-write-result']).filter(step => step.target === 'decision-write-result');
+    expect(base).toHaveLength(1);
+    expect(focused).toHaveLength(3);
+  });
+
+  it('is not limited to carries: the order of the columns can become the focus', () => {
+    expect(journey(126, 5, 'guided').some(step => step.target === 'decision-next-step')).toBe(false);
+    expect(guided(126, 5, ['decision-next-step']).filter(step => step.target === 'decision-next-step')).toHaveLength(2);
+  });
+
+  it('does not reduce support on correct calculations alone', () => {
+    expect(shouldReduceSupport({ mode: 'guided', calculationStreak: 5, unaidedDecisions: 0, decisionDifficulties: 0 })).toBe(false);
+    expect(shouldReduceSupport({ mode: 'guided', calculationStreak: 2, unaidedDecisions: 2, decisionDifficulties: 0 })).toBe(true);
+    expect(shouldReduceSupport({ mode: 'guided', calculationStreak: 2, unaidedDecisions: 3, decisionDifficulties: 1 })).toBe(false);
+    expect(shouldReduceSupport({ mode: 'intensive', calculationStreak: 2, unaidedDecisions: 1, decisionDifficulties: 0 })).toBe(true);
+    expect(shouldReduceSupport({ mode: 'intensive', calculationStreak: 1, unaidedDecisions: 4, decisionDifficulties: 0 })).toBe(false);
+    expect(shouldReduceSupport({ mode: 'independent', calculationStreak: 9, unaidedDecisions: 9, decisionDifficulties: 0 })).toBe(false);
+  });
+});
+
+describe('direct interaction and turn-taking', () => {
+  it('the first decision can be answered on the board with the same option ids as the listed choices', () => {
+    const start = journey(126, 5, 'intensive')[0];
+    expect(start.boardTargets).toEqual({ kind: 'column', positionByOption: { units: 0, highest: 2 } });
+    for (const optionId of Object.keys(start.boardTargets!.positionByOption)) expect(start.decision!.options.map(option => option.id)).toContain(optionId);
+    expect(start.boardTargets!.positionByOption[start.expectedAnswer]).toBe(0);
+    expect(journey(126, 5, 'intensive').filter(step => step.boardTargets)).toHaveLength(1);
+  });
+
+  it('never says « Regarde » while the learner has to answer', () => {
+    const base = { checkpointActive: true, checkpointResolved: false, retryFeedbackShown: false, eventKind: 'calculation' as const, eventIndex: 2 };
+    expect(derivePresentation(base)).toMatchObject({ state: 'interact', inputActive: true });
+    expect(derivePresentation(base).cue).not.toBe('Regarde');
+    expect(derivePresentation({ ...base, retryFeedbackShown: true }).cue).not.toBe('Regarde');
+    expect(STUDENT_TURN_LABEL).toBe('À toi !');
+    // Once every choice is exhausted the step is explained: the learner reads and no longer answers.
+    expect(derivePresentation({ ...base, retryFeedbackShown: true, demonstrationShown: true })).toMatchObject({ state: 'observe', cue: 'Regarde', inputActive: false });
   });
 });
