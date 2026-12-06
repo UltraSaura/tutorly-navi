@@ -46,8 +46,11 @@ checkpoints (`kind: 'decision'`) built from the validated multiplication engine;
 
 ## Verification
 
-- Vitest: 165 files, 1530 tests.
-- `python3 qa/decision-journey/acceptance.py`: reference journey A–I; synthetic simple Tutor flow at 402×720 (wrong decision, hint, visual help, correction, demonstration offer, transfer, return to homework without its answer); grouped flow at 320×568 and 402×720 with bounding-box checks at every decision; keyboard-only decision at 320×568; reduced motion on.
+- Vitest: 165 files, 1542 tests PASS (`5a41bcbc`).
+- `npx tsc --noEmit -p tsconfig.app.json` and `npm run build`: PASS (`5a41bcbc`).
+- `qa/tutor-entry-browser.mjs` (simple/grouped × `4`, `77`, `90`): PASS (`f97bd164`).
+- `qa/unified-explain-mobile-browser.mjs` (`320×568`–`1440×900`, feedback/hint/keypad, transfer/return): PASS (`f97bd164`).
+- `qa/decision-journey-browser.mjs` (33 checks: `33×4`, `24×13`, `206×14`, `47×3`, `126×5`, `23×3`, `105×4`, `999×9`, `242×46`, `95×11`, `99×99`, `105×20`, `37×33`, viewports, dark mode, keyboard-only, reduced motion, Tutor simple/grouped): PASS (`f97bd164`).
 
 ## Not done
 

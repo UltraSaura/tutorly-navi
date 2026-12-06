@@ -35,7 +35,13 @@
 - [x] Read-only verification of the five requested UUID/title pairs: all fr/cm2, zero existing versions or drafts.
 - [ ] Confirm lowercase practice source and authenticated staging admin/RLS access (blocked: workspace is a Lovable edit branch; staging authentication is externally managed).
 - [ ] Generate only the five requested topics and report per-level results (blocked by branch and authenticated admin prechecks; no generation started).
-# Branch & app status review (Dec 2026)
+
+# Decision-based multiplication & Tutor-entry stabilization (2026-12-06)
+
+- [x] Fix guided-demonstration continuation state reset (`5a41bcbc`) in `UnifiedExplainPrototypePage.tsx`.
+- [x] Add `networkidle` wait, 30s route timeout, and trace/screenshot failure diagnostics (`f97bd164`) in `qa/tutor-entry-browser.mjs`.
+- [x] Verify `qa/tutor-entry-browser.mjs`, `qa/unified-explain-mobile-browser.mjs`, and `qa/decision-journey-browser.mjs` on clean provider-free Tutor server (`http://127.0.0.1:8095`): all PASS.
+- [ ] Authenticated staging learner acceptance on protected preview (pending separate manual/authenticated run).
 
 - [x] Analyse integration/stuwy-interactive-lessons history and docs; report latest update and next steps.
 - [x] Fix runtime-breaking missing imports (Tutor interactive session buttons, Maths practice page) and activity type narrowing (270 → 78 type errors).
