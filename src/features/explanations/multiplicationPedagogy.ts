@@ -8,7 +8,7 @@ export function multiplicationConceptIntro(left: number, right: number, grade: s
   if (mode === 'independent') return 'Reprenons la multiplication posée : chaque chiffre a une valeur selon sa colonne. Vérifie ton raisonnement à chaque étape.';
   if (secondary) return 'La multiplication posée utilise la distributivité : on décompose les nombres selon leurs rangs, puis on réunit les produits obtenus.';
   if (right >= 10) return `Pour multiplier ${left} par ${right}, on peut séparer le nombre du bas en plusieurs rangs. Chaque rang donne une partie du produit. Nous allons les réunir.`;
-  return `Multiplier ${left} par ${right}, c’est prendre ${right} fois la même quantité. Pour éviter une longue addition, on décompose le nombre du haut selon ses colonnes.`;
+  return `Multiplier ${left} par ${right}, c’est prendre ${right} fois la même quantité. Imagine ${right} boîtes de ${left} crayons. Pour trouver le total sans tout recompter, on sépare les dizaines, les unités et les autres rangs si nécessaire.`;
 }
 
 /** A first wrong answer calls for a conceptual explanation, not a diagnosis of a lasting deficit.
@@ -34,7 +34,7 @@ export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, 
   if (checkpoint.target === 'carry-sum' || (step && checkpoint.target === 'intermediate' && step.incomingCarry > 0 && (guess === step.multiplicandDigit * step.multiplierDigit || guess === step.multiplicandDigit * step.multiplierDigit + 2 * step.incomingCarry)) || (sum && checkpoint.target === 'addition-total' && sum.incomingCarry > 0 && guess === sum.addends.reduce((total, digit) => total + digit, 0))) return 'La retenue vient d’un regroupement dans la colonne précédente : elle fait partie de la quantité à compter ici.';
   if (step && (checkpoint.target === 'multiplication-fact' || checkpoint.target === 'intermediate')) {
     if (guess === step.multiplicandDigit + step.multiplierDigit) return 'Additionner les deux chiffres et multiplier ne donnent pas toujours la même quantité. Multiplier, c’est former des groupes égaux.';
-    return 'Une multiplication compte plusieurs groupes de même taille. Tu peux les représenter et les compter progressivement.';
+    return `Imagine ${step.multiplierDigit} groupes de ${step.multiplicandDigit} éléments. Compte les éléments d’un groupe, puis ajoute la même quantité pour chaque groupe suivant. Tu peux aussi dessiner les groupes.`;
   }
   if (sum) return 'Pour réunir les produits, on additionne des quantités de même rang : unités avec unités, dizaines avec dizaines.';
   return 'La valeur d’un chiffre dépend de sa colonne. Regarde ce que représente la quantité avant de l’écrire.';
