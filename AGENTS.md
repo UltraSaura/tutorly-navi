@@ -11,3 +11,10 @@
 - Browser acceptance measures bounding rectangles after feedback, hints and keypad opening, not only at the first checkpoint, because overflow appears only once content is revealed.
 - When package.json changes, regenerate package-lock.json with `npm install --package-lock-only`; CI installs with `npm ci`, which fails on any mismatch.
 - Enable preview-only `VITE_*` rollout flags in `.env.development`, never `.env`; production builds must compile them off and the hostname guard stays the second barrier.
+
+# Unified Explain teacher dialogue
+
+- Teacher lines, student-turn instructions and validated-answer feedback come from `src/features/explanations/teacherDialogue.ts`, built from validated engine steps; approved authored artifact text still takes precedence so stored artifacts are never rewritten.
+- Presentation states (observe/interact/feedback/progress) are derived from the session, never stored in the mathematical engines; a new domain reuses `derivePresentation` rather than adding its own labels.
+- A validated-answer message starts with "Correct", "Exact" or "Bravo" (`isCorrectFeedback`), because the session unlocks "Continuer" from it; corrective messages must not.
+- Corrective feedback names a mistake only when the answer establishes it and never contains the expected answer; the dialogue tests enforce both.

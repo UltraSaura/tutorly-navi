@@ -143,7 +143,7 @@ async function verifyStep(page, left, right, step, stepIndex, capture = false) {
     if (capture) await page.screenshot({ path: `${screenshotDir}/${left}x${right}-column-${step.column}-checkpoint-${capture}.png`, fullPage: true });
     await page.getByLabel('Ta réponse').fill(String(step.intermediate));
     await page.getByRole('button', { name: 'Valider', exact: true }).click();
-    assert.match(await page.getByTestId('unified-feedback').innerText(), /^Correct/);
+    assert.match(await page.getByTestId('unified-feedback').innerText(), /^(Correct|Exact)/);
   }
   if (step.outgoingCarry > 0 && step.carryPosition < String(left).length) {
     assert.equal(await page.locator(`[data-testid="multiplication-carry-row"] [data-position="${step.carryPosition}"]`).getAttribute('data-carry-value'), String(step.outgoingCarry), 'outgoing carry is visible in the next operand column after the calculation is revealed');

@@ -96,7 +96,7 @@ try {
     assert.equal(await page.getByTestId('unified-hint').innerText(), firstArtifact.events.find(event => event.eventRef === 'multiplication:digit:row0:column0').hints[0]);
     await input.fill('12');
     await page.getByRole('button', { name: 'Valider', exact: true }).click();
-    assert.match(await page.getByTestId('unified-feedback').innerText(), /^Correct/);
+    assert.match(await page.getByTestId('unified-feedback').innerText(), /^(Correct|Exact)/);
     assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), '12');
     await advance(page);
     assert.equal(await page.getByTestId('unified-math-board').getAttribute('data-active-column'), '1');
@@ -171,7 +171,7 @@ try {
           assert.equal(await page.getByTestId('unified-hint').isVisible(), true);
           await page.getByLabel('Ta réponse').fill(String(intermediate));
           await page.getByRole('button', { name: 'Valider', exact: true }).click();
-          assert.match(await page.getByTestId('unified-feedback').innerText(), /^Correct/);
+          assert.match(await page.getByTestId('unified-feedback').innerText(), /^(Correct|Exact)/);
           assert.equal(await page.getByTestId('active-multiplication-calculation').getAttribute('data-intermediate'), String(intermediate));
           assert.equal(await page.getByTestId('unified-teacher-text').innerText(), authoredEvent.explanation, `${artifact.artifactId}: authored explanation released after response at column ${column}`);
           await page.screenshot({ path: `${screenshotDir}/${name}-checkpoint-after.png`, fullPage: true });

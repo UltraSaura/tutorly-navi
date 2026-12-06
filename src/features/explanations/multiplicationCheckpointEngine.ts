@@ -146,13 +146,32 @@ export function normalizeCheckpointAnswer(value: string): string {
   return normalized;
 }
 
+/**
+ * Corrective feedback after a wrong answer. A specific mistake is named only
+ * when the answer itself establishes it; otherwise the message stays neutral
+ * and suggests a strategy. The expected answer is never included.
+ */
 export function checkpointFeedback(checkpoint: MultiplicationCheckpoint, rawAnswer: string): string {
   const answer = normalizeCheckpointAnswer(rawAnswer);
   const expected = normalizeCheckpointAnswer(checkpoint.expectedAnswer);
   const value = Number(answer);
+  const numeric = answer !== '' && Number.isFinite(value);
   const step = checkpoint.digitStep;
-  if (checkpoint.target === 'intermediate' && step && value === step.multiplicandDigit * step.multiplierDigit && step.incomingCarry > 0) {
-    return `Tu as trouvé le produit, mais il manque la retenue ${step.incomingCarry} de la colonne précédente.`;
+  const sum = checkpoint.sumStep;
+  if (checkpoint.target === 'intermediate' && step) {
+    const product = step.multiplicandDigit * step.multiplierDigit;
+    if (step.incomingCarry > 0 && numeric && value === product) {
+      return `Tu as trouvé le produit. N’oublie pas la retenue : il manque la retenue ${step.incomingCarry} de la colonne précédente.`;
+    }
+    if (step.incomingCarry > 0 && numeric && value === product + 2 * step.incomingCarry) {
+      return 'Tu as ajouté la retenue deux fois. Ajoute-la une seule fois.';
+    }
+    if (!numeric) return 'Écris ta réponse avec des chiffres.';
+    const direction = value < Number(expected) ? 'C’est un peu trop petit.' : 'C’est un peu trop grand.';
+    const strategy = step.incomingCarry > 0
+      ? `Calcule d’abord ${step.multiplicandDigit} × ${step.multiplierDigit}, puis ajoute la retenue.`
+      : `Essaie de compter ${step.multiplierDigit} groupes de ${step.multiplicandDigit}.`;
+    return `${direction} ${strategy}`;
   }
   if (checkpoint.target === 'written-digit' && step && value === step.intermediate) {
     return 'Tu as donné le total complet. Écris seulement son chiffre des unités dans la colonne du résultat.';
@@ -161,12 +180,18 @@ export function checkpointFeedback(checkpoint: MultiplicationCheckpoint, rawAnsw
   if (checkpoint.target === 'incoming-carry') return 'La retenue vient du calcul de la colonne immédiatement à droite. Vérifie le petit chiffre reporté.';
   if (checkpoint.target === 'place-value') return 'Aligne le résultat avec la valeur de position du chiffre multiplié.';
   if (checkpoint.target === 'partial-product') return 'Vérifie la valeur du chiffre du multiplicateur : dizaines et unités ne représentent pas le même nombre.';
+  if (checkpoint.target === 'addition-total' && sum) {
+    const withoutCarry = sum.addends.reduce((total, digit) => total + digit, 0);
+    if (sum.incomingCarry > 0 && numeric && value === withoutCarry) return 'Tu as bien additionné les chiffres. N’oublie pas la retenue.';
+    if (!numeric) return 'Écris ta réponse avec des chiffres.';
+    return `${value < Number(expected) ? 'C’est un peu trop petit.' : 'C’est un peu trop grand.'} Additionne seulement les chiffres alignés dans cette colonne${sum.incomingCarry > 0 ? ', puis ajoute la retenue' : ''}.`;
+  }
   if (checkpoint.target.startsWith('addition-')) return 'Additionne les chiffres alignés dans cette colonne, puis vérifie la retenue entrante.';
-  return Number.isFinite(value) && value < Number(expected)
-    ? 'Le résultat est trop petit. Reprends le calcul de cette colonne et vérifie chaque étape.'
-    : Number.isFinite(value) && value > Number(expected)
-      ? 'Le résultat est trop grand. Vérifie si tu as ajouté la retenue une seule fois.'
-      : 'Relis la question et vérifie les chiffres de la colonne active.';
+  return numeric && value < Number(expected)
+    ? 'C’est un peu trop petit. Reprends le calcul de cette colonne.'
+    : numeric && value > Number(expected)
+      ? 'C’est un peu trop grand. Reprends le calcul de cette colonne.'
+      : 'Relis la question et regarde les chiffres de la colonne active.';
 }
 
 export function chooseInitialAdaptiveAssistance(input: {

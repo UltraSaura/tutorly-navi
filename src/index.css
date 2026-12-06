@@ -713,3 +713,21 @@
     overflow-y: visible;
   }
 }
+
+/* One short pulse when it becomes the student's turn. It runs once, never
+   loops, and is skipped for learners who prefer reduced motion. */
+@keyframes unified-turn-enter {
+  0% { opacity: 0.55; box-shadow: 0 0 0 0 rgba(180, 83, 9, 0.45); }
+  60% { opacity: 1; box-shadow: 0 0 0 6px rgba(180, 83, 9, 0.18); }
+  100% { opacity: 1; box-shadow: 0 0 0 0 rgba(180, 83, 9, 0); }
+}
+
+.unified-turn-enter {
+  animation: unified-turn-enter 480ms ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .unified-turn-enter {
+    animation: none;
+  }
+}

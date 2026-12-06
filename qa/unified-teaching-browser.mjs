@@ -13,6 +13,10 @@ const unresolved = /\b(?:undefined|null|NaN)\b|\{\{[^}]+\}\}|\$\{[^}]+\}/i;
 function answerFor(question) {
   const division = question.match(/Combien de groupes de (\d+) peux-tu faire avec (\d+)/i);
   if (division) return Math.floor(Number(division[2]) / Number(division[1]));
+  const multiply = question.match(/Multiplie (\d+) par (\d+)(?:, puis ajoute (\d+))?/i);
+  if (multiply) return Number(multiply[1]) * Number(multiply[2]) + Number(multiply[3] || 0);
+  const add = question.match(/Additionne ([\d, et]+?)(?:, puis ajoute la retenue (\d+))?\./i);
+  if (add) return (add[1].match(/\d+/g) || []).reduce((total, digit) => total + Number(digit), Number(add[2] || 0));
   const arithmetic = question.match(/Combien font (\d+)\s*([×+−-])\s*(\d+)(?:\s*\+\s*(\d+))?/i);
   const afterExchange = question.match(/combien font (\d+)\s*([×+−-])\s*(\d+)/i);
   const match = arithmetic || afterExchange;
@@ -34,7 +38,7 @@ function adaptiveMultiplicationAnswer(question, column) {
     intermediate = digit * 4 + carry;
     carry = Math.floor(intermediate / 10);
   }
-  const calculation = question.match(/combien font (\d+)\s*×\s*(\d+)(?:\s*\+\s*(\d+))?/i);
+  const calculation = question.match(/combien font (\d+)\s*×\s*(\d+)(?:\s*\+\s*(\d+))?/i) || question.match(/Multiplie (\d+) par (\d+)(?:, puis ajoute (\d+))?/i);
   if (calculation) return String(Number(calculation[1]) * Number(calculation[2]) + Number(calculation[3] || 0));
   if (/quelle retenue|combien d['’]unités/i.test(question)) return String(carry);
   if (/quel chiffre des unités/i.test(question)) return String(intermediate % 10);
@@ -168,21 +172,21 @@ try {
       const column = Number(await activeCell.getAttribute('data-position'));
       const adaptiveAnswer = adaptiveMultiplicationAnswer(adaptiveQuestion, column);
       await submit(page, adaptiveAnswer);
-      assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/i, `${adaptiveQuestion} should accept ${adaptiveAnswer}`);
+      assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/i, `${adaptiveQuestion} should accept ${adaptiveAnswer}`);
     }
     assert.equal((await page.locator('[data-testid="partial-product-0"]').textContent()).includes('2'), true);
     await advanceIfAvailable(page);
     const carryNarration = await teacher.textContent();
     const carryQuestion = await page.getByTestId('unified-checkpoint-question').textContent();
-    assert.match(carryQuestion, /3 × 4.*1 de retenue/i);
-    assert.match(carryNarration, /colonne des dizaines/i);
-    assert.match(carryNarration, /retenue reçue/i);
+    assert.match(carryQuestion, /(3 × 4.*1 de retenue|Multiplie 3 par 4, puis ajoute 1)/i);
+    assert.match(carryNarration, /dizaines/i);
+    assert.match(carryNarration, /retenue/i);
     assert.doesNotMatch(carryNarration, /(?:=\s*13\b|(?:écris|inscris|note)\s+3\s+dizaines)/i, 'the checkpoint answer must remain concealed until the learner responds');
     assert.equal(await page.locator('[data-testid="multiplicand-row"] [data-position="1"]').getAttribute('data-active-digit'), 'true');
     if (width === 1280) await page.screenshot({ path: `${dir}/unified-external-33x4-carry-desktop.png`, fullPage: true });
     else await page.screenshot({ path: `${dir}/unified-external-33x4-carry-mobile.png`, fullPage: true });
     await submit(page, answerFor(carryQuestion));
-    assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/i);
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/i);
 
     for (const expression of examples.slice(1)) {
       await selectorChromeStyle.evaluate(element => element.remove());
@@ -204,7 +208,7 @@ try {
           const answerDisclosure = new RegExp(`(?:=\\s*${answer}\\b|(?:écris|inscris|note|réponse est)\\s+(?:(?:le|la)\\s+)?${answer}\\b)`, 'i');
           assert.doesNotMatch(explanation, answerDisclosure, `${expression}: checkpoint answer leaked in teacher narration`);
           await submit(page, answer);
-          assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
+          assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/);
           await advanceIfAvailable(page);
         } else {
           assert(await advanceIfAvailable(page), `${expression}: next event is inaccessible`);
@@ -257,13 +261,13 @@ try {
     await page.getByRole('button', { name: /Indice/ }).click();
     assert.match(await page.getByTestId('unified-hint').textContent(), /couvre deux des quatre quarts/i);
     await submit(page, 2);
-    assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/);
     assert.deepEqual(await page.getByTestId('fraction-second-bar').evaluate(element => [element.dataset.numerator, element.dataset.denominator]), ['2', '4'], 'correct response should reveal the equivalent quarter representation');
     await advanceIfAvailable(page);
     assert.equal(await page.getByTestId('unified-checkpoint-question').textContent(), 'Combien font 3 quarts plus 2 quarts ?');
     assert.doesNotMatch(await fractionTeacher.textContent(), /5\/4|font 5/i, 'sum must remain hidden until the addition checkpoint response');
     await submit(page, 5);
-    assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/);
     await advanceIfAvailable(page);
     assert.match(await fractionTeacher.textContent(), /5\/4/);
     assert.equal(await page.getByTestId('unified-complete').count(), 1);
@@ -295,7 +299,7 @@ try {
     await page.getByRole('button', {name:/Indice/}).click();
     assert.match(await page.getByTestId('unified-hint').textContent(),/chiffre des unités/i);
     await submit(page, '14,35');
-    assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
+    assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/);
     await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/opération inverse/i);
     await advanceIfAvailable(page);
@@ -309,7 +313,7 @@ try {
     assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'percent-bar');
     assert.doesNotMatch(`${await page.getByTestId('unified-teacher-text').textContent()} ${await page.getByTestId('unified-checkpoint-question').textContent()}`,/=\s*20\b/);
     await submit(page,20);
-    assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+    assert.match(await page.getByTestId('unified-feedback').textContent(),/^(Correct|Exact)/);
     await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/Quatre parts de 25 %/);
     await advanceIfAvailable(page);
@@ -323,7 +327,7 @@ try {
     assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'percent-bar');
     assert.doesNotMatch(await page.getByTestId('number-board').textContent(),/25 %/,'part-to-percentage answer must stay hidden before the response');
     await submit(page,'25 %');
-    assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+    assert.match(await page.getByTestId('unified-feedback').textContent(),/^(Correct|Exact)/);
     await advanceIfAvailable(page);
     await advanceIfAvailable(page);
     assert.equal(await page.getByTestId('unified-complete').count(),1);
@@ -332,7 +336,7 @@ try {
     await page.getByTestId('unified-checkpoint').waitFor();
     assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'ratio-table');
     await submit(page,20);
-    assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+    assert.match(await page.getByTestId('unified-feedback').textContent(),/^(Correct|Exact)/);
     await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/Vérifions la proportion/);
     await advanceIfAvailable(page);
@@ -341,7 +345,7 @@ try {
     await page.getByTestId('unified-checkpoint').waitFor();
     assert.equal(await page.getByTestId('number-board').getAttribute('data-board'),'ratio-table');
     await submit(page,4);
-    assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+    assert.match(await page.getByTestId('unified-feedback').textContent(),/^(Correct|Exact)/);
     await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/Vérifions le taux unitaire/);
     await advanceIfAvailable(page);
@@ -353,7 +357,7 @@ try {
     assert.match(await page.getByTestId('unified-checkpoint-question').textContent(),/Combien vaut 10 % de 80/);
     assert.doesNotMatch(await page.getByTestId('number-board').textContent(),/88/,'final increased quantity must remain hidden while the student calculates the percentage amount');
     await submit(page,8);
-    assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+    assert.match(await page.getByTestId('unified-feedback').textContent(),/^(Correct|Exact)/);
     assert.doesNotMatch(await page.getByTestId('number-board').textContent(),/88/,'answering the variation must not reveal the final increased quantity early');
     await advanceIfAvailable(page);
     assert.match(await page.getByTestId('unified-teacher-text').textContent(),/variation vaut 8.*88/);
@@ -371,11 +375,11 @@ try {
       assert.equal(await page.getByTestId('fraction-final-result').count(),0,`${expression}: result must remain hidden before the response`);
       if(expression==='Placer 3/4 sur la droite')assert.equal(await page.getByTestId('fraction-number-line').count(),1);
       await submit(page,'999');
-      assert.doesNotMatch(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+      assert.doesNotMatch(await page.getByTestId('unified-feedback').textContent(),/^(Correct|Exact)/);
       await page.getByRole('button',{name:/Indice/}).click();
       assert.equal(await page.getByTestId('unified-hint').count(),1);
       await submit(page,answer);
-      assert.match(await page.getByTestId('unified-feedback').textContent(),/^Correct/);
+      assert.match(await page.getByTestId('unified-feedback').textContent(),/^(Correct|Exact)/);
       await advanceIfAvailable(page);
       await advanceIfAvailable(page);
       assert.equal(await page.getByTestId('unified-complete').count(),1,`${expression}: completes through the common session`);
@@ -557,7 +561,7 @@ try {
     assert.match(await page.getByTestId('multiplication-checkpoint-progress').textContent(), /Vérification 1 \/ 1/);
     await submit(page, 30);
     await advanceIfAvailable(page);
-    assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /2 × 5.*3 de retenue/i);
+    assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /Multiplie 2 par 5, puis ajoute 3/i);
     await submit(page, 10);
     await page.getByTestId('incoming-carry-remediation').waitFor();
     assert.equal(await page.getByTestId('multiplication-visual-assistance').getAttribute('data-assistance-kind'), 'carry');
@@ -577,7 +581,7 @@ try {
     assert.match(await page.getByTestId('place-value-exchange').textContent(), /1 retenue\(s\) formée\(s\)/);
     await page.getByRole('button', { name: 'Continuer avec la retenue' }).click();
     await advanceIfAvailable(page);
-    assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /1 × 5.*1 de retenue/i);
+    assert.match(await page.getByTestId('unified-checkpoint-question').textContent(), /Multiplie 1 par 5, puis ajoute 1/i);
     assert.equal(await page.getByTestId('multiplication-checkpoint-progress').textContent(), 'Vérification 1 / 1');
     assert.ok(apiMethods.every(method => method === 'GET'), `synthetic remediation wrote learner data: ${apiMethods.join(',')}`);
     await page.close();
@@ -635,9 +639,9 @@ try {
     for (let frame = 0; frame < 20 && await page.getByTestId('unified-complete').count() === 0; frame += 1) {
       if (await page.getByTestId('unified-checkpoint').count()) {
         const question = await page.getByTestId('unified-checkpoint-question').textContent();
-        if (question?.match(/combien font|quel chiffre/i)) mandatoryAnswers += 1;
+        if (question?.match(/combien font|quel chiffre|multiplie|additionne/i)) mandatoryAnswers += 1;
         await submitIfAnswering(page, answerFor(question));
-        assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
+        assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/);
       }
       await advanceIfAvailable(page);
     }
@@ -658,9 +662,9 @@ try {
     for (let frame = 0; frame < 20 && await page.getByTestId('unified-complete').count() === 0; frame += 1) {
       if (await page.getByTestId('unified-checkpoint').count()) {
         const question = await page.getByTestId('unified-checkpoint-question').textContent();
-        if (question?.match(/combien font|quel chiffre/i)) mandatoryAnswers += 1;
+        if (question?.match(/combien font|quel chiffre|multiplie|additionne/i)) mandatoryAnswers += 1;
         await submitIfAnswering(page, answerFor(question));
-        assert.match(await page.getByTestId('unified-feedback').textContent(), /^Correct/);
+        assert.match(await page.getByTestId('unified-feedback').textContent(), /^(Correct|Exact)/);
       }
       await advanceIfAvailable(page);
     }

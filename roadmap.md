@@ -65,3 +65,12 @@
 - [x] Runtime cause confirmed: the Lovable preview runs in development mode, so the hostname guard already passes; `VITE_UNIFIED_TUTOR_EXPLAIN_ENABLED` was unset (`feature_flag_disabled`) and the session was English (`language_not_supported`).
 - [x] Enable the flag through `.env.development` only; production build verified to compile the flag to false. No hostname allowlist, language rule, engine, schema or RLS change.
 - [ ] Signed-in acceptance of 23 × 4 → 90 → Afficher l'explication at 402×720 (blocked: no session can be created for this user-managed Supabase project; the product owner must test in French).
+
+# Teacher–student dialogue standard (Dec 6, 2026)
+
+- [x] Presentation states (Regarde / À toi ! / Bien joué · Réessayons ensemble / Continuons) derived from the session and shown with an icon and text.
+- [x] Multiplication: contextual teacher lines, named student action, place-value consequence after a validated answer, targeted or neutral retry feedback, completion praise — all generated from engine steps; authored artifacts keep priority.
+- [x] Dialogue unit tests, five multiplication/Tutor browser suites and a phone-size student journey (47 × 3) pass.
+- [ ] Extend the same dialogue to addition, subtraction, division, fractions, algebra, functions and geometry sessions (they still use their previous wording; only the shared state cue applies to addition/subtraction/division).
+- [ ] Signed-in Tutor acceptance with a real CM1 learner (blocked: no test session on this external Supabase project).
+- [ ] Unify the teacher card and answer card into one canvas (needs the "Premium Unified Mathematical Canvas" brief, which is not in this project).
