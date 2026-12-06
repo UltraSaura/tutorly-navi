@@ -26,6 +26,7 @@ async function openStudent(expression, assistance, { width = 402, height = 720, 
   await session(page).waitFor({ timeout: 60000 });
   // The app follows the `dark` class on the root element (Tailwind class strategy).
   if (dark) await page.evaluate(() => document.documentElement.classList.add('dark'));
+  await page.getByTestId('unified-intro-continue').click();
   await page.getByTestId('unified-checkpoint').waitFor({ timeout: 15000 });
   return page;
 }
@@ -37,6 +38,7 @@ async function openTutor(flow, { width, height, record = false }) {
   await page.goto(`${base}/qa/tutor-entry.html?flow=${flow}&answer=4`, { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: flow === 'simple' ? "Afficher l'explication" : 'Explication question a' }).click();
   await session(page).waitFor({ timeout: 15000 });
+  await page.getByTestId('unified-intro-continue').click();
   await page.getByTestId('unified-checkpoint').waitFor({ timeout: 15000 });
   return page;
 }

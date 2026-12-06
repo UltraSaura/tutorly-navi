@@ -18,6 +18,7 @@ async function openTutor(context, flow = 'simple', width = 402, height = 720) {
   if (flow === 'simple') await page.getByRole('button', { name: "Afficher l'explication" }).click();
   else await page.getByRole('button', { name: 'Explication question a' }).click();
   await page.getByTestId('unified-explain-tutor-session').waitFor({ timeout: 15000 });
+  await page.getByTestId('unified-intro-continue').click();
   await page.getByTestId('unified-checkpoint').waitFor({ timeout: 15000 });
   assert.equal(await page.getByTestId('unified-tutor-explanation-routing').getAttribute('data-route'), 'unified');
   return { page, errors };

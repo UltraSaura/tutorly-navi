@@ -29,6 +29,7 @@ import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOpera
 import { buildMultiplicationCheckpoints, checkpointFeedback, classifyMultiplicationResponse, chooseInitialMultiplicationAssistance, chooseMultiplicationTransfer, decreaseMultiplicationAssistance, increaseMultiplicationAssistance, normalizeCheckpointAnswer, shouldReduceSupport, untriedDecisionKindsAfter, type MultiplicationAssistanceMode, type MultiplicationCheckpoint, type MultiplicationCheckpointTarget } from '@/features/explanations/multiplicationCheckpointEngine';
 import { columnCompletionPraise, columnConsequence, columnDemonstration, columnExpression, columnInstruction, columnLead, columnRetryFeedback, columnWriteAction, divisionConsequence, DECISION_EXHAUSTED_FEEDBACK, derivePresentation, isCorrectFeedback, multiplicationCompletionPraise, multiplicationConsequence, multiplicationExpression, multiplicationInstruction, multiplicationLead, multiplicationWriteAction, STUDENT_TURN_LABEL, sumConsequence, sumExpression, sumInstruction, sumLead, sumWriteAction } from '@/features/explanations/teacherDialogue';
 import { classifyCheckpointEvidence } from '@/features/explanations/decisionCheckpoint';
+import { multiplicationConceptIntro, multiplicationRemediation } from '@/features/explanations/multiplicationPedagogy';
 import { createLearningSessionId, getLearningEvidenceSummary, recordLearningEvidence } from '@/services/learningEvidence';
 import { getObjectiveMasterySnapshot } from '@/lib/mastery';
 
@@ -447,6 +448,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const activePlace = multiplicationStep ? ['unités', 'dizaines', 'centaines', 'milliers', 'dizaines de milliers'][multiplicationStep.multiplicandColumn] ?? 'unités' : null;
   const title = transferStarted && transferTask ? 'À toi de transférer la méthode' : pendingDecision && checkpointAwaitingContinue === null && !demonstrationRevealed ? 'À toi de décider' : event.kind === 'intro' ? 'Regardons un exemple différent' : event.kind === 'complete' ? 'Méthode terminée' : event.kind === 'sum' ? 'Additionnons les produits partiels' : engine.operation === 'division' ? divisionStage === 'consider' ? 'Réunissons les chiffres nécessaires' : divisionStage === 'bring-down' ? 'Abaisser le chiffre suivant' : divisionStage === 'checkpoint' ? 'À toi de trouver le quotient' : 'Construisons la division' : activePlace ? (multiplicationStep && multiplicationStep.multiplicandColumn > 0 ? `Passons aux ${activePlace}` : `Commençons par les ${activePlace}`) : engine.operation === 'addition' ? 'Additionnons les nombres' : 'Soustrayons les nombres';
   const arithmeticOperation = engine.operation === 'multiplication' || engine.operation === 'addition' || engine.operation === 'subtraction' ? engine.operation : null;
+  const selfPacedIntro = Boolean(studentContext && multiplicationEngine && event.kind === 'intro');
   const explanation = transferStarted && transferTask
     ? 'Tu as vu comment multiplier chiffre par chiffre en respectant les colonnes. À toi d’utiliser la même méthode sur un nouvel exemple, sans regarder son résultat.'
     : isDivision
@@ -455,7 +457,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       ? (authoredCheckpointApplies && authoredEvent?.explanation && (checkpointRevealed || authoredEvent.question)
         ? authoredEvent.explanation
         : dialogueTeacherLine ?? pendingMultiplicationCheckpoint.guidance)
-      : authoredEvent?.explanation ?? columnTeacherLine ?? (checkpoint && !checkpointRevealed && stepNarration?.checkpointExplanation
+      : authoredEvent?.explanation ?? (selfPacedIntro && multiplicationEngine ? multiplicationConceptIntro(engine.left, engine.right, studentContext?.grade, assistanceMode) : null) ?? columnTeacherLine ?? (checkpoint && !checkpointRevealed && stepNarration?.checkpointExplanation
       ? stepNarration.checkpointExplanation
       : event.kind === 'intro' && arithmeticOperation
       ? narrateArithmeticIntro(selectedExpression, arithmeticOperation)
@@ -483,7 +485,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   useEffect(() => { setAnswer(''); setFeedback(hasPendingMultiplicationCheckpoint ? null : current => isCorrectFeedback(current) ? current : null); setHintLevel(0); setTriedOptions([]); setAttempts(0); setGuided(false); setDemonstrationRevealed(false); setShowMultiplicationAssistance(false); setSuggestedMultiplicationAssistance(undefined); setKeypadOpen(false); }, [pendingMultiplicationCheckpoint?.id, hasPendingMultiplicationCheckpoint]);
   const moveTo = (index: number) => { setEventIndex(Math.max(0, Math.min(events.length - 1, index))); setPaused(false); setAutoPlaying(false); setAnswer(''); setFeedback(null); setHintLevel(0); setAttempts(0); setGuided(false); setDemonstrationRevealed(false); setShowMultiplicationAssistance(false); setSuggestedMultiplicationAssistance(undefined); setMethodHelp(false); setCheckpointAwaitingContinue(null); setKeypadOpen(false); };
   useEffect(() => { if (checkpoint) { setPaused(true); setAutoPlaying(false); } }, [checkpoint, eventIndex]);
-  useEffect(() => { if (!assistanceReady || !autoPlaying || paused || checkpoint || event.kind === 'complete') return undefined; const timer = window.setTimeout(() => { setEventIndex(index => Math.min(events.length - 1, index + 1)); }, 900); return () => window.clearTimeout(timer); }, [assistanceReady, autoPlaying, paused, checkpoint, event.kind, eventIndex, events.length]);
+  useEffect(() => { if (!assistanceReady || !autoPlaying || paused || checkpoint || selfPacedIntro || event.kind === 'complete') return undefined; const timer = window.setTimeout(() => { setEventIndex(index => Math.min(events.length - 1, index + 1)); }, 900); return () => window.clearTimeout(timer); }, [assistanceReady, autoPlaying, paused, checkpoint, selfPacedIntro, event.kind, eventIndex, events.length]);
   useEffect(() => {
     if (event.kind === 'complete') emitLearningEvidence('lesson-complete', 'completion_check', 'completion', `unified-explain:${selectedExpression}`, { total: events.length });
   }, [event.kind, selectedExpression, events.length, emitLearningEvidence]);
@@ -850,6 +852,10 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
               <p className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide text-teal-800 dark:text-teal-200" data-testid="teaching-content-provenance">{authoredExplanationShown ? 'Explication du professeur · contenu externe validé' : 'Explication du professeur'}</p>
             </div>
             <p className="mt-1 text-base leading-6 text-slate-800 dark:text-slate-100 sm:text-lg" data-testid="unified-teacher-text" data-content-source={authoredExplanationShown ? 'external-validated' : 'engine-derived'}>{explanation}</p>
+            {pendingMultiplicationCheckpoint && attempts > 0 && feedback && !isCorrectFeedback(feedback) && !demonstrationRevealed && <details className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-200" data-testid="unified-concept-remediation">
+              <summary className="cursor-pointer font-semibold text-teal-800 dark:text-teal-200">Comprendre mon erreur</summary>
+              <p>{multiplicationRemediation(pendingMultiplicationCheckpoint, triedOptions.at(-1) ?? answer)}</p>
+            </details>}
             {!pendingMultiplicationCheckpoint && authoredEvent?.visualAid && <p className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-300" data-testid="authored-visual-aid">{authoredEvent.visualAid.description}</p>}
           </div>
 
@@ -943,6 +949,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
           </div>}
 
           {/* A step the learner only watches still needs a way forward when the explanation is not playing by itself. */}
+          {selfPacedIntro && <Button type="button" className="h-11 w-full" onClick={() => moveTo(eventIndex + 1)} disabled={!assistanceReady} data-testid="unified-intro-continue">Continuons ensemble <ChevronRight className="ml-1 h-4 w-4" /></Button>}
           {!checkpoint && event.kind !== 'complete' && event.kind !== 'intro' && !autoPlaying && studentContext && <Button type="button" className="h-11 w-full" onClick={() => moveTo(eventIndex + 1)} data-testid="unified-observe-continue">Continuer <ChevronRight className="ml-1 h-4 w-4" /></Button>}
 
           {multiplicationEngine && !pendingMultiplicationCheckpoint && isCorrectFeedback(feedback) && <p role="status" className="min-h-6 text-sm font-medium text-emerald-700" data-testid="unified-feedback">{feedback}</p>}
@@ -989,7 +996,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
             <Button type="button" variant="outline" size="sm" className="min-h-10" disabled={eventIndex === 0} onClick={() => moveTo(eventIndex - 1)}><ChevronLeft className="mr-1 h-4 w-4" />Précédent</Button>
             {autoPlaying && !checkpoint && <Button type="button" variant="outline" size="sm" className="min-h-10" onClick={() => { setAutoPlaying(false); setPaused(true); }}><Pause className="mr-1 h-4 w-4" />Pause</Button>}
           </div>}
-          {autoPlaying && !checkpoint && <p className="mt-1 text-center text-xs text-slate-500" aria-live="polite">La démonstration avance automatiquement.</p>}
+          {autoPlaying && !checkpoint && !selfPacedIntro && <p className="mt-1 text-center text-xs text-slate-500" aria-live="polite">La démonstration avance automatiquement.</p>}
         </div>
       </div>
 

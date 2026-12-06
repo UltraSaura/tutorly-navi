@@ -69,6 +69,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     await page.goto(`${base}/qa/unified-multiplication-student.html?expression=23%20%C3%97%204`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-explain-tutor-session').waitFor({ timeout: 60000 });
+    await page.getByTestId('unified-intro-continue').click();
     await page.getByTestId('unified-checkpoint').waitFor({ timeout: 10000 });
 
     const teacher = page.getByTestId('unified-teacher-text');
@@ -148,6 +149,7 @@ try {
     assert.equal(await page.getByTestId('unified-checkpoint').count(), 0, 'back navigation preserves completed checkpoint state');
     await replay(page);
     assert.equal(await page.getByTestId('unified-checkpoint').count(), 0, 'replay returns to intro state');
+    await page.getByTestId('unified-intro-continue').click();
     await page.getByTestId('unified-checkpoint').waitFor({ timeout: 10000 });
     const replayed = await completeGuidedJourney(page);
     assert.deepEqual(replayed, ['intermediate', 'decision-write-result', 'multiplication-fact', 'decision-missing-operation', 'carry-sum'], 'guided journey of 23 × 4 after replay');
@@ -176,7 +178,8 @@ try {
       await page.goto(`${base}/qa/unified-multiplication-student.html?expression=${encodeURIComponent(expression)}`, { waitUntil: 'domcontentloaded' });
       await page.getByTestId('unified-explain-tutor-session').waitFor({ timeout: 60000 });
       await replay(page);
-      await page.getByTestId('unified-checkpoint').waitFor({ timeout: 10000 });
+      await page.getByTestId('unified-intro-continue').click();
+    await page.getByTestId('unified-checkpoint').waitFor({ timeout: 10000 });
 
       let carry = 0;
       for (let column = 0; column < operandDigits.length; column += 1) {
@@ -288,6 +291,7 @@ try {
   const openFirstCheckpoint = async (page, expression, mode) => {
     await page.goto(`${base}/qa/unified-multiplication-student.html?expression=${encodeURIComponent(expression)}&assistance=${mode}`, { waitUntil: 'domcontentloaded' });
     await page.getByTestId('unified-explain-tutor-session').waitFor({ timeout: 60000 });
+    await page.getByTestId('unified-intro-continue').click();
     await page.getByTestId('unified-checkpoint').waitFor({ timeout: 10000 });
     assert.equal((await page.getByTestId('multiplication-assistance-mode').innerText()).includes(mode === 'independent' ? 'Autonome' : mode === 'guided' ? 'Guidée' : 'Pas à pas'), true);
     await page.getByTestId('unified-primary-submit').waitFor({ timeout: 10000 });

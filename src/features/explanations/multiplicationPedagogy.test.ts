@@ -1,0 +1,32 @@
+import { describe, expect, it } from 'vitest';
+import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
+import { buildMultiplicationCheckpoints } from './multiplicationCheckpointEngine';
+import { multiplicationConceptIntro, multiplicationRemediation } from './multiplicationPedagogy';
+
+describe('natural multiplication teaching', () => {
+  it('explains equal quantities before the written procedure without giving the result', () => {
+    const text = multiplicationConceptIntro(33, 4, 'CM1', 'guided');
+    expect(text).toContain('4 fois la même quantité');
+    expect(text).not.toContain('132');
+    expect(text).not.toMatch(/commence.*unités/);
+  });
+  it('adapts the conceptual vocabulary for secondary school and multi-digit multipliers', () => {
+    expect(multiplicationConceptIntro(33, 4, '3ème', 'guided')).toContain('distributivité');
+    expect(multiplicationConceptIntro(24, 13, 'CM2', 'guided')).toContain('Chaque rang');
+  });
+  it('responds to a possible addition confusion without claiming a diagnosis', () => {
+    const checkpoint = buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 4), 'guided')[0];
+    const text = multiplicationRemediation(checkpoint, '7');
+    expect(text).toContain('groupes égaux');
+    expect(text).not.toContain('12');
+    expect(text).not.toMatch(/tu confonds|tu ne sais/i);
+  });
+  it('explains the meaning of a retained quantity and a positional decision', () => {
+    const checkpoints = buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 4), 'intensive');
+    const write = checkpoints.find(c => c.target === 'decision-write-result')!;
+    const carry = checkpoints.find(c => c.target === 'carry-sum')!;
+    expect(multiplicationRemediation(write, 'full')).toContain('regroupement');
+    expect(multiplicationRemediation(carry, '12')).toContain('colonne précédente');
+    expect(multiplicationRemediation(carry, '12')).not.toContain('13');
+  });
+});

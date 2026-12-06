@@ -1,0 +1,41 @@
+import type { MultiplicationCheckpoint } from './multiplicationCheckpointEngine';
+import type { MultiplicationAssistanceMode } from './multiplicationCheckpointEngine';
+
+/** Explain the meaning before testing the procedure. Never show the product. */
+export function multiplicationConceptIntro(left: number, right: number, grade: string | undefined, mode: MultiplicationAssistanceMode): string {
+  const level = (grade ?? '').toLowerCase().replace(/\s/g, '');
+  const secondary = /^(6e|6eme|6ème|5e|5eme|5ème|4e|4eme|4ème|3e|3eme|3ème|2nde|seconde|première|terminale)$/.test(level);
+  if (mode === 'independent') return 'Reprenons la multiplication posée : chaque chiffre a une valeur selon sa colonne. Vérifie ton raisonnement à chaque étape.';
+  if (secondary) return 'La multiplication posée utilise la distributivité : on décompose les nombres selon leurs rangs, puis on réunit les produits obtenus.';
+  if (right >= 10) return `Pour multiplier ${left} par ${right}, on peut séparer le nombre du bas en plusieurs rangs. Chaque rang donne une partie du produit. Nous allons les réunir.`;
+  return `Multiplier ${left} par ${right}, c’est prendre ${right} fois la même quantité. Pour éviter une longue addition, on décompose le nombre du haut selon ses colonnes.`;
+}
+
+/** A first wrong answer calls for a conceptual explanation, not a diagnosis of a lasting deficit.
+ * This text follows the existing corrective message, so approved artifact wording remains intact.
+ * No result or correct option is disclosed. A retry remains assisted by the existing evidence policy.
+ */
+export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, rawAnswer: string): string {
+  const step = checkpoint.digitStep;
+  const sum = checkpoint.sumStep;
+  const guess = rawAnswer.trim() === '' ? NaN : Number(rawAnswer);
+  if (checkpoint.kind === 'decision') {
+    switch (checkpoint.target) {
+      case 'decision-start-column': return 'Une retenue relie deux colonnes : celle qui la produit et celle qui la reçoit.';
+      case 'decision-write-result': return 'Un chiffre indique combien il y a d’éléments d’un même rang. Un regroupement change le rang, pas la quantité.';
+      case 'decision-missing-operation': return 'Une retenue représente une quantité déjà comptée. Il faut la conserver sans la compter deux fois.';
+      case 'decision-row-shift': return 'Le rang d’un chiffre du bas détermine sa valeur : un même chiffre peut représenter des quantités différentes.';
+      case 'decision-next-step': return 'Chaque chiffre doit participer au calcul une seule fois. Repère ce qui a déjà été traité.';
+      case 'decision-final-carry': return 'Une retenue représente une quantité réelle : elle ne peut pas disparaître.';
+      case 'decision-completion': return 'Le résultat doit réunir toutes les parties du calcul, sans en oublier ni en répéter.';
+    }
+  }
+  if (!Number.isFinite(guess)) return 'Prends le temps de lire la question et de repérer la quantité cherchée.';
+  if (checkpoint.target === 'carry-sum' || (step && checkpoint.target === 'intermediate' && step.incomingCarry > 0) || (sum && checkpoint.target === 'addition-total' && sum.incomingCarry > 0)) return 'La retenue vient d’un regroupement dans la colonne précédente : elle fait partie de la quantité à compter ici.';
+  if (step && (checkpoint.target === 'multiplication-fact' || checkpoint.target === 'intermediate')) {
+    if (guess === step.multiplicandDigit + step.multiplierDigit) return 'Additionner les deux chiffres et multiplier ne donnent pas toujours la même quantité. Multiplier, c’est former des groupes égaux.';
+    return 'Une multiplication compte plusieurs groupes de même taille. Tu peux les représenter et les compter progressivement.';
+  }
+  if (sum) return 'Pour réunir les produits, on additionne des quantités de même rang : unités avec unités, dizaines avec dizaines.';
+  return 'La valeur d’un chiffre dépend de sa colonne. Regarde ce que représente la quantité avant de l’écrire.';
+}

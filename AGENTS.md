@@ -28,3 +28,8 @@
 - An unassisted decision is recorded as `correct_attempt`/`correct` with `evidenceFacet: 'procedural_decision'`, never as `independent`, and does not count towards reducing support; choosing among options is not mastery of the procedure.
 - A column keeps the support level it started with; a change of support applies from the next column so a validated step is never asked again.
 - Authored artifact text is not used on a column while that column still has a pending decision, since it was written for one calculation per column; it applies again once the board has reacted.
+
+# Natural teaching and remediation
+
+- Student multiplication introductions are self-paced; explain meaning and place value before procedure, with vocabulary adapted to grade and assistance. Preserve approved artifact provenance.
+- Every wrong multiplication response offers conceptual remediation on the existing teacher surface, with no premature answer and no unsupported diagnosis of a lasting learning gap. Retain the existing immediate corrective feedback and assisted evidence policy. Expanded explanation is optional and must be checked for mobile accessibility.
