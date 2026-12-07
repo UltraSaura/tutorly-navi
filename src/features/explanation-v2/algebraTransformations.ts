@@ -153,3 +153,29 @@ export function verifyEquivalentExpressions(left: string, right: string) {
   const a = parsePolynomial(left); const b = parsePolynomial(right);
   return a.constant === b.constant && a.x === b.x && a.x2 === b.x2;
 }
+
+
+/** Accept reordered reduced terms or reordered integer linear factors, not
+ * merely any equivalent expression: the requested transformation matters. */
+export function gradeAlgebraTransformation(raw: string, task: AlgebraTransformation): boolean {
+  const clean = (text: string) => text.trim().toLowerCase().replace(/\s+/g,'').replace(/−/g,'-').replace(/²/g,'^2').replace(/·/g,'*');
+  const answer = clean(raw);
+  if (!answer || answer.length > 100) return false;
+  if (task.mode === 'substitute') return /^[+-]?\d+$/.test(answer) && Number(answer) === Number(task.expectedAnswer);
+  try {
+    if (!verifyEquivalentExpressions(answer, task.result.replace(/·/g,'*'))) return false;
+    if (task.mode === 'factor') {
+      // The supported factorization engine produces a constant times two monic linear factors.
+      return /^[+-]?(?:\d+\*?)?\(x[+-]\d+\)\*?\(x[+-]\d+\)$/.test(answer);
+    }
+    const terms = answer.match(/[+-]?[^+-]+/g) ?? [];
+    const degrees = new Set<number>();
+    for (const term of terms) {
+      if (!/^[+-]?(?:\d+|\d*x(?:\^2)?)$/.test(term)) return false;
+      const degree = term.includes('^2') ? 2 : term.includes('x') ? 1 : 0;
+      if (degrees.has(degree) || (term !== '0' && /^[+-]?0(?:x(?:\^2)?)?$/.test(term))) return false;
+      degrees.add(degree);
+    }
+    return terms.length > 0;
+  } catch { return false; }
+}
