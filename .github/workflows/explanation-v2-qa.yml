@@ -78,6 +78,32 @@ jobs:
           node qa/unified-phase7-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
           node qa/unified-geometry-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
           node qa/unified-geometry-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
+  beta-translation-security-probe:
+    if: github.ref == 'refs/heads/beta/private-beta-readiness'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Adapt translation initialization and resolve patched version
+        run: |
+          node -e 'const fs=require("fs"),p="src/i18n/index.ts",s=fs.readFileSync(p,"utf8"); if(!s.includes("initImmediate: false")) throw Error("Unexpected configuration"); fs.writeFileSync(p,s.replace("initImmediate: false","initAsync: false"))'
+          npm install --package-lock-only --ignore-scripts --save-exact i18next@27.2.11
+          npm ci
+      - run: npx tsc --noEmit -p tsconfig.app.json
+      - run: npx vitest run
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: beta-translation-security-patch
+          path: |
+            package.json
+            package-lock.json
+            src/i18n/index.ts
+          retention-days: 7
+
   beta-combined-security-patch:
     if: github.ref == 'refs/heads/beta/private-beta-readiness'
     runs-on: ubuntu-latest
