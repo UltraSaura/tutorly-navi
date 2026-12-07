@@ -179,3 +179,13 @@ export function gradeAlgebraTransformation(raw: string, task: AlgebraTransformat
     return terms.length > 0;
   } catch { return false; }
 }
+
+export function algebraAnswerFeedback(raw: string, task: AlgebraTransformation): string {
+  if (task.mode === 'substitute') return 'Remplace chaque occurrence de x par la valeur donnée, effectue les multiplications avant les additions, puis vérifie le calcul.';
+  try {
+    if (verifyEquivalentExpressions(raw.replace(/·/g,'*'), task.result.replace(/·/g,'*'))) return task.mode === 'factor' ? 'Ta réponse conserve la valeur, mais la consigne demande un produit de facteurs. Cherche les parenthèses dont le développement redonne cette expression.' : 'Ta réponse conserve la valeur, mais il reste à développer et regrouper les termes de même degré selon la consigne.';
+  } catch { return 'Vérifie l’écriture : utilise x, des nombres, les signes et des parenthèses équilibrées.'; }
+  if (task.mode === 'factor') return 'Développe les facteurs proposés et compare chaque coefficient avec l’expression de départ.';
+  if (task.mode === 'expand' || task.mode === 'distribute') return 'Vérifie que chaque terme de la parenthèse est multiplié par le facteur extérieur. Puis regroupe les termes de même degré.';
+  return 'Compare séparément les coefficients de x², de x et les constantes. Seuls les termes de même degré peuvent être regroupés.';
+}
