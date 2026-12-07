@@ -52,8 +52,8 @@ export function hasVerifiedDivisionContext(context: DivisionTeachingContext) {
 
 export function teachDivision(engine: DivisionEngine, stage: DivisionTeachingStage, step: DivisionStep | null, context: DivisionTeachingContext): string {
   const verified = hasVerifiedDivisionContext(context);
-  const concrete = verified && (context.grade === 'CM1' || (context.age != null && context.age <= 9) ||
-    context.proficiency === 'emerging' || context.difficulty === 'method');
+  const concrete = context.difficulty === 'method' || context.proficiency === 'emerging' || (context.adaptiveApproach ? context.adaptiveApproach === 'concrete' : verified && (context.grade === 'CM1' || (context.age != null && context.age <= 9)));
+  const reasoning = !concrete && context.adaptiveApproach === 'reasoning';
   const divisor = engine.right;
   if (context.language === 'en') {
     if (stage === 'intro') {
