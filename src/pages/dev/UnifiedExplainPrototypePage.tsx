@@ -462,7 +462,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       ? (authoredCheckpointApplies && authoredEvent?.explanation && (checkpointRevealed || authoredEvent.question)
         ? authoredEvent.explanation
         : dialogueTeacherLine ?? pendingMultiplicationCheckpoint.guidance)
-      : authoredEvent?.explanation ?? (selfPacedIntro && multiplicationEngine ? multiplicationConceptIntro(engine.left, engine.right, studentContext?.grade, assistanceMode) : null) ?? columnTeacherLine ?? (checkpoint && !checkpointRevealed && stepNarration?.checkpointExplanation
+      : authoredEvent?.explanation ?? (selfPacedIntro && multiplicationEngine ? multiplicationConceptIntro(engine.left, engine.right, studentContext?.grade, assistanceMode, studentContext) : null) ?? columnTeacherLine ?? (checkpoint && !checkpointRevealed && stepNarration?.checkpointExplanation
       ? stepNarration.checkpointExplanation
       : event.kind === 'intro' && arithmeticOperation
       ? narrateArithmeticIntro(selectedExpression, arithmeticOperation)
