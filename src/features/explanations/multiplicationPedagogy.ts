@@ -41,3 +41,18 @@ export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, 
   if (sum) return 'Pour réunir les produits, on additionne des quantités de même rang : unités avec unités, dizaines avec dizaines.';
   return 'La valeur d’un chiffre dépend de sa colonne. Regarde ce que représente la quantité avant de l’écrire.';
 }
+
+/** Suggest a targeted activity without treating a numerical coincidence as a confirmed misconception.
+ * Only calculation checkpoints are eligible; never reveal an unvalidated procedural choice.
+ */
+export function suggestMultiplicationRemediation(checkpoint: MultiplicationCheckpoint, rawAnswer: string): 'groups' | 'carry' | undefined {
+  const step = checkpoint.digitStep;
+  if (!step || checkpoint.kind === 'decision' || !/^\s*[+-]?\d+\s*$/.test(rawAnswer)) return undefined;
+  const guess = Number(rawAnswer);
+  if (guess === Number(checkpoint.expectedAnswer)) return undefined;
+  const product = step.multiplicandDigit * step.multiplierDigit;
+  if (checkpoint.target === 'intermediate' && step.incomingCarry > 0 && (guess === product || guess === product + 2 * step.incomingCarry)) return 'carry';
+  if (checkpoint.target !== 'intermediate' && checkpoint.target !== 'multiplication-fact') return undefined;
+  if (guess === step.multiplicandDigit || guess === step.multiplierDigit || guess === step.multiplicandDigit + step.multiplierDigit) return 'groups';
+  return undefined;
+}
