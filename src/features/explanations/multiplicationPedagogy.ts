@@ -1,13 +1,16 @@
 import type { MultiplicationCheckpoint } from './multiplicationCheckpointEngine';
 import type { MultiplicationAssistanceMode } from './multiplicationCheckpointEngine';
 
-/** Explain the meaning before testing the procedure. Never show the product. */
-export function multiplicationConceptIntro(left: number, right: number, grade: string | undefined, mode: MultiplicationAssistanceMode): string {
-  const level = (grade ?? '').toLowerCase().replace(/\s/g, '');
-  const secondary = /^(6e|6eme|6ème|5e|5eme|5ème|4e|4eme|4ème|3e|3eme|3ème|2nde|seconde|première|terminale)$/.test(level);
-  if (mode === 'independent') return 'Reprenons la multiplication posée : chaque chiffre a une valeur selon sa colonne. Vérifie ton raisonnement à chaque étape.';
-  if (secondary) return 'La multiplication posée utilise la distributivité : on décompose les nombres selon leurs rangs, puis on réunit les produits obtenus.';
-  if (level === 'cm2' && mode === 'guided' && right < 10) return `Multiplier ${left} par ${right}, c’est prendre ${right} fois ${left}. Dans le calcul posé, chaque chiffre représente une quantité selon sa colonne. On aligne les chiffres de même rang et on regroupe dix unités d’un rang en une unité du rang suivant. À toi de choisir les étapes et de calculer.`;
+import { resolveAdaptiveTeachingPolicy, type TeachingProfile } from './adaptiveTeachingPolicy';
+
+/** Explain the meaning before testing the procedure. Never show the product.
+ * Legacy callers supply a French preview grade; live callers supply the actual profile.
+ */
+export function multiplicationConceptIntro(left: number, right: number, grade: string | undefined, mode: MultiplicationAssistanceMode, profile?: TeachingProfile): string {
+  const policy = resolveAdaptiveTeachingPolicy(profile ?? { countryCode: 'fr', grade }, mode);
+  if (policy.approach === 'independent') return 'Reprenons la multiplication posée : chaque chiffre a une valeur selon sa colonne. Vérifie ton raisonnement à chaque étape.';
+  if (policy.approach === 'reasoning') return 'La multiplication posée utilise la distributivité : on décompose les nombres selon leurs rangs, puis on réunit les produits obtenus.';
+  if (policy.approach === 'guided' && (policy.writtenCalculationRequested || (!profile && grade?.toLowerCase() === 'cm2')) && right < 10) return `Multiplier ${left} par ${right}, c’est prendre ${right} fois ${left}. Dans le calcul posé, chaque chiffre représente une quantité selon sa colonne. On aligne les chiffres de même rang et on regroupe dix unités d’un rang en une unité du rang suivant. À toi de choisir les étapes et de calculer.`;
   if (right >= 10) return `Pour multiplier ${left} par ${right}, on peut séparer le nombre du bas en plusieurs rangs. Chaque rang donne une partie du produit. Nous allons les réunir.`;
   return `Multiplier ${left} par ${right}, c’est prendre ${right} fois la même quantité. Imagine ${right} boîtes de ${left} crayons. Pour trouver le total sans tout recompter, on sépare les dizaines, les unités et les autres rangs si nécessaire.`;
 }
