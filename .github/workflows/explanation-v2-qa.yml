@@ -78,6 +78,56 @@ jobs:
           node qa/unified-phase7-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
           node qa/unified-geometry-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
           node qa/unified-geometry-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
+  beta-security-upgrade-probe:
+    if: github.ref == 'refs/heads/beta/private-beta-readiness'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: react-router-dom
+            version: '7.18.7'
+          - package: zod
+            version: '4.6.7'
+          - package: mathlive
+            version: '0.111.4'
+          - package: i18next
+            version: '27.2.11'
+          - package: katex
+            version: '0.19.1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve one targeted upgrade without changing the branch
+        env:
+          PACKAGE: ${{ matrix.package }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-exact "$PACKAGE@$VERSION"
+          npm ci
+      - name: Check application types
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: Run full regression tests
+        run: npx vitest run
+      - name: Build application
+        run: npm run build
+      - name: Record candidate dependency audit
+        if: always()
+        run: |
+          npm audit --omit=dev --json > security-probe-audit.json || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-probe-${{ matrix.package }}
+          path: |
+            package.json
+            package-lock.json
+            security-probe-audit.json
+          retention-days: 7
+
   beta-dependency-audit:
     if: github.ref == 'refs/heads/beta/private-beta-readiness'
     runs-on: ubuntu-latest
