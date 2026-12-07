@@ -448,6 +448,16 @@ try {
       if(expression==='3/4 − 1/4')await page.screenshot({path:`${dir}/phase6d-fraction-subtraction-checkpoint-${width}.png`,fullPage:true});
       assert.equal(await page.getByTestId('fraction-final-result').count(),0,`${expression}: result must remain hidden before the response`);
       if(expression==='Placer 3/4 sur la droite')assert.equal(await page.getByTestId('fraction-number-line').count(),1);
+      if (['3/4 ? 2/3','6/8 en fraction simplifiée','3/4 = ?/8'].includes(expression)) {
+        const toggle = page.getByTestId('advanced-fraction-partition-toggle');
+        await toggle.click();
+        assert.equal(await toggle.getAttribute('aria-pressed'), 'true');
+        assert.equal(await page.getByTestId('fraction-final-result').count(), 0);
+        assert.equal(await page.getByTestId('unified-feedback').count(), 0);
+        assert.equal(await page.getByRole('button', { name: 'Suivant', exact: true }).isDisabled(), true);
+        await toggle.click();
+        assert.equal(await toggle.getAttribute('aria-pressed'), 'false');
+      }
       await submit(page,'999');
       assert.doesNotMatch(await page.getByTestId('unified-feedback').textContent(),/^(Correct|Exact)/);
       await page.getByRole('button',{name:/Indice/}).click();
