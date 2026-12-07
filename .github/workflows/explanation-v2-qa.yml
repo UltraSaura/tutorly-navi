@@ -5,6 +5,7 @@ on:
     branches:
       - feature/explanation-v2-interactive-math
       - integration/stuwy-interactive-lessons
+      - beta/private-beta-readiness
   pull_request:
     branches:
       - parent
