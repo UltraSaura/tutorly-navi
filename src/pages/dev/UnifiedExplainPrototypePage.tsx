@@ -29,7 +29,7 @@ import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOpera
 import { buildMultiplicationCheckpoints, checkpointFeedback, classifyMultiplicationResponse, chooseInitialMultiplicationAssistance, chooseMultiplicationTransfer, decreaseMultiplicationAssistance, increaseMultiplicationAssistance, normalizeCheckpointAnswer, shouldReduceSupport, untriedDecisionKindsAfter, type MultiplicationAssistanceMode, type MultiplicationCheckpoint, type MultiplicationCheckpointTarget } from '@/features/explanations/multiplicationCheckpointEngine';
 import { columnCompletionPraise, columnConsequence, columnDemonstration, columnExpression, columnInstruction, columnLead, columnRetryFeedback, columnWriteAction, divisionConsequence, DECISION_EXHAUSTED_FEEDBACK, derivePresentation, isCorrectFeedback, multiplicationCompletionPraise, multiplicationConsequence, multiplicationExpression, multiplicationInstruction, multiplicationLead, multiplicationWriteAction, STUDENT_TURN_LABEL, sumConsequence, sumExpression, sumInstruction, sumLead, sumWriteAction } from '@/features/explanations/teacherDialogue';
 import { classifyCheckpointEvidence } from '@/features/explanations/decisionCheckpoint';
-import { multiplicationConceptIntro, multiplicationRemediation, suggestMultiplicationRemediation } from '@/features/explanations/multiplicationPedagogy';
+import { multiplicationConceptIntro, multiplicationRemediation, suggestMultiplicationRemediation, originalMultiplicationFeedback } from '@/features/explanations/multiplicationPedagogy';
 import { createLearningSessionId, getLearningEvidenceSummary, recordLearningEvidence } from '@/services/learningEvidence';
 import { getObjectiveMasterySnapshot } from '@/lib/mastery';
 
@@ -83,6 +83,7 @@ export interface UnifiedExplainSessionProps {
   initialExpression?: string;
   studentContext?: UnifiedExplainStudentContext;
   originalHomeworkText?: string;
+  originalHomeworkAttempt?: { question: string; answer: string };
   onRetryOriginal?: () => void;
   onClose?: () => void;
   /** Synthetic preview sessions never query or write real learner evidence. */
@@ -186,7 +187,7 @@ function UnifiedMathBoard({ engine, event, expression, revealCheckpoint, checkpo
   </div></div>;
 }
 
-export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', studentContext, originalHomeworkText, onRetryOriginal, onClose, preloadedArtifact, resolvedArtifactMetadata, evidenceMode = 'live', initialAssistanceMode, reviewMode = false }: UnifiedExplainSessionProps & { preloadedArtifact?: UnifiedTeachingArtifact | null; resolvedArtifactMetadata?: UnifiedArtifactLibraryMetadata | null }) {
+export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', studentContext, originalHomeworkText, originalHomeworkAttempt, onRetryOriginal, onClose, preloadedArtifact, resolvedArtifactMetadata, evidenceMode = 'live', initialAssistanceMode, reviewMode = false }: UnifiedExplainSessionProps & { preloadedArtifact?: UnifiedTeachingArtifact | null; resolvedArtifactMetadata?: UnifiedArtifactLibraryMetadata | null }) {
   const demoMode = !studentContext;
   const [selectedExpression, setSelectedExpression] = useState<string>(initialExpression);
   const [eventIndex, setEventIndex] = useState(0);
@@ -450,6 +451,9 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const title = transferStarted && transferTask ? 'À toi de transférer la méthode' : pendingDecision && checkpointAwaitingContinue === null && !demonstrationRevealed ? 'À toi de décider' : event.kind === 'intro' ? 'Regardons un exemple différent' : event.kind === 'complete' ? 'Méthode terminée' : event.kind === 'sum' ? 'Additionnons les produits partiels' : engine.operation === 'division' ? divisionStage === 'consider' ? 'Réunissons les chiffres nécessaires' : divisionStage === 'bring-down' ? 'Abaisser le chiffre suivant' : divisionStage === 'checkpoint' ? 'À toi de trouver le quotient' : 'Construisons la division' : activePlace ? (multiplicationStep && multiplicationStep.multiplicandColumn > 0 ? `Passons aux ${activePlace}` : `Commençons par les ${activePlace}`) : engine.operation === 'addition' ? 'Additionnons les nombres' : 'Soustrayons les nombres';
   const arithmeticOperation = engine.operation === 'multiplication' || engine.operation === 'addition' || engine.operation === 'subtraction' ? engine.operation : null;
   const selfPacedIntro = Boolean(studentContext && multiplicationEngine && event.kind === 'intro');
+  const attemptExpression = originalHomeworkAttempt ? extractExpressionFromText(originalHomeworkAttempt.question) : null;
+  const originalFeedback = selfPacedIntro && studentContext?.language === 'fr' && originalExpression && attemptExpression === originalExpression && selectedExpression !== originalExpression
+    ? originalMultiplicationFeedback(originalExpression, originalHomeworkAttempt?.answer) : undefined;
   const explanation = transferStarted && transferTask
     ? 'Tu as vu comment multiplier chiffre par chiffre en respectant les colonnes. À toi d’utiliser la même méthode sur un nouvel exemple, sans regarder son résultat.'
     : isDivision
@@ -854,6 +858,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
               <p className="min-w-0 truncate text-[11px] font-bold uppercase tracking-wide text-teal-800 dark:text-teal-200" data-testid="teaching-content-provenance">{authoredExplanationShown ? 'Explication du professeur · contenu externe validé' : 'Explication du professeur'}</p>
             </div>
             <p className="mt-1 text-base leading-6 text-slate-800 dark:text-slate-100 sm:text-lg" data-testid="unified-teacher-text" data-content-source={authoredExplanationShown ? 'external-validated' : 'engine-derived'}>{explanation}</p>
+            {originalFeedback && <p className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-200" data-testid="original-homework-remediation">{originalFeedback}</p>}
             {pendingMultiplicationCheckpoint && attempts > 0 && feedback && !isCorrectFeedback(feedback) && !demonstrationRevealed && <div key={pendingMultiplicationCheckpoint.id} className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-200" data-testid="unified-concept-remediation" role="status">
               <p className="font-semibold text-teal-800 dark:text-teal-200 [@media(max-width:480px)_and_(max-height:680px)]:sr-only">Comprenons ensemble</p>
               <p>{multiplicationRemediation(pendingMultiplicationCheckpoint, lastIncorrectResponse?.checkpointId === pendingMultiplicationCheckpoint.id ? lastIncorrectResponse.answer : '')}</p>
