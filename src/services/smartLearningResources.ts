@@ -8,6 +8,7 @@ import type {
 import { detectOperationType, type OperationType } from "@/utils/operationTypeDetector";
 import { resolveUniqueTopicObjectiveForExpression } from "@/features/explanations/unifiedTutorRouting";
 import { currentSchoolYear } from "@/features/explanations/unifiedArtifactCurriculum";
+import { canonicalTeachingGrade, frenchApplicabilityGrade } from "@/features/explanations/adaptiveTeachingPolicy";
 
 type TopicRow = {
   id: string;
@@ -154,13 +155,14 @@ async function resolveArithmeticCurriculumMatches(
   now = new Date(),
 ): Promise<CurriculumSkillMatch[]> {
   const countryCode = normalizedCountryCode(input.country);
-  const grade = normalize(input.gradeLevel);
+  const grade = canonicalTeachingGrade(countryCode, input.gradeLevel);
   const subject = normalize(input.subject || "math");
   if (countryCode !== "fr" || !grade || !/^(math|mathematics|mathematiques|maths)$/.test(subject)) return [];
 
   const today = now.toISOString().slice(0, 10);
   const applicableSchoolYear = currentSchoolYear(now);
-  const gradeCode = /^(?:[3-6]e|2nde|1re|terminale)$/.test(grade) ? grade : grade.toUpperCase();
+  const gradeCode = frenchApplicabilityGrade(countryCode, grade);
+  if (!gradeCode) return [];
   const { data: applicabilityRows, error: applicabilityError } = await supabase
     .from("curriculum_applicability")
     .select("id,edition_id,level,subject,school_year,status,valid_from,valid_until")
@@ -207,7 +209,7 @@ async function resolveArithmeticCurriculumMatches(
   const topics = ((topicData || []) as TopicRow[]).filter(topic =>
     /^(math|mathematics|mathematiques|maths)$/.test(normalize(relatedSubjectSlug(topic)))
     && normalizedCountryCode(topic.curriculum_country_code) === countryCode
-    && normalize(topic.curriculum_level_code) === grade
+    && canonicalTeachingGrade(countryCode, topic.curriculum_level_code) === grade
     && topic.curriculum_subject_id === activeEdition.subject_id,
   );
   if (topics.length === 0) return [];
