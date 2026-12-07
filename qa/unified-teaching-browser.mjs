@@ -319,6 +319,15 @@ try {
     assert.deepEqual(await page.getByTestId('fraction-second-bar').evaluate(element => [element.dataset.numerator, element.dataset.denominator]), ['1', '2'], 'visual board must not pre-reveal the equivalent quarter count');
     if (width === 1280) await page.screenshot({ path: `${dir}/unified-fractions-equivalence-checkpoint-desktop.png`, fullPage: true });
     else await page.screenshot({ path: `${dir}/unified-fractions-equivalence-checkpoint-mobile.png`, fullPage: true });
+    const partition = page.getByTestId('fraction-partition-toggle');
+    await partition.click();
+    assert.equal(await partition.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(await page.getByTestId('fraction-second-bar').evaluate(element => [element.dataset.numerator, element.dataset.denominator]), ['2', '4']);
+    assert.equal(await page.getByTestId('unified-checkpoint-question').textContent(), 'Combien de quarts représentent la moitié 1/2 ?');
+    assert.equal(await page.getByTestId('unified-feedback').count(), 0, 'manipulation alone must not validate the answer');
+    assert.equal(await page.getByRole('button', { name: 'Suivant', exact: true }).isDisabled(), true);
+    await partition.click();
+    assert.deepEqual(await page.getByTestId('fraction-second-bar').evaluate(element => [element.dataset.numerator, element.dataset.denominator]), ['1', '2']);
     await submit(page, 1);
     assert.match(await page.getByTestId('unified-feedback').textContent(), /trop peu de quarts/i);
     await page.getByRole('button', { name: /Indice/ }).click();
