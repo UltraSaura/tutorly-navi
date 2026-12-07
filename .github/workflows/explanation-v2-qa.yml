@@ -78,6 +78,30 @@ jobs:
           node qa/unified-phase7-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
           node qa/unified-geometry-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
           node qa/unified-geometry-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
+  teacher-homework-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: stuwy_teacher_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d stuwy_teacher_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify teacher classes, invitations, homework and account isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d stuwy_teacher_test -v ON_ERROR_STOP=1 -f supabase/tests/teacher-homework.sql
+
   unit-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
