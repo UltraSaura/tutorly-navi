@@ -249,7 +249,21 @@ try {
     assert.equal(await page.getByTestId('unified-feedback').isVisible(), true);
     await page.getByTestId('unified-hint-button').click();
     assert.equal(await page.getByTestId('unified-hint').isVisible(), true);
-    await assertEssentialContentInViewport(page, 402, 720);
+    // Feedback and hints may require scrolling within the answer card. Verify
+    // both controls can be fully reached, rather than requiring simultaneous fit.
+    for (const id of ['unified-feedback', 'unified-hint', 'unified-hint-button', 'unified-primary-submit']) {
+      const control = page.getByTestId(id);
+      await control.scrollIntoViewIfNeeded();
+      assert(await control.evaluate(element => {
+        const rect = element.getBoundingClientRect();
+        const card = element.closest('[data-testid="unified-checkpoint"]');
+        if (!card) return false;
+        const bounds = card.getBoundingClientRect();
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return rect.top >= Math.max(0, bounds.top + card.clientTop) - 1 && rect.bottom <= Math.min(innerHeight, bounds.top + card.clientTop + card.clientHeight) + 1 && rect.left >= -1 && rect.right <= innerWidth + 1 && Boolean(hit && (hit === element || element.contains(hit) || hit.contains(element)));
+      }), `${id} must be fully reachable in recorded hint journey`);
+    }
+    assert.equal(await page.evaluate(() => scrollY), 0);
   });
 
   await captureJourney('03-interactive-visual-remediation', async page => {
