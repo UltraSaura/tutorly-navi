@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveAdaptiveTeachingPolicy, resolveTeachingStage } from './adaptiveTeachingPolicy';
+import { resolveAdaptiveTeachingPolicy, resolveTeachingStage, canonicalTeachingGrade, frenchApplicabilityGrade } from './adaptiveTeachingPolicy';
 import { multiplicationConceptIntro } from './multiplicationPedagogy';
 
 describe('shared adaptive teaching policy', () => {
@@ -24,5 +24,20 @@ describe('shared adaptive teaching policy', () => {
     expect(multiplicationConceptIntro(33, 6, 'CM1', 'guided', profile)).toContain('calcul posé');
     expect(multiplicationConceptIntro(33, 6, 'Terminale', 'intensive', { ...profile, grade: 'Terminale' })).toContain('6 boîtes');
     expect(multiplicationConceptIntro(33, 6, 'CM2', 'guided', { countryCode: 'CA', grade: 'CM2' })).not.toContain('calcul posé');
+  });
+
+  it.each([
+    ['CP','cp','CP'], ['CE2','ce2','CE2'], ['CM2','cm2','CM2'],
+    ['6ème','6eme','6e'], ['6e','6eme','6e'], ['5eme','5eme','5e'],
+    ['4e','4eme','4e'], ['3ème','3eme','3e'], ['Seconde','2nde','2nde'],
+    ['Première','1ere','1re'], ['Terminale','terminale','terminale']
+  ])('maps %s to the separate topic and applicability codes', (grade, topic, applicability) => {
+    expect(canonicalTeachingGrade('France', grade)).toBe(topic);
+    expect(frenchApplicabilityGrade('FR', grade)).toBe(applicability);
+  });
+  it('does not map unknown or foreign grades to French applicability', () => {
+    expect(frenchApplicabilityGrade('FR','Grade 10')).toBeNull();
+    expect(frenchApplicabilityGrade('CA','6e')).toBeNull();
+    expect(canonicalTeachingGrade('CA','6e')).toBe('6e');
   });
 });
