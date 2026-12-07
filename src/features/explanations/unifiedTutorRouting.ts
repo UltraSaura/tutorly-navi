@@ -4,6 +4,7 @@ import { buildPrototypeEngine, parsePrototypeExpression, validatePrototypeEngine
 import type { UnifiedExplainStudentContext } from '@/pages/dev/UnifiedExplainPrototypePage';
 import { isExplanationDemoHost } from '@/features/explanation-v2/previewAccess';
 import type { CurriculumSkillMatch } from '@/types/smart-learning';
+import { canonicalTeachingGrade } from './adaptiveTeachingPolicy';
 
 export const UNIFIED_TUTOR_EXPLAIN_FLAG = import.meta.env.VITE_UNIFIED_TUTOR_EXPLAIN_ENABLED === 'true';
 
@@ -88,7 +89,7 @@ export function resolveUniqueTopicObjectiveForExpression<T extends { id: string;
     !input.grade
     || !input.countryCode
     || normalizeCountryCode(input.countryCode) !== normalizeCountryCode(input.topicContext?.countryCode)
-    || normalizedContextValue(input.grade) !== normalizedContextValue(input.topicContext?.grade)
+    || canonicalTeachingGrade(input.countryCode, input.grade) !== canonicalTeachingGrade(input.countryCode, input.topicContext?.grade)
   ) {
     return { objective: null, reason: 'curriculum_context_mismatch', candidateCount: 0 };
   }
@@ -105,7 +106,7 @@ export function resolveUniqueTopicObjectiveForExpression<T extends { id: string;
   const expression = extractExpressionFromText(input.expression) || input.expression;
   const hasDecimalOperand = /\d\s*[,.]\s*\d/.test(input.expression) || /\d\s*[,.]\s*\d/.test(expression);
   const gradeObjectives = (objectives ?? []).filter(objective =>
-    normalizedContextValue(objective.level) === normalizedContextValue(input.grade),
+    canonicalTeachingGrade(input.countryCode, objective.level) === canonicalTeachingGrade(input.countryCode, input.grade),
   );
   const candidates = gradeObjectives.filter(objective => {
     const text = normalizeCurriculumText(`${objective.text ?? ''} ${objective.domain ?? ''} ${objective.subdomain ?? ''}`);
@@ -223,7 +224,7 @@ export function selectUniqueTutorSkillMatch(
     Boolean(match.topicId && match.objectiveId)
     && match.confidence >= 0.8
     && normalizeCountryCode(match.country) === normalizeCountryCode(profile.countryCode)
-    && normalizedContextValue(match.gradeLevel) === normalizedContextValue(profile.grade)
+    && canonicalTeachingGrade(profile.countryCode, match.gradeLevel) === canonicalTeachingGrade(profile.countryCode, profile.grade)
     && /^(math|mathematics|mathematiques)$/.test(normalizedContextValue(match.subject))
   );
   const unique = new Map(eligible.map(match => [`${match.topicId}:${match.objectiveId}`, match]));
