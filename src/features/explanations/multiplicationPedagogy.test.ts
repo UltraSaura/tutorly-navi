@@ -43,4 +43,20 @@ describe('natural multiplication teaching', () => {
     expect(multiplicationRemediation(carry, '12')).toContain('colonne précédente');
     expect(multiplicationRemediation(carry, '12')).not.toContain('13');
   });
+
+  it('distinguishes CM2 guided written calculation from intensive foundational support', () => {
+    const guided = multiplicationConceptIntro(33, 6, 'CM2', 'guided');
+    expect(guided).toContain('calcul posé');
+    expect(guided).toContain('regroupe dix unités');
+    expect(guided).not.toContain('198');
+    expect(multiplicationConceptIntro(33, 6, 'CM2', 'intensive')).toContain('6 boîtes de 33 crayons');
+    expect(multiplicationConceptIntro(33, 6, 'CM1', 'guided')).toContain('6 boîtes de 33 crayons');
+  });
+  it('explains a factor submitted instead of the total at a calculation checkpoint', () => {
+    const checkpoint = buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 6), 'guided').find(c => c.target === 'intermediate')!;
+    const text = multiplicationRemediation(checkpoint, '6');
+    expect(text).toContain('6 indique le nombre de groupes');
+    expect(text).toContain('3 la quantité');
+    expect(text).not.toContain('18');
+  });
 });
