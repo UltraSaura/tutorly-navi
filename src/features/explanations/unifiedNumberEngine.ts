@@ -67,7 +67,24 @@ function resolve(input: NumberTaskInput): Resolved {
             : compare(b, rational(0n)) === 0
               ? `Le diviseur est nul : aucune division par zéro n’est définie, donc ce calcul ne peut pas être vérifié comme quotient.`
               : `Vérifions le quotient par la multiplication inverse : ${result} × ${shown(1)} doit redonner ${shown(0)}.`;
-      return { exact, expression: `${shown(0)} ${op} ${shown(1)}`, board: 'place-value', explanation: `Alignons les virgules de ${shown(0)} et ${shown(1)} : chaque chiffre garde sa valeur de position. Nous effectuons ${shown(0)} ${op} ${shown(1)} colonne par colonne.`, question: `Quel résultat exact obtient-on pour ${shown(0)} ${op} ${shown(1)} ?`, expected: result, verifyExplanation, hints: ['Aligne les virgules et complète mentalement les colonnes manquantes.', 'Effectue le calcul sans déplacer la virgule : les rangs décimaux sont déjà alignés.'], demonstration: `${shown(0)} ${op} ${shown(1)} = ${result}. La virgule reste dans le rang correspondant aux unités.`, feedback: 'Vérifie les rangs après la virgule, puis refais le calcul colonne par colonne.' };
+      if (input.kind === 'decimal-multiplication') {
+        return { exact, expression: `${shown(0)} × ${shown(1)}`, board: 'place-value',
+          explanation: 'Multiplie comme avec des nombres entiers après avoir repéré le nombre de chiffres décimaux de chaque facteur. Le produit doit ensuite être ramené à la bonne échelle.',
+          question: `Quel produit exact obtient-on pour ${shown(0)} × ${shown(1)} ?`, expected: result,
+          verifyExplanation: b.numerator === 0n ? 'Un produit dont un facteur est nul vaut zéro.' : verifyExplanation,
+          hints: ['Compte les chiffres après la virgule dans chacun des deux facteurs.', 'Multiplie les entiers obtenus, puis divise le produit par une puissance de dix correspondant au nombre total de chiffres décimaux.'],
+          demonstration: `${shown(0)} × ${shown(1)} = ${result}. La position de la virgule dépend de l’échelle des deux facteurs.`,
+          feedback: 'Vérifie le produit des entiers, puis le nombre total de chiffres décimaux des deux facteurs.' };
+      }
+      if (input.kind === 'decimal-division') {
+        return { exact, expression: `${shown(0)} ÷ ${shown(1)}`, board: 'place-value',
+          explanation: 'On peut multiplier le dividende et le diviseur par la même puissance de dix pour obtenir un diviseur entier sans changer le quotient. Effectue ensuite la division.',
+          question: `Quel quotient exact obtient-on pour ${shown(0)} ÷ ${shown(1)} ?`, expected: result, verifyExplanation,
+          hints: ['Repère combien de chiffres suivent la virgule du diviseur.', 'Multiplie les deux nombres par la même puissance de dix pour rendre le diviseur entier.'],
+          demonstration: `${shown(0)} ÷ ${shown(1)} = ${result}. Le quotient ne change pas lorsque les deux nombres sont multipliés par le même facteur non nul.`,
+          feedback: 'Vérifie que tu as multiplié les deux nombres par la même puissance de dix, puis contrôle la division.' };
+      }
+      return { exact, expression: `${shown(0)} ${op} ${shown(1)}`, board: 'place-value', explanation: `Alignons les virgules de ${shown(0)} et ${shown(1)} : chaque chiffre garde sa valeur de position. Nous effectuons ${shown(0)} ${op} ${shown(1)} colonne par colonne.`, question: `Quel résultat exact obtient-on pour ${shown(0)} ${op} ${shown(1)} ?`, expected: result, verifyExplanation, hints: ['Aligne les virgules et complète mentalement les colonnes manquantes.', 'Effectue le calcul sans déplacer la virgule : les rangs décimaux sont déjà alignés.'], demonstration: `${shown(0)} ${op} ${shown(1)} = ${result}. La virgule sépare les unités des dixièmes.`, feedback: 'Vérifie les rangs après la virgule, puis refais le calcul colonne par colonne.' };
     }
     case 'decimal-comparison': {
       if (v.length !== 2) throw new Error('two_operands_required'); const a=decimal(0), b=decimal(1); const cmp=compare(a,b); const sign=cmp<0?'<':cmp>0?'>':'=';
