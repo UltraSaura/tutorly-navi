@@ -50,7 +50,7 @@ async function assertEssentialContentInViewport(page, width, height) {
       })(),
       checkpoint: (() => {
         const element = document.querySelector('[data-testid="unified-checkpoint"]');
-        return { scroll: element?.scrollHeight, client: element?.clientHeight };
+        return { scroll: element?.scrollHeight, client: element?.clientHeight, overflowY: element ? getComputedStyle(element).overflowY : undefined };
       })(),
       mathBoard: (() => {
         const element = document.querySelector('[data-testid="unified-math-board"]');
@@ -64,7 +64,9 @@ async function assertEssentialContentInViewport(page, width, height) {
   assert.equal(result.scrollLock.body, 'hidden', `background scrolling must be locked at ${width}×${height}`);
   assert.equal(result.scrollLock.y, 0, `page unexpectedly scrolled at ${width}×${height}`);
   assert.equal(result.root.scroll, result.root.client, `learning sheet scroll at ${width}×${height}`);
-  assert(result.checkpoint.scroll <= result.checkpoint.client + 1, `checkpoint must fit without its own scroll at ${width}×${height}`);
+  if (result.checkpoint.scroll > result.checkpoint.client + 1) {
+    assert(['auto', 'scroll'].includes(result.checkpoint.overflowY), `checkpoint content is not scrollable at ${width}×${height}: ${JSON.stringify(result.checkpoint)}`);
+  }
   assert(result.mathBoard.scroll <= result.mathBoard.client + 1, `mathematical board content is clipped at ${width}×${height}: ${JSON.stringify(result.mathBoard)}`);
   for (const item of result.items) {
     assert(item.present && item.visible, `${item.selector} missing/hidden at ${width}×${height}: ${JSON.stringify(item)}`);
@@ -120,7 +122,10 @@ try {
       const top = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
       return { id, x: rect.x, y: rect.y, right: rect.right, bottom: rect.bottom, reachable: Boolean(top && (element === top || element.contains(top) || top.contains(element))) };
     };
-    const size = id => { const element = document.querySelector(`[data-testid="${id}"]`); return element ? { scroll: element.scrollHeight, client: element.clientHeight } : null; };
+    const size = id => {
+      const element = document.querySelector(`[data-testid="${id}"]`);
+      return element ? { scroll: element.scrollHeight, client: element.clientHeight, overflowY: getComputedStyle(element).overflowY } : null;
+    };
     return { viewport: [innerWidth, innerHeight], items: ids.map(id => rectOf(id) ?? { id, missing: true }), board: rectOf('unified-math-board'), card: rectOf('unified-checkpoint'), boardSize: size('unified-math-board'), cardSize: size('unified-checkpoint'), sheet: size('unified-explain-tutor-session') };
   }, testIds);
   const assertStateFits = (state, label) => {
@@ -132,8 +137,49 @@ try {
     }
     assert(state.board.bottom <= state.card.y + 1, `board overlaps the answer card: ${label}`);
     assert(state.boardSize.scroll <= state.boardSize.client + 1, `board content clipped: ${label} ${JSON.stringify(state.boardSize)}`);
-    assert(state.cardSize.scroll <= state.cardSize.client + 1, `answer card needs scrolling: ${label} ${JSON.stringify(state.cardSize)}`);
+    if (state.cardSize.scroll > state.cardSize.client + 1) {
+      assert(['auto', 'scroll'].includes(state.cardSize.overflowY), `answer card content is not scrollable: ${label} ${JSON.stringify(state.cardSize)}`);
+    }
     assert.equal(state.sheet.scroll, state.sheet.client, `learning sheet scroll: ${label}`);
+  };
+  const assertCheckpointScrollWorks = async (page, label, controls = [page.getByTestId('unified-hint-button')]) => {
+    const card = page.getByTestId('unified-checkpoint');
+    const before = await card.evaluate(element => ({
+      scroll: element.scrollHeight,
+      client: element.clientHeight,
+      overflowY: getComputedStyle(element).overflowY,
+    }));
+    if (before.scroll > before.client + 1) {
+      assert(['auto', 'scroll'].includes(before.overflowY), `answer card content is not scrollable: ${label} ${JSON.stringify(before)}`);
+      await card.evaluate(element => { element.scrollTop = 0; });
+      await card.hover();
+      await page.mouse.wheel(0, before.scroll - before.client);
+      await page.waitForFunction(() => {
+        const element = document.querySelector('[data-testid="unified-checkpoint"]');
+        return element && element.scrollTop > 0;
+      }, null, { timeout: 1000 });
+    }
+
+    for (const control of controls) {
+      await control.scrollIntoViewIfNeeded();
+      const controlFits = await control.evaluate(element => {
+        const cardElement = element.closest('[data-testid="unified-checkpoint"]');
+        if (!cardElement) return false;
+        const rect = element.getBoundingClientRect();
+        const top = cardElement.getBoundingClientRect().top + cardElement.clientTop;
+        const bottom = top + cardElement.clientHeight;
+        const x = Math.max(0, Math.min(innerWidth - 1, rect.left + rect.width / 2));
+        const y = Math.max(0, Math.min(innerHeight - 1, rect.top + rect.height / 2));
+        const hit = document.elementFromPoint(x, y);
+        return rect.left >= -1 && rect.right <= innerWidth + 1 &&
+          rect.top >= -1 && rect.bottom <= innerHeight + 1 &&
+          rect.top >= top - 1 && rect.bottom <= bottom + 1 &&
+          Boolean(hit && (element === hit || element.contains(hit) || hit.contains(element)));
+      });
+      assert(controlFits, `answer card control is not reachable after scrolling: ${label}`);
+    }
+    assert.equal(await page.evaluate(() => scrollY), 0, `background page scrolled while using the answer card: ${label}`);
+    await card.evaluate(element => { element.scrollTop = 0; });
   };
   for (const [width, height] of [[320, 568], [375, 667], [390, 844], [402, 720], [447, 900]]) {
     for (const flow of ['simple', 'grouped']) {
@@ -155,18 +201,33 @@ try {
       await page.getByTestId('unified-feedback').waitFor();
       await page.getByTestId('unified-hint-button').click();
       await page.getByTestId('unified-hint').waitFor();
-      assertStateFits(await measureState(page, [...always, 'unified-answer-input', 'unified-primary-submit', 'unified-feedback', 'unified-hint']), label('incorrect feedback with hint'));
+      // Preserve the fixed teacher/board layout; the answer card itself may scroll.
+      assertStateFits(await measureState(page, ['unified-teacher-text', 'unified-math-board']), label('incorrect feedback with hint'));
+      await assertCheckpointScrollWorks(page, label('incorrect feedback with hint'), [
+        page.getByTestId('unified-checkpoint-question'),
+        page.getByTestId('unified-answer-input'),
+        page.getByTestId('unified-primary-submit'),
+        page.getByTestId('unified-feedback'),
+        page.getByTestId('unified-hint'),
+        page.getByTestId('unified-hint-button'),
+      ]);
       await page.getByTestId('toggle-numeric-keypad').click();
       await page.getByTestId('unified-numeric-keypad').waitFor();
-      // Known limit: on a 320×568 screen the keypad, a three-line correction
-      // and a hint cannot all fit; the answer card scrolls there. The keypad,
-      // answer field and Valider must still be on screen.
-      if (height > 568) assertStateFits(await measureState(page, [...always, 'unified-answer-input', 'unified-primary-submit', 'unified-numeric-keypad', 'unified-feedback', 'unified-hint']), label('keypad with feedback and hint'));
-      else {
-        const state = await measureState(page, ['unified-teacher-text', 'unified-math-board', 'unified-checkpoint-question', 'unified-answer-input', 'unified-primary-submit', 'unified-numeric-keypad']);
-        for (const item of state.items) assert(!item.missing && item.bottom <= height + 1 && item.right <= width + 1 && item.reachable, `${item.id} not usable: ${label('keypad')}`);
-        assert(state.board.bottom <= state.card.y + 1, `board overlaps the answer card: ${label('keypad')}`);
-      }
+      // The keypad, correction and hint can exceed the remaining card height;
+      // verify every control can be brought into view without scrolling the page.
+      const state = await measureState(page, ['unified-teacher-text', 'unified-math-board', 'unified-checkpoint-question']);
+      for (const item of state.items) assert(!item.missing && item.bottom <= height + 1 && item.right <= width + 1 && item.reachable, `${item.id} not usable: ${label('keypad')}`);
+      assert(state.board.bottom <= state.card.y + 1, `board overlaps the answer card: ${label('keypad')}`);
+      const keypadButtons = page.getByTestId('unified-numeric-keypad').getByRole('button');
+      const controls = [
+        page.getByTestId('unified-answer-input'),
+        page.getByTestId('unified-primary-submit'),
+        page.getByTestId('unified-feedback'),
+        page.getByTestId('unified-hint'),
+        page.getByTestId('unified-hint-button'),
+        ...Array.from({ length: await keypadButtons.count() }, (_, index) => keypadButtons.nth(index)),
+      ];
+      await assertCheckpointScrollWorks(page, label('keypad controls'), controls);
       assert.deepEqual(errors, [], label('errors after an incorrect answer'));
       console.log(`PASS ${flow} Tutor entry keeps feedback, hint and keypad states on screen at ${width}×${height}`);
       await context.close();
