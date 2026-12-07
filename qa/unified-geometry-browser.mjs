@@ -18,6 +18,17 @@ try {
     assert.match(await page.getByTestId('geometry-authored-intro').innerText(), /triangle rectangle/);
     assert.match(await page.getByTestId('geometry-authored-checkpoint').innerText(), /Quelle longueur/);
     const answer = page.getByLabel('Ta réponse');
+    await answer.fill('5');
+    await page.getByRole('button', { name: 'Déplacer le point à droite', exact: true }).click();
+    await page.getByTestId('geometry-exploration-notice').waitFor();
+    assert.equal(await answer.inputValue(), '');
+    assert.equal(await answer.isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: 'Vérifier', exact: true }).isDisabled(), true);
+    assert.equal(await page.getByRole('button', { name: /Indice/ }).isDisabled(), true);
+    assert.equal(await page.getByTestId('geometry-authored-completion').count(), 0);
+    await page.getByRole('button', { name: 'Revenir à la figure de départ' }).click();
+    assert.equal(await answer.isDisabled(), false);
+    assert.equal(await page.getByTestId('geometry-exploration-notice').count(), 0);
     await answer.fill('0');
     await page.getByRole('button', { name: 'Vérifier' }).click();
     assert.match(await page.getByTestId('geometry-interaction-activity').getByRole('status').innerText(), /Compare le carré de la longueur avec la somme des carrés des deux écarts/);
