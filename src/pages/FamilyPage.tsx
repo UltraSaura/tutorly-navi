@@ -26,9 +26,12 @@ export default function FamilyPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const joinReturnTo = typeof location.state?.returnTo === 'string' && /^\/join-class(?:#[0-9a-f]{36})?$/i.test(location.state.returnTo)
+    ? location.state.returnTo as string
+    : null;
   const returnTo = typeof location.state?.returnTo === 'string' && location.state.returnTo.startsWith('/guardian')
     ? location.state.returnTo
-    : null;
+    : joinReturnTo;
   useEffect(() => { void family.refreshFamily().catch(() => undefined); }, [family.refreshFamily]);
   const setup = family.parentPinRequired && (!family.pinConfigured || reset);
   const explain = (message: string) => ['invalid_pin', 'rate_limited'].includes(message) ? ui(`family.${message}`) : message.startsWith('family.') ? ui(message) : ui('family.error');
@@ -68,7 +71,7 @@ export default function FamilyPage() {
         </button>
         {family.children.map(child => <button key={child.id} disabled={pending || !child.available} className={`min-h-48 bg-card p-6 flex flex-col items-center justify-center gap-3 rounded-xl border-2 hover:border-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${pending ? 'disabled:opacity-100 disabled:cursor-wait' : 'disabled:opacity-50'}`} onClick={async () => {
           setPending(true); setError('');
-          try { await family.selectChild(child.id); navigate('/chat'); }
+          try { await family.selectChild(child.id); navigate(joinReturnTo ?? '/chat'); }
           catch (cause) { setError(explain((cause as Error).message)); }
           finally { setPending(false); }
         }}>

@@ -1,42 +1,22 @@
-import { requirePrivilegedFamily } from '../_shared/family-access.ts';
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { familyClient, familyCorsHeaders, requireParent } from '../_shared/family-access.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-family-grant',
-};
+const corsHeaders = { ...familyCorsHeaders, 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS' };
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
 
+  let access: Awaited<ReturnType<typeof familyClient>>;
   try {
-    await requirePrivilegedFamily(req);
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(
-        JSON.stringify({ error: 'Missing authorization' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
+    access = await familyClient(req);
+    if (access.isFamily) await requireParent(req);
+  } catch {
+    return Response.json({ error: 'Unauthorized' }, { status: 401, headers: corsHeaders });
+  }
 
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_ANON_KEY')!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
-
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
+  const { client: supabase, user } = access;
+  try {
     const url = new URL(req.url);
     const classId = url.searchParams.get('classId');
 
@@ -48,45 +28,51 @@ serve(async (req) => {
     }
 
     // Verify teacher owns this class
-    const { data: classData } = await supabase
+    const { data: isTeacher, error: roleError } = await supabase.rpc('has_role', {
+      _user_id: user.id,
+      _role: 'teacher',
+    });
+    if (roleError) throw roleError;
+
+    const { data: classData, error: classError } = await supabase
       .from('classes')
       .select('teacher_id, teachers!inner(user_id)')
       .eq('id', classId)
-      .single();
+      .maybeSingle();
+    if (classError) throw classError;
 
     const teacherData = classData?.teachers as { user_id: string } | undefined;
-    if (!classData || teacherData?.user_id !== user.id) {
+    if (!isTeacher || !classData || teacherData?.user_id !== user.id) {
       return new Response(
         JSON.stringify({ error: 'Forbidden' }),
         { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    // Get students in class
-    const { data: studentLinks } = await supabase
-      .from('class_student_links')
-      .select(`
-        student_id,
-        enrolled_at,
-        users!inner(first_name, last_name, email, curriculum_country_code, curriculum_level_code)
-      `)
-      .eq('class_id', classId);
+    if (req.method === 'DELETE') {
+      const studentId = url.searchParams.get('studentId');
+      if (!studentId || !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(studentId)) {
+        return Response.json({ error: 'Invalid student' }, { status: 400, headers: corsHeaders });
+      }
+      const { error } = await supabase.from('class_student_links').delete()
+        .eq('class_id', classId).eq('student_id', studentId);
+      if (error) throw error;
+      return Response.json({ ok: true }, { headers: corsHeaders });
+    }
+    if (req.method !== 'POST' && req.method !== 'GET') {
+      return Response.json({ error: 'Method not allowed' }, { status: 405, headers: corsHeaders });
+    }
 
-    // For each student, get their progress summary
+    const { data: roster, error: rosterError } = await supabase.rpc('teacher_class_roster', {
+      target_class: classId,
+    });
+    if (rosterError) throw rosterError;
+
     const studentsWithProgress = await Promise.all(
-      (studentLinks || []).map(async (link: any) => {
-        const progress = await getStudentCurriculumProgress(supabase, link.student_id);
-        return {
-          student_id: link.student_id,
-          first_name: link.users.first_name,
-          last_name: link.users.last_name,
-          email: link.users.email,
-          level_code: link.users.curriculum_level_code,
-          country_code: link.users.curriculum_country_code,
-          enrolled_at: link.enrolled_at,
-          progress: progress,
-        };
-      })
+      (roster as RosterEntry[]).map(async (student) => ({
+        ...student,
+        progress: await getStudentCurriculumProgress(supabase, student),
+      }))
     );
 
     return new Response(
@@ -97,57 +83,49 @@ serve(async (req) => {
   } catch (error) {
     console.error('[class-students] Error:', error);
     return new Response(
-      JSON.stringify({ error: (error as Error).message }),
+      JSON.stringify({ error: 'Roster request failed' }),
       { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   }
 });
 
-async function getStudentCurriculumProgress(supabase: any, studentId: string) {
-  const { data: student } = await supabase
-    .from('users')
-    .select('first_name, last_name, curriculum_country_code, curriculum_level_code')
-    .eq('id', studentId)
-    .single();
-  
-  if (!student?.curriculum_country_code || !student?.curriculum_level_code) {
-    return null;
-  }
+type RosterEntry = {
+  student_id: string;
+  first_name: string;
+  last_name: string;
+  level_code: string | null;
+  country_code: string | null;
+  enrolled_at: string;
+};
+
+async function getStudentCurriculumProgress(supabase: Awaited<ReturnType<typeof familyClient>>['client'], student: RosterEntry) {
+  const studentId = student.student_id;
+  if (!student.country_code || !student.level_code) return null;
 
   const { data: topics } = await supabase
     .from('topics')
     .select(`
-      id,
-      curriculum_subject_id,
-      learning_categories (
-        subjects (
-          id,
-          name,
-          color_scheme
-        )
-      ),
-      topic_objective_links (
-        objective_id
-      )
+      learning_categories(subjects(id, name, color_scheme)),
+      topic_objective_links(objective_id)
     `)
-    .eq('curriculum_country_code', student.curriculum_country_code)
-    .eq('curriculum_level_code', student.curriculum_level_code)
+    .eq('curriculum_country_code', student.country_code)
+    .eq('curriculum_level_code', student.level_code)
     .eq('is_active', true);
 
-  if (!topics || topics.length === 0) {
-    return {
-      student_id: studentId,
-      student_name: `${student.first_name} ${student.last_name}`,
-      country_code: student.curriculum_country_code,
-      level_code: student.curriculum_level_code,
-      subjects: [],
-      overall_mastery_ratio: 0,
-    };
-  }
+  if (!topics?.length) return null;
 
-  const subjectObjectivesMap = new Map();
+  type Topic = {
+    learning_categories: { subjects: { id: string; name: string; color_scheme: string | null } | null } | null;
+    topic_objective_links: { objective_id: string }[];
+  };
+  const subjectObjectivesMap = new Map<string, {
+    subject_id: string;
+    subject_name: string;
+    subject_color: string | null;
+    objective_ids: Set<string>;
+  }>();
 
-  topics.forEach((topic: any) => {
+  (topics as unknown as Topic[]).forEach((topic) => {
     const subject = topic.learning_categories?.subjects;
     if (!subject) return;
 
@@ -156,22 +134,24 @@ async function getStudentCurriculumProgress(supabase: any, studentId: string) {
         subject_id: subject.id,
         subject_name: subject.name,
         subject_color: subject.color_scheme,
-        objective_ids: new Set(),
+        objective_ids: new Set<string>(),
       });
     }
 
     const subjectData = subjectObjectivesMap.get(subject.id);
-    topic.topic_objective_links?.forEach((to: any) => {
-      subjectData.objective_ids.add(to.objective_id);
+    topic.topic_objective_links?.forEach((to) => {
+      subjectData?.objective_ids.add(to.objective_id);
     });
   });
 
   const allObjectiveIds = Array.from(
     new Set(
       Array.from(subjectObjectivesMap.values())
-        .flatMap((s: any) => Array.from(s.objective_ids))
+        .flatMap((s) => Array.from(s.objective_ids))
     )
   );
+
+  if (!allObjectiveIds.length) return null;
 
   const { data: masteryRecords } = await supabase
     .from('objective_mastery')
@@ -179,12 +159,14 @@ async function getStudentCurriculumProgress(supabase: any, studentId: string) {
     .eq('student_id', studentId)
     .in('objective_id', allObjectiveIds);
 
+  if (!masteryRecords?.length) return null;
+
   const masteryMap = new Map(
-    (masteryRecords || []).map((m: any) => [m.objective_id, m.status])
+    (masteryRecords || []).map((m) => [m.objective_id, m.status])
   );
 
-  const subjects = Array.from(subjectObjectivesMap.values()).map((subjectData: any) => {
-    const objectiveIds = Array.from(subjectData.objective_ids) as string[];
+  const subjects = Array.from(subjectObjectivesMap.values()).map((subjectData) => {
+    const objectiveIds = Array.from(subjectData.objective_ids);
     const totalObjectives = objectiveIds.length;
     
     const masteredCount = objectiveIds.filter(
@@ -206,14 +188,14 @@ async function getStudentCurriculumProgress(supabase: any, studentId: string) {
     };
   });
 
-  const totalObjectivesAll = subjects.reduce((sum: number, s: any) => sum + s.total_objectives, 0);
-  const masteredObjectivesAll = subjects.reduce((sum: number, s: any) => sum + s.mastered_objectives, 0);
+  const totalObjectivesAll = subjects.reduce((sum, s) => sum + s.total_objectives, 0);
+  const masteredObjectivesAll = subjects.reduce((sum, s) => sum + s.mastered_objectives, 0);
 
   return {
     student_id: studentId,
     student_name: `${student.first_name} ${student.last_name}`,
-    country_code: student.curriculum_country_code,
-    level_code: student.curriculum_level_code,
+    country_code: student.country_code,
+    level_code: student.level_code,
     subjects,
     overall_mastery_ratio: totalObjectivesAll > 0 ? masteredObjectivesAll / totalObjectivesAll : 0,
   };

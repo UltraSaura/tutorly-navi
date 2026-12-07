@@ -1,3 +1,4 @@
+import { LearnerHomework } from '@/features/homework/LearnerHomework';
 import { useLocale } from '@/i18n/useLocale';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { useParams } from 'react-router-dom';
@@ -149,6 +150,7 @@ export default function ChildDashboard() {
   return (
     <div className="space-y-6">
       <PageMeta title={ui("Child Dashboard")} description={ui("Detailed learning view for an individual child on Stuwy.")} />
+      {childId && <LearnerHomework key={childId} childId={childId} />}
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1">
           <ChildHeader

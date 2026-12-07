@@ -1,79 +1,79 @@
-import { requirePrivilegedFamily } from '../_shared/family-access.ts';
-import "https://deno.land/x/xhr@0.1.0/mod.ts";
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
+import { familyCorsHeaders, familyClient, requireParent } from '../_shared/family-access.ts';
+import { parseClassInput } from './class-input.ts';
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-family-grant',
-};
+function json(data: unknown, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { ...familyCorsHeaders, 'Content-Type': 'application/json' },
+  });
+}
 
-serve(async (req) => {
-  if (req.method === 'OPTIONS') {
-    return new Response(null, { headers: corsHeaders });
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response(null, { headers: familyCorsHeaders });
+  if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405);
+
+  let access: Awaited<ReturnType<typeof familyClient>>;
+  try {
+    access = await familyClient(req);
+    if (access.isFamily) await requireParent(req);
+  } catch {
+    return json({ error: 'Unauthorized' }, 401);
   }
 
+  const { client, user } = access;
   try {
-    await requirePrivilegedFamily(req);
-    const authHeader = req.headers.get('Authorization');
-    if (!authHeader) {
-      return new Response(
-        JSON.stringify({ error: 'Missing authorization' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    const [role, teacher] = await Promise.all([
+      client.rpc('has_role', { _user_id: user.id, _role: 'teacher' }),
+      client.from('teachers').select('id').eq('user_id', user.id).maybeSingle(),
+    ]);
+    if (role.error || teacher.error) throw role.error ?? teacher.error;
+    if (!role.data || !teacher.data) return json({ error: 'Teacher access required' }, 403);
+
+    let body;
+    try {
+      body = req.body ? await req.json() : {};
+    } catch {
+      return json({ error: 'Invalid request' }, 400);
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return json({ error: 'Invalid request' }, 400);
     }
 
-    const supabase = createClient(
-      Deno.env.get('SUPABASE_URL')!,
-      Deno.env.get('SUPABASE_ANON_KEY')!,
-      { global: { headers: { Authorization: authHeader } } }
-    );
+    if (body.action === 'create') {
+      const input = parseClassInput(body);
+      if (!input) return json({ error: 'Invalid class fields' }, 400);
 
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
-    if (authError || !user) {
-      return new Response(
-        JSON.stringify({ error: 'Unauthorized' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+      const { data, error } = await client.rpc('create_teacher_class', {
+        class_name: input.name,
+        class_country: input.country_code,
+        class_level: input.level_code,
+        class_subject: input.subject_id,
+        class_year: input.school_year,
+      });
+      if (error?.code === '22023') return json({ error: 'Invalid curriculum selection' }, 400);
+      if (error) throw error;
+      return json(data, 201);
     }
 
-    const { data: teacher } = await supabase
-      .from('teachers')
-      .select('id')
-      .eq('user_id', user.id)
-      .single();
-
-    if (!teacher) {
-      return new Response(
-        JSON.stringify({ error: 'Not a teacher', classes: [] }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
+    if (body.action !== undefined && body.action !== 'list') {
+      return json({ error: 'Invalid action' }, 400);
     }
+    const [classes, students] = await Promise.all([
+      client.from('classes').select('*, class_student_links(count)')
+        .eq('teacher_id', teacher.data.id).order('name'),
+      client.rpc('teacher_unique_student_count'),
+    ]);
+    if (classes.error || students.error) throw classes.error ?? students.error;
 
-    const { data: classes } = await supabase
-      .from('classes')
-      .select(`
-        *,
-        class_student_links (count)
-      `)
-      .eq('teacher_id', teacher.id)
-      .order('name');
-
-    const classesWithCounts = (classes || []).map((c: any) => ({
-      ...c,
-      student_count: c.class_student_links?.[0]?.count || 0,
-    }));
-
-    return new Response(
-      JSON.stringify({ classes: classesWithCounts }),
-      { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
-
+    return json({
+      classes: classes.data.map(({ class_student_links, ...row }) => ({
+        ...row,
+        student_count: class_student_links[0]?.count ?? 0,
+      })),
+      totalStudents: students.data,
+    });
   } catch (error) {
-    console.error('[teacher-classes] Error:', error);
-    return new Response(
-      JSON.stringify({ error: (error as Error).message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    );
+    console.error('[teacher-classes]', error);
+    return json({ error: 'Class request failed' }, 500);
   }
 });

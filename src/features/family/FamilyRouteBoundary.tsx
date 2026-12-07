@@ -10,12 +10,13 @@ export function FamilyRouteBoundary({ children }: { children: React.ReactNode })
   const family = useFamilyProfile();
   const ui = useInterfaceTranslation();
   const { loading, busy, switchProfile } = family;
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const joiningClass = pathname === '/join-class';
   const publicRoute = pathname === '/auth' || pathname === '/logout';
   const parentRoute = pathname === '/guardian' || pathname.startsWith('/guardian/');
   const chooser = pathname === '/family';
   const forbidden = family.isFamily && Boolean(family.activeProfile) &&
-    (chooser || (family.activeProfile?.kind === 'parent' && !parentRoute) ||
+    (chooser || (family.activeProfile?.kind === 'parent' && !parentRoute && !joiningClass) ||
       (family.activeProfile?.kind === 'child' && (parentRoute || pathname.startsWith('/admin') || pathname.startsWith('/teacher') || pathname === '/management')));
   useEffect(() => {
     if (forbidden && !loading && !busy) void switchProfile().catch(() => {});
@@ -24,7 +25,7 @@ export function FamilyRouteBoundary({ children }: { children: React.ReactNode })
   if (family.loading && user) return <div className="min-h-screen grid place-items-center" role="status"><Loader2 className="h-8 w-8 animate-spin" aria-label="Loading" /></div>;
   if (!user && (chooser || parentRoute)) return <Navigate to="/auth" replace />;
   if (family.isFamily && !publicRoute) {
-    if (forbidden || (!family.activeProfile && !chooser)) return <Navigate to="/family" replace />;
+    if (forbidden || (!family.activeProfile && !chooser)) return <Navigate to="/family" replace state={joiningClass ? { returnTo: pathname + hash } : undefined} />;
     if (family.error && !chooser) return <Navigate to="/family" replace />;
   }
   if (!family.isFamily && chooser) return <Navigate to="/" replace />;

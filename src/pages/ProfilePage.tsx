@@ -57,6 +57,11 @@ const ProfilePage = () => {
   return (
     <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white dark:from-gray-950 dark:to-gray-900">
       <PageMeta title={ui("Profile")} description={ui("Manage your Stuwy profile, preferences, and account details.")} />
+      {user?.user_metadata.user_type === 'student' && (
+        <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => navigate('/join-class')}>{ui('Join a class')}</Button>
+          <Button variant="outline" onClick={() => navigate('/homework')}>{ui('Class homework')}</Button>
+        </div>
+      )}
       <div className="stuwy-container py-8">
         <div className="max-w-2xl mx-auto space-y-6">
           {/* Header */}
