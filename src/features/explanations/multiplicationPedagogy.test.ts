@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
 import { buildMultiplicationCheckpoints } from './multiplicationCheckpointEngine';
-import { multiplicationConceptIntro, multiplicationRemediation, suggestMultiplicationRemediation } from './multiplicationPedagogy';
+import { multiplicationConceptIntro, multiplicationRemediation, suggestMultiplicationRemediation, originalMultiplicationFeedback } from './multiplicationPedagogy';
 
 describe('natural multiplication teaching', () => {
   it('explains equal quantities before the written procedure without giving the result', () => {
@@ -78,5 +78,17 @@ describe('natural multiplication teaching', () => {
     expect(suggestMultiplicationRemediation(next, '18')).toBe('carry');
     expect(suggestMultiplicationRemediation(next, '20')).toBe('carry');
     expect(suggestMultiplicationRemediation(next, '19')).toBeUndefined();
+  });
+
+  it('uses the original homework operands without revealing the correct product', () => {
+    expect(originalMultiplicationFeedback('33 × 6', '6')).toContain('6 groupes de 33');
+    expect(originalMultiplicationFeedback('33 × 6', '33')).not.toContain('198');
+    expect(originalMultiplicationFeedback('33 × 6', '39')).toContain('addition');
+    expect(originalMultiplicationFeedback('33 × 6', '198')).toBeUndefined();
+    expect(originalMultiplicationFeedback('33 × 6', '197')).toBeUndefined();
+    expect(originalMultiplicationFeedback('33 + 6', '6')).toBeUndefined();
+    expect(originalMultiplicationFeedback('33 × 6 + 2', '6')).toBeUndefined();
+    expect(originalMultiplicationFeedback('33 × 6', '')).toBeUndefined();
+    expect(originalMultiplicationFeedback('33 × 1', '33')).toBeUndefined();
   });
 });
