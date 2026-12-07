@@ -3,6 +3,8 @@ import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
 import { buildPrototypeEngine, parsePrototypeExpression } from '@/utils/unifiedArithmeticEngine';
 import { narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum } from './unifiedTeachingNarration';
 
+import { multiplicationConceptIntro, multiplicationPlaceParts } from './multiplicationPedagogy';
+
 const unresolved = /\b(?:undefined|null|NaN)\b|\{\{[^}]+\}\}|\$\{[^}]+\}/i;
 
 describe('engine-bound teacher narration', () => {
@@ -60,5 +62,22 @@ describe('engine-bound teacher narration', () => {
         expect(narration.checkpointExplanation).not.toContain(`= ${step.intermediate}`);
       }
     }
+  });
+});
+
+
+describe('accessible multiplication concept before the written method', () => {
+  it.each(['CM1', 'CM2', '6e', '3eme', 'terminale', undefined])('uses clear concrete language at %s', grade => {
+    const intro = multiplicationConceptIntro(33, 4, grade, 'guided');
+    expect(intro).toContain('4 boîtes de 33 billes');
+    expect(intro).toContain('additionner 4 fois 33');
+    expect(intro).not.toMatch(/distributivité|132|12 unités/);
+    expect(multiplicationPlaceParts(33)).toEqual([30, 3]);
+  });
+  it('handles hundreds, zero digits and multi-digit multipliers without fabricating a result', () => {
+    expect(multiplicationPlaceParts(105)).toEqual([100, 5]);
+    expect(multiplicationPlaceParts(0)).toEqual([]);
+    expect(multiplicationConceptIntro(24, 13, '3eme', 'guided')).toContain('une ligne pour chaque chiffre du bas');
+    expect(multiplicationConceptIntro(0, 9, 'CM1', 'guided')).not.toContain('distributivité');
   });
 });

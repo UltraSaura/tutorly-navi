@@ -1,14 +1,18 @@
 import type { MultiplicationCheckpoint } from './multiplicationCheckpointEngine';
 import type { MultiplicationAssistanceMode } from './multiplicationCheckpointEngine';
 
-/** Explain the meaning before testing the procedure. Never show the product. */
-export function multiplicationConceptIntro(left: number, right: number, grade: string | undefined, mode: MultiplicationAssistanceMode): string {
-  const level = (grade ?? '').toLowerCase().replace(/\s/g, '');
-  const secondary = /^(6e|6eme|6ème|5e|5eme|5ème|4e|4eme|4ème|3e|3eme|3ème|2nde|seconde|première|terminale)$/.test(level);
-  if (mode === 'independent') return 'Reprenons la multiplication posée : chaque chiffre a une valeur selon sa colonne. Vérifie ton raisonnement à chaque étape.';
-  if (secondary) return 'La multiplication posée utilise la distributivité : on décompose les nombres selon leurs rangs, puis on réunit les produits obtenus.';
-  if (right >= 10) return `Pour multiplier ${left} par ${right}, on peut séparer le nombre du bas en plusieurs rangs. Chaque rang donne une partie du produit. Nous allons les réunir.`;
-  return `Multiplier ${left} par ${right}, c’est prendre ${right} fois la même quantité. Imagine ${right} boîtes de ${left} crayons. Pour trouver le total sans tout recompter, on sépare les dizaines, les unités et les autres rangs si nécessaire.`;
+/** Place values for the concrete representation; only operands, never the answer. */
+export function multiplicationPlaceParts(value: number): number[] {
+  return String(value).split('').map((digit, index, digits) => Number(digit) * 10 ** (digits.length - index - 1)).filter(part => part > 0);
+}
+
+/** Explain the meaning before testing the procedure. Grade never makes remedial language more abstract. */
+export function multiplicationConceptIntro(left: number, right: number, _grade: string | undefined, mode: MultiplicationAssistanceMode): string {
+  if (mode === 'independent') return `Nous allons multiplier ${left} par ${right}. Vérifie chaque chiffre et pense aux retenues.`;
+  if (right === 0) return `Multiplier ${left} par 0, c’est prendre zéro groupe de ${left}. Regardons comment le calcul posé le montre.`;
+  if (right === 1) return `Multiplier ${left} par 1, c’est prendre une seule fois ce nombre. Regardons comment le calcul posé fonctionne.`;
+  if (right < 10) return `Imagine ${right} boîtes de ${left} billes. Pour trouver le total, on pourrait additionner ${right} fois ${left}. La multiplication est plus rapide : on multiplie chaque chiffre de ${left} par ${right}, en respectant sa colonne.`;
+  return `Pour multiplier ${left} par ${right}, chaque chiffre du nombre du bas sert à multiplier le nombre du haut. On écrit une ligne pour chaque chiffre du bas, puis on additionne ces lignes.`;
 }
 
 /** A first wrong answer calls for a conceptual explanation, not a diagnosis of a lasting deficit.
@@ -21,9 +25,9 @@ export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, 
   const guess = rawAnswer.trim() === '' ? NaN : Number(rawAnswer);
   if (checkpoint.kind === 'decision') {
     switch (checkpoint.target) {
-      case 'decision-start-column': return 'Une retenue relie deux colonnes : celle qui la produit et celle qui la reçoit.';
-      case 'decision-write-result': return 'Un chiffre indique combien il y a d’éléments d’un même rang. Un regroupement change le rang, pas la quantité.';
-      case 'decision-missing-operation': return 'Une retenue représente une quantité déjà comptée. Il faut la conserver sans la compter deux fois.';
+      case 'decision-start-column': return 'Si un calcul donne plus de neuf unités, on garde les dizaines pour la colonne voisine. Il faut donc choisir un ordre qui permet d’ajouter ces retenues.';
+      case 'decision-write-result': return 'On ne peut écrire qu’un chiffre dans chaque colonne. Dix unités font une dizaine ; dix dizaines font une centaine.';
+      case 'decision-missing-operation': return 'Le petit chiffre au-dessus de la colonne vient du calcul précédent. Il compte des éléments de cette colonne : il ne faut pas l’oublier.';
       case 'decision-row-shift': return 'Le rang d’un chiffre du bas détermine sa valeur : un même chiffre peut représenter des quantités différentes.';
       case 'decision-next-step': return 'Chaque chiffre doit participer au calcul une seule fois. Repère ce qui a déjà été traité.';
       case 'decision-final-carry': return 'Une retenue représente une quantité réelle : elle ne peut pas disparaître.';

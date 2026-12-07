@@ -38,11 +38,12 @@ describe('pedagogical presentation states', () => {
 describe('teacher dialogue for 33 × 4, generated from the engine', () => {
   const [units, tens] = buildMultiplicationEngine(33, 4).digitSteps;
   it('follows the teacher–student sequence', () => {
-    expect(multiplicationLead(units, context(false))).toBe('On commence par les unités, à droite.');
+    expect(multiplicationLead(units, context(false))).toBe('Commençons par les unités : multiplie le 3 en haut à droite par le 4 du bas.');
     expect(multiplicationInstruction(units)).toBe('Multiplie 3 par 4.');
     expect(multiplicationExpression(units)).toBe('3 × 4');
     expect(multiplicationConsequence(units)).toBe('Exact ! 12 unités, c’est 1 dizaine et 2 unités.');
-    expect(multiplicationLead(tens, context(true))).toBe('Passons aux dizaines. N’oublie pas la retenue.');
+    expect(multiplicationLead(tens, context(true))).toBe('Passe aux dizaines, une colonne à gauche : multiplie le 3 du haut par le 4 du bas. Ajoute ensuite la retenue 1.');
+    expect(multiplicationLead(tens, { ...context(true), neutral: true })).not.toMatch(/retenue/);
     expect(multiplicationInstruction(tens)).toBe('Multiplie 3 par 4, puis ajoute 1.');
     expect(multiplicationExpression(tens)).toBe('3 × 4 + 1');
     expect(multiplicationCompletionPraise([units, tens])).toMatch(/retenue représente une quantité/);

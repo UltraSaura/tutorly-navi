@@ -74,13 +74,14 @@ export interface MultiplicationDialogueContext {
 
 /** Teacher sentence that points at the active column before the learner acts. Never contains a result. */
 export function multiplicationLead(step: MultiplicationDigitStep, context: MultiplicationDialogueContext): string {
-  const reminder = step.incomingCarry > 0 && !context.neutral ? ' N’oublie pas la retenue.' : '';
-  if (step.multiplicandColumn === 0) {
-    if (step.row === 0) return 'On commence par les unités, à droite.';
-    return `On multiplie maintenant par le chiffre des ${placeName(step.row)} : ${step.multiplierDigit}. On repart des unités, à droite.`;
-  }
-  const opening = context.multiRow && step.row > 0 ? `Toujours avec ${step.multiplierDigit}, passons` : 'Passons';
-  return `${opening} aux ${placeName(step.multiplicandColumn)}.${reminder}`;
+  const top = step.multiplicandDigit;
+  const bottom = step.multiplierDigit;
+  const place = placeName(step.multiplicandColumn);
+  const bottomLocation = context.multiRow ? `le ${bottom} des ${placeName(step.row)} du bas` : `le ${bottom} du bas`;
+  const opening = step.multiplicandColumn === 0
+    ? `Commençons par les unités : multiplie le ${top} en haut à droite par ${bottomLocation}.`
+    : `Passe aux ${place}, une colonne à gauche : multiplie le ${top} du haut par ${bottomLocation}.`;
+  return opening + (step.incomingCarry > 0 && !context.neutral ? ` Ajoute ensuite la retenue ${step.incomingCarry}.` : '');
 }
 
 /** The exact action expected from the learner for this column. */
@@ -283,7 +284,7 @@ export interface DecisionDialogue {
 export function startColumnDecision(step: MultiplicationDigitStep, multiplicandLength: number): DecisionDialogue {
   const highest = placeName(multiplicandLength - 1);
   return {
-    situation: 'Voici le calcul posé. Regarde bien ses colonnes.',
+    situation: `Le ${step.multiplierDigit} du bas doit multiplier chaque chiffre du nombre du haut. Observe les colonnes du calcul posé.`,
     question: 'Par quelle colonne dois-tu commencer ?',
     correct: { id: 'units', label: 'Les unités.' },
     distractors: [
@@ -292,7 +293,7 @@ export function startColumnDecision(step: MultiplicationDigitStep, multiplicandL
     ],
     hints: ['Une retenue se reporte toujours vers la colonne de gauche.', 'La colonne qui reçoit une retenue doit être calculée après celle qui la donne.', 'Cherche la colonne qui ne peut recevoir aucune retenue.'],
     success: 'Exact ! On commence par les unités, à droite.',
-    afterLine: `Je surligne la colonne des unités : ${step.multiplicandDigit} et ${step.multiplierDigit}.`,
+    afterLine: `Repère le ${step.multiplicandDigit} en haut à droite et le ${step.multiplierDigit} du bas : ce sont les deux chiffres à multiplier.`,
     demonstration: 'Regardons ensemble : les retenues partent vers la gauche. On commence donc par la colonne des unités, tout à droite.',
   };
 }

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { multiplicationPlaceParts } from './multiplicationPedagogy';
 import type { MultiplicationAdditionStep, MultiplicationDigitStep, MultiplicationEngineResult } from '@/utils/unifiedMultiplicationEngine';
 
 export type MultiplicationBoardEvent =
@@ -284,5 +285,13 @@ export function UnifiedMultiplicationMathBoard({
       </>}
       {event.kind === 'complete' && <p className="mt-3 text-center text-sm font-medium text-emerald-800 dark:text-emerald-200" data-testid="multiplication-final-result">{expression} = {engine.product}</p>}
     </div>
+    {event.kind === 'intro' && engine.multiplier >= 2 && engine.multiplier <= 9 && <div className="mt-2 space-y-2 rounded-xl bg-white p-2 text-sm text-slate-800 dark:bg-slate-950 dark:text-slate-100" data-testid="multiplication-concept-visual">
+      <p className="font-semibold">{engine.multiplier} boîtes de {engine.multiplicand} billes</p>
+      <div className="grid grid-cols-3 gap-1 sm:grid-cols-5" aria-label={`${engine.multiplier} groupes de ${engine.multiplicand}`}>
+        {Array.from({ length: engine.multiplier }, (_, group) => <div key={group} className="rounded border border-teal-300 bg-teal-50 p-1 text-center font-semibold text-teal-900 dark:bg-teal-950 dark:text-teal-100" data-testid="multiplication-concept-group">{engine.multiplicand}</div>)}
+      </div>
+      {multiplicationPlaceParts(engine.multiplicand).length > 1 && <p className="text-center font-semibold" data-testid="multiplication-place-parts">{engine.multiplicand} = {multiplicationPlaceParts(engine.multiplicand).join(' + ')}</p>}
+      <p className="text-xs">On multiplie chaque partie par {engine.multiplier}, puis on réunit les quantités.</p>
+    </div>}
   </div>;
 }
