@@ -449,11 +449,11 @@ export function rowShiftDecision(step: MultiplicationDigitStep, multiplicand: nu
   const place = placeName(step.row);
   const zeros = step.row === 1 ? 'un zéro dans la colonne des unités' : `${step.row} zéros dans les colonnes de droite`;
   return {
-    situation: `On multiplie maintenant ${multiplicand} par le chiffre ${digit} du bas.`,
-    question: 'Où écris-tu ce nouveau produit ?',
+    situation: `Le ${digit} du bas est dans la colonne des ${place} : il vaut ${digit * 10 ** step.row}. On multiplie maintenant ${multiplicand} par ${digit * 10 ** step.row}.`,
+    question: 'Où écris-tu le résultat de cette multiplication ?',
     correct: { id: 'shifted-row', label: `Sur une nouvelle ligne, à partir de la colonne des ${place}.` },
     distractors: [
-      { id: 'unshifted-row', label: 'Sur une nouvelle ligne, à partir de la colonne des unités.', reconsider: `Regarde où se trouve le chiffre ${digit} dans le nombre du bas. Que compte-t-il ?` },
+      { id: 'unshifted-row', label: 'Sur une nouvelle ligne, à partir de la colonne des unités.', reconsider: `Le ${digit} du bas représente ${digit * 10 ** step.row}, pas ${digit} unités. Pense à la valeur de ce chiffre.` },
       { id: 'same-row', label: 'Sur la ligne déjà écrite, à la suite de ses chiffres.', reconsider: 'La ligne déjà écrite est le produit d’un autre chiffre du bas. Peut-on mélanger deux produits sur une seule ligne ?' },
       { id: 'over-shifted', label: `Sur une nouvelle ligne, à partir de la colonne des ${placeName(step.row + 1)}.`, reconsider: `Regarde la colonne du chiffre ${digit} dans le nombre du bas : quel est son rang ?` },
     ],

@@ -17,7 +17,8 @@ export function multiplicationConceptIntro(left: number, right: number, _grade: 
 
 /** A first wrong answer calls for a conceptual explanation, not a diagnosis of a lasting deficit.
  * This text follows the existing corrective message, so approved artifact wording remains intact.
- * No result or correct option is disclosed. A retry remains assisted by the existing evidence policy.
+ * Numerical results remain hidden. For a wrong procedural decision, explain the mathematical rule explicitly.
+ * A retry remains assisted by the existing evidence policy.
  */
 export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, rawAnswer: string): string {
   const step = checkpoint.digitStep;
@@ -28,7 +29,15 @@ export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, 
       case 'decision-start-column': return 'Si un calcul donne plus de neuf unités, on garde les dizaines pour la colonne voisine. Il faut donc choisir un ordre qui permet d’ajouter ces retenues.';
       case 'decision-write-result': return 'On ne peut écrire qu’un chiffre dans chaque colonne. Dix unités font une dizaine ; dix dizaines font une centaine.';
       case 'decision-missing-operation': return 'Le petit chiffre au-dessus de la colonne vient du calcul précédent. Il compte des éléments de cette colonne : il ne faut pas l’oublier.';
-      case 'decision-row-shift': return 'Le rang d’un chiffre du bas détermine sa valeur : un même chiffre peut représenter des quantités différentes.';
+      case 'decision-row-shift': {
+        if (!step || step.row < 1) return 'Chaque chiffre du bas a sa propre ligne. Regarde sa colonne avant d’écrire le résultat.';
+        const place = ['unités', 'dizaines', 'centaines', 'milliers', 'dizaines de milliers'][step.row] ?? `rang ${step.row + 1}`;
+        const factor = 10 ** step.row;
+        const value = step.multiplierDigit * factor;
+        const zeros = step.row === 1 ? 'un zéro à droite, sous les unités' : `${step.row} zéros à droite`;
+        const prefix = rawAnswer === 'same-row' ? 'La première ligne correspond à un autre chiffre du bas. Il faut une nouvelle ligne. ' : '';
+        return `${prefix}Le ${step.multiplierDigit} du bas est dans la colonne des ${place} : il vaut ${value} (${step.multiplierDigit} × ${factor}). On multiplie donc par ${step.multiplierDigit}, puis par ${factor}. Pour cela, écris ${zeros} sur la nouvelle ligne avant de multiplier chiffre par chiffre.`;
+      }
       case 'decision-next-step': return 'Chaque chiffre doit participer au calcul une seule fois. Repère ce qui a déjà été traité.';
       case 'decision-final-carry': return 'Une retenue représente une quantité réelle : elle ne peut pas disparaître.';
       case 'decision-completion': return 'Le résultat doit réunir toutes les parties du calcul, sans en oublier ni en répéter.';
