@@ -29,6 +29,7 @@ type ObjectiveRow = {
   domain: string | null;
   subdomain: string;
   subject_id: string | null;
+  subject_id_uuid?: string | null;
   domain_id: string | null;
   subdomain_id: string | null;
   skill_id: string | null;
@@ -227,7 +228,7 @@ async function resolveArithmeticCurriculumMatches(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: objectiveData, error: objectivesError } = await (supabase as any)
     .from("objectives")
-    .select("id,text,level,domain,subdomain,subject_id,domain_id,subdomain_id,skill_id,keywords")
+    .select("id,text,level,domain,subdomain,subject_id,subject_id_uuid,domain_id,subdomain_id,skill_id,keywords")
     .in("id", objectiveIds)
     .limit(2000);
   if (objectivesError) throw objectivesError;
@@ -239,7 +240,7 @@ async function resolveArithmeticCurriculumMatches(
     if (!objective) continue;
     // Linked objectives without the active curriculum subject identifier are
     // not authoritative enough for artifact retrieval or learning evidence.
-    if (objective.subject_id !== activeEdition.subject_id) continue;
+    if ((objective.subject_id_uuid ?? objective.subject_id) !== activeEdition.subject_id) continue;
     const current = objectivesByTopic.get(link.topic_id) || [];
     current.push(objective);
     objectivesByTopic.set(link.topic_id, current);
