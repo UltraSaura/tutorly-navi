@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { buildAlgebraTransformation } from './algebraTransformations';
+import { buildAlgebraTransformation, gradeAlgebraTransformation, algebraAnswerFeedback } from './algebraTransformations';
 import { initialActivityProgress, learningEvidence, type ActivityProgress, type InteractiveActivitySpec } from './activityContract';
 import { MathText, MathTextTree } from '@/components/math/MathText';
 
@@ -27,13 +27,12 @@ export function AlgebraTransformationActivity({ spec, progress, onProgressChange
   const submit = (answer: string) => {
     if (p.completed) return;
     const attempts = p.attempts + 1;
-    const normalize = (text: string) => text.trim().replace(/\s+/g, '').replace(/−/g, '-').toLowerCase();
-    if (normalize(answer) === normalize(value.expectedAnswer)) {
-      const independent = attempts === 1 && p.hintsUsed === 0;
+    if (gradeAlgebraTransformation(answer, value)) {
+      const independent = attempts === 1 && p.hintsUsed === 0 && !evidence.assisted;
       update({ input: answer, attempts, completed: true, correct: true, feedback: 'Exact. Cette écriture conserve la valeur de l’expression.', learningEvidence: { ...evidence, independent, assisted: evidence.assisted || p.hintsUsed > 0 } });
       onComplete({ independent, attempts, hintsUsed: p.hintsUsed });
     } else {
-      update({ input: answer, attempts, correct: false, feedback: value.feedback, learningEvidence: { ...evidence, assisted: true } });
+      update({ input: answer, attempts, correct: false, feedback: algebraAnswerFeedback(answer, value), learningEvidence: { ...evidence, assisted: true } });
     }
   };
   const hint = () => {
@@ -63,7 +62,7 @@ export function AlgebraTransformationActivity({ spec, progress, onProgressChange
       {!p.completed ? <form className="space-y-3" onSubmit={onSubmit}>
         <label className="block font-bold" htmlFor={`${spec.id}-answer`}>{value.question}</label>
         <div className="flex flex-wrap gap-2"><input id={`${spec.id}-answer`} aria-label="Transformation algébrique" value={p.input} onChange={event => update({ input: event.target.value })} className="min-h-11 min-w-0 flex-1 rounded-md border px-3" /><button type="submit" className="min-h-11 rounded-xl bg-teal-500 px-5 py-2 font-bold text-slate-950" disabled={!p.input.trim()}>Vérifier</button></div>
-        <div className="flex flex-wrap gap-2"><button type="button" className={control} disabled={p.phaseHints >= value.hints.length} onClick={hint}>Indice {p.phaseHints}/{value.hints.length}</button>{p.attempts >= 2 && <button type="button" className={control} aria-expanded={showDemonstration} onClick={() => setShowDemonstration(current => !current)}>Voir la démonstration</button>}</div>
+        <div className="flex flex-wrap gap-2"><button type="button" className={control} disabled={p.phaseHints >= value.hints.length} onClick={hint}>Indice {p.phaseHints}/{value.hints.length}</button>{p.attempts >= 2 && <button type="button" className={control} aria-expanded={showDemonstration} onClick={() => { if (!showDemonstration) update({ hintsUsed: p.hintsUsed + 1, learningEvidence: { ...evidence, assisted: true } }); setShowDemonstration(current => !current); }}>Voir la démonstration</button>}</div>
         {showDemonstration && <div className="rounded-xl border border-sky-200 bg-sky-50 p-3" data-testid="algebra-guided-demonstration"><p className="font-bold">{spec.expression} = {value.expectedAnswer}</p><p className="mt-1 text-sm">{value.explanation}</p></div>}
         {p.feedback && <p role="status" aria-live="polite" className="rounded-lg bg-amber-50 p-3 text-sm">{p.feedback}</p>}
       </form> : <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" data-testid="algebra-transformation-complete"><p className="font-bold">Transformation validée : <MathText>{value.result}</MathText></p><p className="mt-1 text-sm">La tuile x², les tuiles x et les unités gardent chacun leur sens.</p></div>}
