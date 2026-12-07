@@ -25,10 +25,11 @@ import { UnifiedExistingMathActivitySession } from '@/features/explanations/Unif
 import { isUnifiedNumberExpression } from '@/features/explanations/unifiedNumberEngine';
 import { resolveLibraryFirstExample, retrieveApprovedUnifiedFractionAdditionArtifact, retrieveApprovedUnifiedTeachingArtifact, type ApprovedFractionAdditionArtifact, type UnifiedArtifactLibraryMetadata } from '@/features/explanations/unifiedTeachingArtifactLibrary';
 import { extractExpressionFromText } from '@/utils/mathStepper/parser';
-import { narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum, type StepNarration } from '@/features/explanations/unifiedTeachingNarration';
+import { adaptiveColumnIntro, narrateArithmeticCompletion, narrateArithmeticIntro, narrateColumnOperation, narrateMultiplicationDigit, narrateMultiplicationSum, type StepNarration } from '@/features/explanations/unifiedTeachingNarration';
 import { buildMultiplicationCheckpoints, checkpointFeedback, classifyMultiplicationResponse, chooseInitialMultiplicationAssistance, chooseMultiplicationTransfer, decreaseMultiplicationAssistance, increaseMultiplicationAssistance, normalizeCheckpointAnswer, shouldReduceSupport, untriedDecisionKindsAfter, type MultiplicationAssistanceMode, type MultiplicationCheckpoint, type MultiplicationCheckpointTarget } from '@/features/explanations/multiplicationCheckpointEngine';
 import { columnCompletionPraise, columnConsequence, columnDemonstration, columnExpression, columnInstruction, columnLead, columnRetryFeedback, columnWriteAction, divisionConsequence, DECISION_EXHAUSTED_FEEDBACK, derivePresentation, isCorrectFeedback, multiplicationCompletionPraise, multiplicationConsequence, multiplicationExpression, multiplicationInstruction, multiplicationLead, multiplicationWriteAction, STUDENT_TURN_LABEL, sumConsequence, sumExpression, sumInstruction, sumLead, sumWriteAction } from '@/features/explanations/teacherDialogue';
 import { classifyCheckpointEvidence } from '@/features/explanations/decisionCheckpoint';
+import { resolveAdaptiveTeachingPolicy } from '@/features/explanations/adaptiveTeachingPolicy';
 import { multiplicationConceptIntro, multiplicationRemediation, suggestMultiplicationRemediation, originalMultiplicationFeedback } from '@/features/explanations/multiplicationPedagogy';
 import { createLearningSessionId, getLearningEvidenceSummary, recordLearningEvidence } from '@/services/learningEvidence';
 import { getObjectiveMasterySnapshot } from '@/lib/mastery';
@@ -358,6 +359,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
     rowOpened: currentMultiplicationCheckpoints.some(candidate => candidate.target === 'decision-row-shift' && checkpointResolved(candidate)),
   };
   const transferTask = multiplicationEngine ? chooseMultiplicationTransfer(multiplicationEngine, originalHomeworkText, excludedTransferExpressions) : null;
+  const adaptivePolicy = studentContext ? resolveAdaptiveTeachingPolicy(studentContext, assistanceMode) : null;
   const divisionContext = {
     ...(studentContext ? {
       countryCode: studentContext.countryCode,
@@ -371,6 +373,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       previousAttempts: studentContext.previousAttempts,
       convention: studentContext.countryCode === 'fr' ? 'potence' as const : undefined,
     } : previewDivisionContext(divisionGrade)),
+    adaptiveApproach: adaptivePolicy?.approach,
     difficulty: methodHelp ? 'method' as const : undefined,
   };
   const checkpoint = engine.operation === 'multiplication'
@@ -450,7 +453,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
   const activePlace = multiplicationStep ? ['unités', 'dizaines', 'centaines', 'milliers', 'dizaines de milliers'][multiplicationStep.multiplicandColumn] ?? 'unités' : null;
   const title = transferStarted && transferTask ? 'À toi de transférer la méthode' : pendingDecision && checkpointAwaitingContinue === null && !demonstrationRevealed ? 'À toi de décider' : event.kind === 'intro' ? 'Regardons un exemple différent' : event.kind === 'complete' ? 'Méthode terminée' : event.kind === 'sum' ? 'Additionnons les produits partiels' : engine.operation === 'division' ? divisionStage === 'consider' ? 'Réunissons les chiffres nécessaires' : divisionStage === 'bring-down' ? 'Abaisser le chiffre suivant' : divisionStage === 'checkpoint' ? 'À toi de trouver le quotient' : 'Construisons la division' : activePlace ? (multiplicationStep && multiplicationStep.multiplicandColumn > 0 ? `Passons aux ${activePlace}` : `Commençons par les ${activePlace}`) : engine.operation === 'addition' ? 'Additionnons les nombres' : 'Soustrayons les nombres';
   const arithmeticOperation = engine.operation === 'multiplication' || engine.operation === 'addition' || engine.operation === 'subtraction' ? engine.operation : null;
-  const selfPacedIntro = Boolean(studentContext && multiplicationEngine && event.kind === 'intro');
+  const selfPacedIntro = Boolean(studentContext && event.kind === 'intro');
   const attemptExpression = originalHomeworkAttempt ? extractExpressionFromText(originalHomeworkAttempt.question) : null;
   const originalFeedback = selfPacedIntro && studentContext?.language === 'fr' && originalExpression && attemptExpression === originalExpression && selectedExpression !== originalExpression
     ? originalMultiplicationFeedback(originalExpression, originalHomeworkAttempt?.answer) : undefined;
@@ -465,7 +468,7 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
       : authoredEvent?.explanation ?? (selfPacedIntro && multiplicationEngine ? multiplicationConceptIntro(engine.left, engine.right, studentContext?.grade, assistanceMode, studentContext) : null) ?? columnTeacherLine ?? (checkpoint && !checkpointRevealed && stepNarration?.checkpointExplanation
       ? stepNarration.checkpointExplanation
       : event.kind === 'intro' && arithmeticOperation
-      ? narrateArithmeticIntro(selectedExpression, arithmeticOperation)
+      ? adaptivePolicy && (arithmeticOperation === 'addition' || arithmeticOperation === 'subtraction') ? adaptiveColumnIntro(arithmeticOperation, engine.left, engine.right, adaptivePolicy.approach) : narrateArithmeticIntro(selectedExpression, arithmeticOperation)
       : event.kind === 'complete' && arithmeticOperation
         ? `${multiplicationEngine ? `${multiplicationCompletionPraise(multiplicationEngine.digitSteps)} ` : engine.operation === 'addition' || engine.operation === 'subtraction' ? `${columnCompletionPraise(engine.operation, engine.steps)} ` : ''}${narrateArithmeticCompletion(selectedExpression, engine.result, arithmeticOperation)}`
         : stepNarration?.explanation ?? '');
