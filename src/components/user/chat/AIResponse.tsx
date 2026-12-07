@@ -770,6 +770,7 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
   const [simpleExplanationLearningRows, setSimpleExplanationLearningRows] = useState<SafeHomeworkLearningRow[]>([]);
   const [simpleExplanationSourceId, setSimpleExplanationSourceId] = useState<string | undefined>(undefined);
   const [simpleExplanationTitle, setSimpleExplanationTitle] = useState<string | undefined>(undefined);
+  const [simpleExplanationAttempt, setSimpleExplanationAttempt] = useState<{ question: string; answer: string }>();
   const [simpleExplanationTopicId, setSimpleExplanationTopicId] = useState<string | undefined>(undefined);
   const [groupedExplanationLearningRows, setGroupedExplanationLearningRows] = useState<SafeHomeworkLearningRow[]>([]);
   
@@ -782,6 +783,7 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
     title?: string,
     topicId?: string,
   ) => {
+    setSimpleExplanationAttempt(isCorrect ? undefined : { question, answer });
     setSimpleExplanationLearningRows(homeworkLearningRows);
     setSimpleExplanationSourceId(sourceId);
     setSimpleExplanationTitle(title || question);
@@ -1000,8 +1002,10 @@ const AIResponse: React.FC<AIResponseProps> = ({ messages, isLoading, onSubmitAn
           setSimpleExplanationSourceId(undefined);
           setSimpleExplanationTitle(undefined);
           setSimpleExplanationTopicId(undefined);
+          setSimpleExplanationAttempt(undefined);
         }}
         loading={teaching.loading}
+        originalHomeworkAttempt={simpleExplanationAttempt}
         sections={teaching.sections}
         error={teaching.error}
         onLike={() => void teaching.submitFeedback('like')}
