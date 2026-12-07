@@ -29,6 +29,7 @@ interface ExplanationModalProps {
   error: string | null;
   onTryAgain?: () => void;
   exerciseQuestion?: string;
+  originalHomeworkAttempt?: { question: string; answer: string };
   imageUrl?: string;
   topicId?: string;
   subjectSlug?: string;
@@ -51,6 +52,7 @@ export function ExplanationModal({
   error,
   onTryAgain,
   exerciseQuestion,
+  originalHomeworkAttempt,
   imageUrl,
   topicId,
   subjectSlug,
@@ -192,6 +194,7 @@ export function ExplanationModal({
                     initialExpression={safeExpression}
                     studentContext={studentContext}
                     originalHomeworkText={originalExercise}
+                    originalHomeworkAttempt={originalHomeworkAttempt}
                     onRetryOriginal={onRetryOriginal || handleTryAgain}
                     onClose={onClose}
                   />
