@@ -7,6 +7,7 @@ export function multiplicationConceptIntro(left: number, right: number, grade: s
   const secondary = /^(6e|6eme|6ème|5e|5eme|5ème|4e|4eme|4ème|3e|3eme|3ème|2nde|seconde|première|terminale)$/.test(level);
   if (mode === 'independent') return 'Reprenons la multiplication posée : chaque chiffre a une valeur selon sa colonne. Vérifie ton raisonnement à chaque étape.';
   if (secondary) return 'La multiplication posée utilise la distributivité : on décompose les nombres selon leurs rangs, puis on réunit les produits obtenus.';
+  if (level === 'cm2' && mode === 'guided' && right < 10) return `Multiplier ${left} par ${right}, c’est prendre ${right} fois ${left}. Dans le calcul posé, chaque chiffre représente une quantité selon sa colonne. On aligne les chiffres de même rang et on regroupe dix unités d’un rang en une unité du rang suivant. À toi de choisir les étapes et de calculer.`;
   if (right >= 10) return `Pour multiplier ${left} par ${right}, on peut séparer le nombre du bas en plusieurs rangs. Chaque rang donne une partie du produit. Nous allons les réunir.`;
   return `Multiplier ${left} par ${right}, c’est prendre ${right} fois la même quantité. Imagine ${right} boîtes de ${left} crayons. Pour trouver le total sans tout recompter, on sépare les dizaines, les unités et les autres rangs si nécessaire.`;
 }
@@ -23,7 +24,7 @@ export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, 
     switch (checkpoint.target) {
       case 'decision-start-column': return 'Une retenue relie deux colonnes : celle qui la produit et celle qui la reçoit.';
       case 'decision-write-result': return 'Un chiffre indique combien il y a d’éléments d’un même rang. Un regroupement change le rang, pas la quantité.';
-      case 'decision-missing-operation': return 'Une retenue représente une quantité déjà comptée. Il faut la conserver sans la compter deux fois.';
+      case 'decision-missing-operation': return 'La retenue vient de la colonne précédente : dix unités de cette colonne forment une unité de la colonne actuelle. Il faut conserver cette quantité sans la compter deux fois.';
       case 'decision-row-shift': return 'Le rang d’un chiffre du bas détermine sa valeur : un même chiffre peut représenter des quantités différentes.';
       case 'decision-next-step': return 'Chaque chiffre doit participer au calcul une seule fois. Repère ce qui a déjà été traité.';
       case 'decision-final-carry': return 'Une retenue représente une quantité réelle : elle ne peut pas disparaître.';
@@ -33,7 +34,8 @@ export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, 
   if (!Number.isFinite(guess)) return 'Prends le temps de lire la question et de repérer la quantité cherchée.';
   if (checkpoint.target === 'carry-sum' || (step && checkpoint.target === 'intermediate' && step.incomingCarry > 0 && (guess === step.multiplicandDigit * step.multiplierDigit || guess === step.multiplicandDigit * step.multiplierDigit + 2 * step.incomingCarry)) || (sum && checkpoint.target === 'addition-total' && sum.incomingCarry > 0 && guess === sum.addends.reduce((total, digit) => total + digit, 0))) return 'La retenue vient d’un regroupement dans la colonne précédente : elle fait partie de la quantité à compter ici.';
   if (step && (checkpoint.target === 'multiplication-fact' || checkpoint.target === 'intermediate')) {
-    if (guess === step.multiplicandDigit + step.multiplierDigit) return 'Additionner les deux chiffres et multiplier ne donnent pas toujours la même quantité. Multiplier, c’est former des groupes égaux.';
+    if (guess === step.multiplicandDigit + step.multiplierDigit) return `Cette réponse correspond aussi à une addition des deux chiffres. Pour multiplier, on forme ${step.multiplierDigit} groupes égaux de ${step.multiplicandDigit} éléments. Compte tous les éléments, pas seulement les deux nombres.`;
+    if (guess === step.multiplierDigit || guess === step.multiplicandDigit) return `Tu as donné un des nombres de la multiplication. Ici, ${step.multiplierDigit} indique le nombre de groupes et ${step.multiplicandDigit} la quantité dans chaque groupe. Cherche la quantité totale en ajoutant chaque groupe.`;
     return `Imagine ${step.multiplierDigit} groupes de ${step.multiplicandDigit} éléments. Compte les éléments d’un groupe, puis ajoute la même quantité pour chaque groupe suivant. Tu peux aussi dessiner les groupes.`;
   }
   if (sum) return 'Pour réunir les produits, on additionne des quantités de même rang : unités avec unités, dizaines avec dizaines.';
