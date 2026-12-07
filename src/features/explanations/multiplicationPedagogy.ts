@@ -56,3 +56,17 @@ export function suggestMultiplicationRemediation(checkpoint: MultiplicationCheck
   if (guess === step.multiplicandDigit || guess === step.multiplierDigit || guess === step.multiplicandDigit + step.multiplierDigit) return 'groups';
   return undefined;
 }
+
+/** Diagnose only a confirmed, single integer multiplication and its submitted answer.
+ * A matching number suggests a strategy, not proof of a misconception.
+ * Never print the original product or use the answer to award mastery.
+ */
+export function originalMultiplicationFeedback(expression: string | null, answer: string | undefined): string | undefined {
+  const match = expression?.trim().match(/^(\d+)\s*[×xX*]\s*(\d+)$/);
+  if (!match || !answer || !/^\s*\d+\s*$/.test(answer)) return undefined;
+  const left = Number(match[1]), right = Number(match[2]), guess = Number(answer);
+  if (![left, right, guess, left * right].every(Number.isSafeInteger) || guess === left * right) return undefined;
+  if (guess === left || guess === right) return `Ta réponse, ${guess}, correspond à un des nombres de ton exercice. Pour calculer ${left} × ${right}, cherche le total de ${right} groupes de ${left}. Nous allons nous entraîner sur un exemple différent.`;
+  if (guess === left + right) return `Ta réponse correspond à l’addition des deux nombres. Multiplier, c’est prendre ${right} fois ${left}, et non réunir simplement les deux nombres. Entraînons-nous sur un exemple différent.`;
+  return undefined;
+}
