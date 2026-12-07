@@ -1,4 +1,5 @@
 import { resolveAdaptiveTeachingPolicy } from './adaptiveTeachingPolicy';
+import { fractionPartitionPreview } from './fractionPartitionPreview';
 import { fractionConceptSupport } from './adaptiveRationalPedagogy';
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, ChevronLeft, ChevronRight, Lightbulb, Pause, Play, RotateCcw } from 'lucide-react';
@@ -59,6 +60,7 @@ export function UnifiedFractionOperationsSession({
   ));
 
   const [index, setIndex] = useState(0);
+  const [partitionKey, setPartitionKey] = useState<string | null>(null);
   const [answer, setAnswer] = useState('');
   const [feedback, setFeedback] = useState('');
   const [hintLevel, setHintLevel] = useState(0);
@@ -82,7 +84,7 @@ export function UnifiedFractionOperationsSession({
 
   const move = (next: number) => {
     setIndex(Math.max(0, Math.min((task?.steps.length ?? 1) - 1, next)));
-    setAnswer(''); setFeedback(''); setHintLevel(0); setAttempts(0); setPaused(false); setAuto(false);
+    setAnswer(''); setFeedback(''); setHintLevel(0); setAttempts(0); setPartitionKey(null); setPaused(false); setAuto(false);
   };
   const submit = () => {
     if (!task || !step) return;
@@ -116,6 +118,10 @@ export function UnifiedFractionOperationsSession({
     parsed!.operation === 'mixed-to-improper' && indexInExpression === 0 ? values[2] : values[indexInExpression * 2 + 1] ?? 1);
   const revealed = complete || (correct && step?.expectedAnswer === task.result);
   const authoredHints = event?.hints ?? step.hints;
+  const partition = checkpoint && !correct ? fractionPartitionPreview(task) : null;
+  const previewKey = `${lookupKey}:${task.expression}:${index}`;
+  const partitionActive = Boolean(partition && partitionKey === previewKey);
+  const displayedParts = partitionActive ? partition : null;
 
   return <main className="min-h-screen bg-[#F7F8FC] px-4 pb-24 pt-6 text-[#17213C] dark:bg-slate-950 dark:text-slate-100" data-testid="unified-fraction-operations">
     <div className="mx-auto max-w-5xl">
@@ -134,7 +140,8 @@ export function UnifiedFractionOperationsSession({
             </div>}
             {complete && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" data-testid="unified-complete"><div className="flex items-start gap-2"><CheckCircle2 className="h-5 w-5 text-emerald-700" /><div><h3 className="font-bold">Méthode terminée</h3><p className="mt-1 text-sm">Retourne à ton exercice original et essaie seul.</p></div></div><Button className="mt-4 w-full" onClick={onRetryOriginal ?? (() => window.history.back())}>Retourner à l’exercice original</Button></div>}
           </div>
-          <div className="order-1 min-w-0 lg:order-2"><div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 shadow-inner"><div className="mb-3 text-center text-sm font-semibold text-sky-800">Représentation en parts égales · {task.expression}</div><div className="grid gap-4 sm:grid-cols-2">{twoFractions ? values.length >= 4 && [0, 1].map(item => <FractionStrip key={item} n={numerator(item)} d={denominator(item)} label={item ? 'Deuxième fraction' : 'Première fraction'} />) : <FractionStrip n={numerator(0)} d={denominator(0)} label="Fraction représentée" />}{revealed && <p className="col-span-full rounded-lg bg-white p-3 text-center text-xl font-bold" data-testid="fraction-final-result">{task.result}</p>}</div>
+          <div className="order-1 min-w-0 lg:order-2"><div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 shadow-inner"><div className="mb-3 text-center text-sm font-semibold text-sky-800">Représentation en parts égales · {task.expression}</div><div className="grid gap-4 sm:grid-cols-2">{twoFractions ? values.length >= 4 && [0, 1].map(item => <FractionStrip key={item} n={displayedParts?.[item]?.n ?? numerator(item)} d={displayedParts?.[item]?.d ?? denominator(item)} label={item ? 'Deuxième fraction' : 'Première fraction'} />) : <FractionStrip n={displayedParts?.[0]?.n ?? numerator(0)} d={displayedParts?.[0]?.d ?? denominator(0)} label="Fraction représentée" />}{revealed && <p className="col-span-full rounded-lg bg-white p-3 text-center text-xl font-bold" data-testid="fraction-final-result">{task.result}</p>}</div>
+            {partition && language !== 'en' && <div className="mt-3 space-y-2"><Button type="button" variant="outline" className="w-full whitespace-normal h-auto min-h-11" aria-pressed={partitionActive} data-testid="advanced-fraction-partition-toggle" onClick={() => setPartitionKey(partitionActive ? null : previewKey)}>{partitionActive ? 'Revenir au découpage initial' : task.operation === 'simplification' ? 'Regrouper les parts égales' : 'Redécouper en parts égales'}</Button>{partitionActive && <p className="text-sm" role="status">La quantité coloriée reste identique. Observe les parts, puis réponds à la question.</p>}</div>}
             {task.interval && <div data-testid="fraction-number-line" className="relative mx-3 mt-8 h-14 border-b-2 border-slate-700"><span className="absolute -bottom-7 left-0">{task.interval.min}</span><span className="absolute -bottom-7 right-0">{task.interval.max}</span><span className="absolute bottom-0 h-9 border-l-4 border-teal-600" style={{ left: `${task.interval.position}%` }} aria-label={`Position de ${task.expression}`} /></div>}
           </div><div className="mt-4 flex flex-wrap items-center justify-center gap-2" aria-label="Contrôles de l’explication"><Button type="button" variant="outline" size="sm" onClick={() => move(0)}><RotateCcw className="mr-1 h-4 w-4" />Rejouer</Button><Button type="button" variant="outline" size="sm" disabled={!index} onClick={() => move(index - 1)}><ChevronLeft className="mr-1 h-4 w-4" />Précédent</Button><Button type="button" variant="outline" size="sm" onClick={() => { setAuto(value => !value); setPaused(false); }}>{auto ? <Pause className="mr-1 h-4 w-4" /> : <Play className="mr-1 h-4 w-4" />}{auto ? 'Arrêter la lecture' : 'Lecture automatique'}</Button><Button type="button" variant="outline" size="sm" onClick={() => setPaused(value => !value)}>{paused ? <Play className="mr-1 h-4 w-4" /> : <Pause className="mr-1 h-4 w-4" />}{paused ? 'Reprendre' : 'Pause'}</Button><Button type="button" size="sm" disabled={!(!checkpoint || correct) || complete} onClick={() => move(index + 1)}>Suivant<ChevronRight className="ml-1 h-4 w-4" /></Button></div></div>
         </div>
