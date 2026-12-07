@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildMultiplicationEngine } from '@/utils/unifiedMultiplicationEngine';
 import { buildMultiplicationCheckpoints } from './multiplicationCheckpointEngine';
-import { multiplicationConceptIntro, multiplicationRemediation } from './multiplicationPedagogy';
+import { multiplicationConceptIntro, multiplicationRemediation, suggestMultiplicationRemediation } from './multiplicationPedagogy';
 
 describe('natural multiplication teaching', () => {
   it('explains equal quantities before the written procedure without giving the result', () => {
@@ -58,5 +58,25 @@ describe('natural multiplication teaching', () => {
     expect(text).toContain('6 indique le nombre de groupes');
     expect(text).toContain('3 la quantité');
     expect(text).not.toContain('18');
+  });
+
+  it('suggests existing equal-group manipulation for a factor or addition response, not every error', () => {
+    const checkpoints = buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 6), 'guided');
+    const first = checkpoints.find(c => c.target === 'intermediate')!;
+    expect(suggestMultiplicationRemediation(first, '6')).toBe('groups');
+    expect(suggestMultiplicationRemediation(first, '9')).toBe('groups');
+    expect(suggestMultiplicationRemediation(first, '18')).toBeUndefined();
+    expect(suggestMultiplicationRemediation(first, '17')).toBeUndefined();
+    expect(suggestMultiplicationRemediation(first, '')).toBeUndefined();
+    const decision = checkpoints.find(c => c.kind === 'decision')!;
+    expect(suggestMultiplicationRemediation(decision, '6')).toBeUndefined();
+  });
+  it('prioritizes carry support over a coincidental factor match', () => {
+    const engine = buildMultiplicationEngine(33, 6);
+    const first = buildMultiplicationCheckpoints(engine, 'guided')[0];
+    const next = { ...first, digitStep: engine.digitSteps[1], expectedAnswer: '19' };
+    expect(suggestMultiplicationRemediation(next, '18')).toBe('carry');
+    expect(suggestMultiplicationRemediation(next, '20')).toBe('carry');
+    expect(suggestMultiplicationRemediation(next, '19')).toBeUndefined();
   });
 });
