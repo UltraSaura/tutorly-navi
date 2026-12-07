@@ -97,3 +97,19 @@ export function multiplicationEventRef(kind: 'intro' | 'complete' | 'sum', index
   if (column != null) return `multiplication:sum:column${column}`;
   return `multiplication:sum:event${index ?? 0}`;
 }
+
+/** Conceptual introduction for the existing column player; no result is revealed. */
+export function adaptiveColumnIntro(operation: 'addition' | 'subtraction', left: number, right: number, approach: import('./adaptiveTeachingPolicy').TeachingApproach): string {
+  if (approach === 'concrete') return operation === 'addition'
+    ? `Imagine ${left} objets dans une boîte et ${right} dans une autre. Nous voulons savoir combien il y en a en tout. Réunissons les quantités en regroupant les unités par dix lorsque c’est nécessaire.`
+    : `Imagine que tu as ${left} objets et que tu en retires ${right}. Nous cherchons combien il en reste. Si un paquet de dix est nécessaire, on peut l’échanger contre dix objets sans changer la quantité.`;
+  if (approach === 'reasoning') return operation === 'addition'
+    ? `Pour calculer ${left} + ${right}, décompose les nombres selon leurs valeurs de position. Réunir des quantités de même rang et les regrouper conserve leur valeur. Justifie chaque regroupement.`
+    : `Pour calculer ${left} − ${right}, décompose les nombres selon leurs valeurs de position. Un échange entre deux rangs conserve la valeur du nombre. Vérifie ensuite la différence par l’addition inverse.`;
+  if (approach === 'independent') return operation === 'addition'
+    ? 'Calcule en réunissant les valeurs de même rang, puis vérifie la cohérence du total.'
+    : 'Calcule la différence, puis vérifie-la en ajoutant la quantité retirée.';
+  return operation === 'addition'
+    ? `Nous cherchons le total de ${left} et ${right}. Aligne les chiffres de même rang. Si tu obtiens dix unités d’un rang, tu peux les échanger contre une unité du rang supérieur.`
+    : `Nous cherchons ce qui reste après avoir retiré ${right} de ${left}. Aligne les chiffres de même rang. Si nécessaire, échange une unité du rang supérieur contre dix unités du rang actuel.`;
+}
