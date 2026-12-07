@@ -1,3 +1,4 @@
+import type { TeachingApproach } from './adaptiveTeachingPolicy';
 import curriculumBundle from '@/data/curriculumBundle.json';
 import type { DivisionStep, PrototypeEngine } from '@/utils/unifiedArithmeticEngine';
 
@@ -11,6 +12,7 @@ export interface DivisionTeachingContext {
   grade?: string;
   language: 'fr' | 'en';
   age?: number;
+  adaptiveApproach?: TeachingApproach;
   subject?: string;
   domain?: string;
   subdomain?: string;
@@ -72,6 +74,7 @@ export function teachDivision(engine: DivisionEngine, stage: DivisionTeachingSta
   if (stage === 'intro') {
     const opening = concrete
       ? `Imagine que tu partages ${engine.left} jetons entre ${divisor} élèves. Commence par les plus gros paquets : tu peux échanger ceux que tu ne peux pas partager.`
+      : reasoning ? `Dans la division euclidienne ${engine.left} ÷ ${divisor}, cherche un quotient entier et un reste inférieur au diviseur. À chaque étape, détermine combien de fois le diviseur tient dans la quantité étudiée.`
       : `Dans ${engine.left} ÷ ${divisor}, on commence à gauche, avec les plus grandes valeurs. Ce qui reste à un rang peut servir au rang suivant.`;
     return verified ? opening : `${opening} Le contexte du programme est incomplet ou non vérifié. Cet exemple présente la méthode de façon générale.`;
   }
