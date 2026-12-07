@@ -185,6 +185,8 @@ const GroupedProblemExplanationModal = ({
   const trackedSupportKeyRef = React.useRef<string | null>(null);
 
   const fallbackRows = problem ? selectedEvaluatedRows(problem, rowId) : [];
+  const attemptedRow = fallbackRows.length === 1 && fallbackRows[0].evaluation?.isCorrect === false ? fallbackRows[0] : undefined;
+  const originalHomeworkAttempt = attemptedRow ? { question: attemptedRow.prompt, answer: attemptedRow.evaluation?.selectedAnswer ?? attemptedRow.studentAnswer ?? attemptedRow.selectedOption ?? '' } : undefined;
   const originalExercise = [problem?.statement, problem?.instructions, problem?.extractedText, problem?.rawText, fallbackRows.map(row => row.prompt).join(' ')].filter(Boolean).join('\n');
   const grade = gradeSource === 'student_profile' ? activeLevel || profile?.levelCode : profile?.levelCode;
   const standaloneLaunch = resolveTutorArithmeticLaunch({
@@ -336,6 +338,7 @@ const GroupedProblemExplanationModal = ({
             initialExpression={unifiedExpression}
             studentContext={unifiedStudentContext}
             originalHomeworkText={originalExercise}
+            originalHomeworkAttempt={originalHomeworkAttempt}
             onRetryOriginal={onRetry}
             onClose={onClose}
           />
