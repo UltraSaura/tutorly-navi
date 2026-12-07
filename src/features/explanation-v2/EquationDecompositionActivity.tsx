@@ -148,7 +148,7 @@ export function EquationDecompositionActivity({ spec, progress, onProgressChange
     }
     const opposite = answer.n === -activeSolution.n && answer.d === activeSolution.d;
     update({ attempts, learningEvidence: { ...evidence, assisted: true, ...(isTransfer ? { transferAttempts: evidence.transferAttempts + 1 } : {}) }, equationModes: { ...modes, soloAttempts: modes.soloAttempts + 1, ...(isTransfer ? { soloTransferAttempts: modes.soloTransferAttempts + 1 } : {}), soloCorrect: false, soloFeedback: opposite && activeSolution.n !== 0
-      ? 'Tu as peut-être inversé un signe. Vérifie ce que devient chaque terme quand tu changes de membre.'
+      ? 'Tu as peut-être inversé un signe. Vérifie les opérations effectuées sur les deux membres : ajouter ou soustraire la même quantité conserve l’égalité.'
       : 'En remplaçant x par ta réponse, les deux membres ne sont pas égaux. Vérifie la soustraction puis la division.' } });
   };
   const hintSolo = () => {
@@ -165,8 +165,8 @@ export function EquationDecompositionActivity({ spec, progress, onProgressChange
     update({ phaseHints: next, hintsUsed: p.hintsUsed + 1, assisted: true, learningEvidence: { ...evidence, assisted: true, ...(isTransfer ? { transferHintsUsed: evidence.transferHintsUsed + 1 } : {}), ...(isTransfer && next === 3 ? { disclosedItems: discloseLearningItem(p, 'equation-transfer').disclosedItems } : {}) }, equationModes: { ...modes, assistedEvidence: true, soloHintsUsed: modes.soloHintsUsed + 1, ...(isTransfer ? { soloTransferHintsUsed: modes.soloTransferHintsUsed + 1 } : {}), soloCorrect: null, soloFeedback: hints[p.phaseHints] } });
   };
   const alternativeChoices: Record<EquationTransformation['id'], [string, string]> = {
-    'subtract-variable': ['Faire l’opération inverse sur les deux membres', 'Déplacer les x sans modifier l’autre membre'],
-    'subtract-constant': ['Faire l’opération inverse sur les deux membres', 'Diviser immédiatement par le coefficient de x'],
+    'subtract-variable': ['Supprimer les termes en x uniquement à droite', 'Déplacer les x sans modifier l’autre membre'],
+    'subtract-constant': ['Supprimer le terme constant uniquement à gauche', 'Supprimer le terme constant uniquement à droite'],
     divide: ['Multiplier les deux membres par le coefficient de x', 'Diviser un seul membre'],
     verify: ['S’arrêter sans vérifier', 'Vérifier seulement la dernière ligne'],
   };
