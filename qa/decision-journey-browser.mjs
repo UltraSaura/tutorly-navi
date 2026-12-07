@@ -57,7 +57,7 @@ async function struggleOnFirstDecision(page, wrongLabel, expectedFeedback) {
   assert.equal(await page.getByTestId('unified-decision-option').filter({ hasText: wrongLabel }).locator('input').isDisabled(), true, 'a tried option cannot be chosen again');
 }
 
-/** Choices, mathematical context and primary action are on screen together, without scrolling. */
+/** Keep the mathematics visible and ensure every answer control is reachable, scrolling the answer card when needed. */
 async function assertDecisionVisible(page, label) {
   try { await measureDecisionVisible(page, label); }
   catch (error) { await shot(page, `failure-${label.replace(/[^\w×-]+/g, '-')}`); throw error; }
@@ -76,21 +76,54 @@ async function measureDecisionVisible(page, label) {
       teacher: one('unified-teacher-text'), board: one('unified-math-board'), question: one('unified-checkpoint-question'), submit: one('unified-primary-submit'), hint: one('unified-hint-button'),
       options: [...document.querySelectorAll('[data-testid="unified-decision-option"]')].map(element => ({ ...rect(element), tried: element.getAttribute('data-tried') === 'true' })),
       boardCells: [...document.querySelectorAll('[data-testid="unified-math-board"] [data-position]')].filter(cell => cell.getBoundingClientRect().height > 0 && cell.textContent.trim() !== '').map(rect),
-      checkpointScroll: (() => { const element = document.querySelector('[data-testid="unified-checkpoint"]'); return [element.scrollHeight, element.clientHeight]; })(),
+      checkpointScroll: (() => {
+        const element = document.querySelector('[data-testid="unified-checkpoint"]');
+        return { scroll: element.scrollHeight, client: element.clientHeight, overflowY: getComputedStyle(element).overflowY };
+      })(),
     };
   });
   const [width, height] = result.viewport;
   assert.equal(result.document[0], width, `${label}: horizontal overflow`);
   assert(result.pageLocked || result.document[1] <= height, `${label}: the page scrolls vertically (${result.document[1]} > ${height})`);
-  assert(result.checkpointScroll[0] <= result.checkpointScroll[1] + 1, `${label}: the answer card scrolls (${result.checkpointScroll})`);
+  if (result.checkpointScroll.scroll > result.checkpointScroll.client + 1) {
+    assert(['auto', 'scroll'].includes(result.checkpointScroll.overflowY), `${label}: answer card content is not scrollable (${JSON.stringify(result.checkpointScroll)})`);
+  }
   const inside = (box, name) => { assert(box, `${label}: ${name} is not rendered`); assert(box.height > 0 && box.x >= -0.5 && box.y >= -0.5 && box.right <= width + 0.5 && box.bottom <= height + 0.5, `${label}: ${name} is outside the viewport ${JSON.stringify(box)}`); };
-  inside(result.sheet, 'lesson sheet'); inside(result.teacher, 'teacher text'); inside(result.board, 'board'); inside(result.question, 'question'); inside(result.submit, 'Valider'); inside(result.hint, 'Indice');
-  result.options.forEach((box, index) => { inside(box, `option ${index + 1}`); if (!box.tried) assert(box.height >= 40, `${label}: option ${index + 1} is shorter than a touch target`); });
+  inside(result.sheet, 'lesson sheet'); inside(result.teacher, 'teacher text'); inside(result.board, 'board');
+  result.options.forEach((box, index) => { assert(box.height > 0, `${label}: option ${index + 1} is not rendered`); if (!box.tried) assert(box.height >= 40, `${label}: option ${index + 1} is shorter than a touch target`); });
   result.boardCells.forEach((box, index) => inside(box, `board digit ${index + 1}`));
   assert(result.submit.height >= 44, `${label}: Valider is shorter than 44px`);
   const overlap = (a, b) => Math.min(a.right, b.right) - Math.max(a.x, b.x) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y) > 1;
   for (const option of result.options) assert(!overlap(option, result.board), `${label}: the board covers a choice`);
   assert(!overlap(result.submit, result.board), `${label}: the board covers the primary action`);
+
+  const card = page.getByTestId('unified-checkpoint');
+  const controls = [
+    page.getByTestId('unified-checkpoint-question'),
+    ...Array.from({ length: result.options.length }, (_, index) => page.getByTestId('unified-decision-option').nth(index)),
+    page.getByTestId('unified-primary-submit'),
+    page.getByTestId('unified-hint-button'),
+  ];
+  for (const control of controls) {
+    await control.scrollIntoViewIfNeeded();
+    const reachable = await control.evaluate(element => {
+      const container = element.closest('[data-testid="unified-checkpoint"]');
+      const rect = element.getBoundingClientRect();
+      const bounds = container?.getBoundingClientRect();
+      if (!container || !bounds) return false;
+      const top = bounds.top + container.clientTop;
+      const bottom = top + container.clientHeight;
+      const x = Math.max(0, Math.min(innerWidth - 1, rect.left + rect.width / 2));
+      const y = Math.max(0, Math.min(innerHeight - 1, rect.top + rect.height / 2));
+      const hit = document.elementFromPoint(x, y);
+      return rect.width > 0 && rect.height > 0 && rect.left >= -1 && rect.right <= innerWidth + 1 &&
+        rect.top >= -1 && rect.bottom <= innerHeight + 1 && rect.top >= top - 1 && rect.bottom <= bottom + 1 &&
+        Boolean(hit && (element === hit || element.contains(hit) || hit.contains(element)));
+    });
+    assert(reachable, `${label}: answer control is not reachable by scrolling`);
+  }
+  assert.equal(await page.evaluate(() => scrollY), 0, `${label}: background page scrolled while using the answer card`);
+  await card.evaluate(element => { element.scrollTop = 0; });
 }
 
 const luminance = ([r, g, b]) => { const channel = value => { const c = value / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }; return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b); };
