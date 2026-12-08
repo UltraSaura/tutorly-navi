@@ -48,6 +48,9 @@ export function functionDemonstrationSteps(target: { m: number; b: number }): Ma
 export function LinearFunctionActivity({ spec, progress, onProgressChange, onComplete }: Props) {
   const [mode, setMode] = useState<Mode>('demonstration');
   const p = progress ?? initialActivityProgress();
+  const [prediction,setPrediction]=useState<string | null>(null);
+  const [predictionResult,setPredictionResult]=useState<string | null>(null);
+  const [predictionApplied,setPredictionApplied]=useState(false);
   const evidence = learningEvidence(p);
   const a = p.slope ?? 0, b = p.intercept ?? 0;
   const tableValues = [-2, -1, 0, 1, 2].map(x => ({ x, y: a * x + b }));
@@ -104,6 +107,9 @@ export function LinearFunctionActivity({ spec, progress, onProgressChange, onCom
     setMode('challenge');
     if (!evidence.disclosedItems.includes('affine-base')) update({ learningEvidence: { ...evidence, disclosedItems: [...evidence.disclosedItems, 'affine-base'] } });
   };
+  const predictionDelta = a < 3 ? 1 : -1;
+  const predictionQuestion = predictionDelta > 0 ? 'Si a augmente de 1, que devient f(1) lorsque b reste fixe ?' : 'Si a diminue de 1, que devient f(1) lorsque b reste fixe ?';
+  const resetPrediction = () => { setPrediction(null); setPredictionResult(null); setPredictionApplied(false); };
   const controls = <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
     {([['Coefficient directeur a', a, 'a'], ['Ordonnée à l’origine b', b, 'b']] as const).map(([label, value, key]) => <div key={key} className="rounded-xl border border-slate-200 p-3">
       <p className="mb-2 text-center font-semibold">{label} : {value}</p>
@@ -143,6 +149,10 @@ export function LinearFunctionActivity({ spec, progress, onProgressChange, onCom
       <p data-testid="live-equation" className="rounded-xl bg-slate-50 p-3 text-center text-xl font-bold" aria-live="polite">Ta fonction affine : f(x) = {a}x {signed(b)}</p>
       <div className="overflow-x-auto rounded-xl border" data-testid="function-value-table"><table className="w-full text-center text-sm"><caption className="p-2 font-semibold">Table de valeurs synchronisée avec la droite</caption><tbody><tr><th scope="row" className="p-2">x</th>{tableValues.map(value => <td className="p-2" key={value.x}>{value.x}</td>)}</tr><tr><th scope="row" className="p-2">f(x)</th>{tableValues.map(value => <td className="p-2" key={value.x}>{value.y}</td>)}</tr></tbody></table></div>
       {spec.comparisonLine && <p className="rounded-lg bg-violet-50 p-3 text-sm" data-testid="function-intersection">Deuxième droite : g(x) = {spec.comparisonLine.m}x {signed(spec.comparisonLine.b)}. {a === spec.comparisonLine.m ? (b === spec.comparisonLine.b ? 'Les droites sont confondues : elles ont tous leurs points en commun.' : 'Les droites sont parallèles : elles ne se coupent pas.') : crossing && Math.abs(crossing.x) <= 5 && Math.abs(crossing.y) <= 5 ? `Intersection visible en (${Number.isInteger(crossing.x) ? crossing.x : crossing.x.toFixed(2)} ; ${Number.isInteger(crossing.y) ? crossing.y : crossing.y.toFixed(2)}).` : 'Le point d’intersection se trouve hors de la fenêtre affichée.'}</p>}
+      {mode === 'exploration' && !p.completed && p.phase === 0 && <section className="space-y-3 rounded-xl border border-teal-200 bg-teal-50 p-3" data-testid="affine-prediction">
+        <p className="font-bold">Prédis avant de manipuler</p>
+        {!predictionApplied ? <><p>{predictionQuestion}</p><div className="flex flex-wrap gap-2">{['Augmente de 1','Diminue de 1','Ne change pas'].map(option=><button type="button" key={option} className={control} aria-pressed={prediction===option} onClick={()=>{setPrediction(option);setPredictionResult(null);}}>{option}</button>)}</div><button type="button" className={control} disabled={!prediction} onClick={()=>{const correct=prediction===(predictionDelta>0?'Augmente de 1':'Diminue de 1');setPredictionResult(correct?'Exact ! Compare maintenant la droite et le tableau.':'Regarde f(1) = a + b : seul a change. Observe la variation.');setPredictionApplied(true);update({slope:a+predictionDelta,intercept:b,correct:null,feedback:'',learningEvidence:{...evidence,exposure:true,assisted:true}});}}>Vérifier ma prédiction et observer</button></>:<><p role="status">{predictionResult}</p><p>Le point à x = 0 reste à la même hauteur. Compare la valeur en x = 1 avant et après le changement.</p><button type="button" className={control} onClick={resetPrediction}>Nouvelle prédiction</button></>}
+      </section>}
       {controls}
       {mode === 'exploration' && <button type="button" className="min-h-11 rounded-xl bg-teal-600 px-5 py-3 font-bold text-white" onClick={enterChallenge}>Passer au défi</button>}
       {mode === 'challenge' && !p.completed && (p.phase === 0 || p.phase === 3) && <div className="flex flex-wrap gap-2">
