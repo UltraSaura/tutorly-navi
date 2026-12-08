@@ -284,12 +284,12 @@ export interface DecisionDialogue {
 export function startColumnDecision(step: MultiplicationDigitStep, multiplicandLength: number): DecisionDialogue {
   const highest = placeName(multiplicandLength - 1);
   return {
-    situation: `Le ${step.multiplierDigit} du bas doit multiplier chaque chiffre du nombre du haut. Observe les colonnes du calcul posé.`,
+    situation: `Le ${step.multiplierDigit} du bas multiplie chaque chiffre du haut. Observe les colonnes.`,
     question: 'Par quelle colonne dois-tu commencer ?',
     correct: { id: 'units', label: 'Les unités.' },
     distractors: [
       { id: 'highest', label: `Les ${highest}.`, reconsider: 'Imagine qu’une colonne donne une retenue : vers quelle colonne part-elle ? Cette colonne doit être calculée après.' },
-      { id: 'any', label: 'Peu importe.', reconsider: 'L’ordre compte : une retenue doit pouvoir rejoindre une colonne qui n’est pas encore calculée.' },
+      { id: 'any', label: 'Peu importe.', reconsider: 'L’ordre compte : une retenue va dans une colonne encore à calculer.' },
     ],
     hints: ['Une retenue se reporte toujours vers la colonne de gauche.', 'La colonne qui reçoit une retenue doit être calculée après celle qui la donne.', 'Cherche la colonne qui ne peut recevoir aucune retenue.'],
     success: 'Exact ! On commence par les unités, à droite.',
