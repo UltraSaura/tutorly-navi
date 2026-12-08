@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { initialActivityProgress, learningEvidence, type ActivityProgress, type InteractiveActivitySpec } from './activityContract';
 import { graphToPixel } from './math';
 import { quadraticExpression, quadraticRoots, quadraticValue } from './quadraticFunction';
@@ -7,6 +8,9 @@ const control='min-h-11 rounded-xl border border-slate-300 bg-white px-3 py-2 fo
 const PARAMETERS=(value:{a:number;h:number;k:number})=>[value.a,value.h,value.k];
 
 export function QuadraticFunctionActivity({spec,progress,onProgressChange,onComplete}:Props){
+  const [predictionOpen,setPredictionOpen]=useState(false);
+  const [prediction,setPrediction]=useState('');
+  const [observation,setObservation]=useState<{before:number;after:number;correct:boolean}|null>(null);
   const p=progress??initialActivityProgress();const evidence=learningEvidence(p);const current={a:p.slope??1,h:p.x,k:p.y};const target=spec.target as { a: number; h: number; k: number };
   const set=(key:'a'|'h'|'k',value:number)=>{if(p.completed)return;const next={...current,[key]:value};onProgressChange({...p,slope:next.a,x:next.h,y:next.k,correct:null,feedback:''});};
   const matches=PARAMETERS(current).every((value,index)=>value===PARAMETERS(target)[index]);
@@ -35,6 +39,12 @@ export function QuadraticFunctionActivity({spec,progress,onProgressChange,onComp
         {(['a','h','k'] as const).map(key=><div key={key} className="flex items-center justify-between gap-2 rounded-lg bg-white p-2"><span className="font-bold">{key==='a'?'Ouverture a':key==='h'?'Sommet h':'Sommet k'} : <output data-testid={`quadratic-${key}-value`}>{current[key]}</output></span><div className="flex gap-2"><button className={control} disabled={(key==='a'?current.a===-2:current[key]<=-4)||p.completed} onClick={()=>change(key,-1)} aria-label={`Diminuer ${key}`}>−</button><button className={control} disabled={(key==='a'?current.a===2:current[key]>=4)||p.completed} onClick={()=>change(key,1)} aria-label={`Augmenter ${key}`}>+</button></div></div>)}
       </div>
     </div>
+    {!p.completed&&<section className="space-y-3 rounded-xl border border-teal-200 bg-teal-50 p-3" data-testid="quadratic-prediction">
+      <button type="button" className={control} aria-expanded={predictionOpen} onClick={()=>setPredictionOpen(v=>!v)}>{predictionOpen?'Masquer l’exploration':'Prédire le déplacement du sommet'}</button>
+      {predictionOpen&&(!observation?<><p>Si h {current.h<4?'augmente':'diminue'} de 1 et que a et k restent fixes, dans quelle direction se déplace le sommet ?</p>
+        <div className="flex flex-wrap gap-2">{['Vers la droite','Vers la gauche','Vers le haut','Ne bouge pas'].map(option=><button type="button" key={option} className={control} aria-pressed={prediction===option} onClick={()=>setPrediction(option)}>{option}</button>)}</div>
+        <button type="button" className={control} disabled={!prediction} onClick={()=>{const delta=current.h<4?1:-1;const next=current.h+delta;setObservation({before:current.h,after:next,correct:prediction===(delta===1?'Vers la droite':'Vers la gauche')});onProgressChange({...p,x:next,correct:null,feedback:'',learningEvidence:{...evidence,exposure:true,assisted:true}});}}>Vérifier ma prédiction et observer</button></>:<><p role="status">{observation.correct?'Exact !':'Observe le déplacement horizontal.'} L’abscisse du sommet est passée de {observation.before} à {observation.after}. Son ordonnée n’a pas changé pendant cette transformation.</p><button type="button" className={control} onClick={()=>{setObservation(null);setPrediction('');}}>Nouvelle prédiction</button></>)}
+    </section>}
     {!p.completed?<div className="space-y-3"><p className="font-bold">Ajuste la courbe pour représenter <span data-testid="quadratic-target-expression">{quadraticExpression(target)}</span>, puis vérifie.</p><div className="flex flex-wrap gap-2"><button className="min-h-11 rounded-xl bg-teal-500 px-5 py-2 font-bold" onClick={attempt}>Vérifier la parabole</button><button className={control} disabled={p.phaseHints>=3} onClick={hint}>Indice {p.phaseHints}/3</button></div>{p.feedback&&<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm">{p.feedback}</p>}</div>:<section className="rounded-xl border border-emerald-200 bg-emerald-50 p-4" data-testid="quadratic-function-complete"><p className="font-bold">Sommet : ({target.h} ; {target.k}).</p><p className="mt-1 text-sm">Racines réelles : {quadraticRoots(target).map(value=>Number.isInteger(value)?value:value.toFixed(2)).join(' ; ')||'aucune'}.</p></section>}
   </div>;
 }
