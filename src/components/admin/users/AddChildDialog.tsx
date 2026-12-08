@@ -112,7 +112,7 @@ export const AddChildDialog = ({
     } catch (error) {
       if (error instanceof z.ZodError) {
         // Show validation errors
-        error.errors.forEach(err => {
+        error.issues.forEach(err => {
           toast.error(`${err.path.join('.')}: ${err.message}`);
         });
       } else {
