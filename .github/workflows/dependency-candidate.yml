@@ -40,6 +40,9 @@ jobs:
       - name: Build
         if: always()
         run: npm run build
-      - name: Security audit
+      - name: Production security audit
         if: always()
         run: npm audit --omit=dev
+      - name: Report development dependency audit
+        if: always()
+        run: npm audit --audit-level=high
