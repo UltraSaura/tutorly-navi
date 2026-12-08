@@ -785,6 +785,31 @@
   }
 }
 
+/* Compact decision controls on narrow Tutor sheets without reducing touch targets.
+   Preserve the full teacher sentence, board, choices and primary action. */
+@media (max-width: 480px) and (max-height: 760px) {
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-checkpoint {
+    padding-block: 4px;
+  }
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-checkpoint form {
+    margin-top: 4px;
+    gap: 4px;
+  }
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-decision-options {
+    gap: 3px;
+  }
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-decision-options label:not([data-tried="true"]) {
+    min-height: 40px;
+    padding-block: 2px;
+  }
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-checkpoint > div[aria-live="polite"]:not(:has([data-testid="unified-feedback"])) {
+    padding: 0;
+  }
+  [data-testid="unified-explain-tutor-session"][data-decision="true"] .unified-checkpoint-actions {
+    padding-top: 0;
+  }
+}
+
 /* Addition of the lines: the lines, the carries and the result are the whole
    context of the decision. On phones the empty carry row and the repeated
    calculation line give their height to the choices; on short phones the two
