@@ -78,7 +78,7 @@ export type LessonLevelV21 = {
   objective_ids: string[];
   lesson: {
     lesson_goal: string; success_criteria: string[]; prerequisites: LessonPrerequisite[];
-    sequence: LessonBlock[]; misconceptions: Array<Record<string, unknown>>;
+    sequence: LessonBlock[]; misconceptions: LessonV2['misconceptions'];
     mastery: { skills: string[]; threshold: number };
   };
 };
