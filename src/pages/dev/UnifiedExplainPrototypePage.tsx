@@ -864,7 +864,10 @@ export function UnifiedExplainSessionCore({ initialExpression = '33 × 4', stude
             {originalFeedback && <p className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-200" data-testid="original-homework-remediation">{originalFeedback}</p>}
             {pendingMultiplicationCheckpoint && attempts > 0 && feedback && !isCorrectFeedback(feedback) && !demonstrationRevealed && <div key={pendingMultiplicationCheckpoint.id} className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-200" data-testid="unified-concept-remediation" role="status">
               <p className="font-semibold text-teal-800 dark:text-teal-200 [@media(max-width:480px)_and_(max-height:680px)]:sr-only">Comprenons ensemble</p>
-              <p>{multiplicationRemediation(pendingMultiplicationCheckpoint, lastIncorrectResponse?.checkpointId === pendingMultiplicationCheckpoint.id ? lastIncorrectResponse.answer : '')}</p>
+              {pendingMultiplicationCheckpoint.kind === 'decision' ? <details className="unified-decision-concept-remediation">
+                <summary className="cursor-pointer font-medium text-teal-800 dark:text-teal-200">Pourquoi ?</summary>
+                <p className="mt-1">{multiplicationRemediation(pendingMultiplicationCheckpoint, lastIncorrectResponse?.checkpointId === pendingMultiplicationCheckpoint.id ? lastIncorrectResponse.answer : '')}</p>
+              </details> : <p>{multiplicationRemediation(pendingMultiplicationCheckpoint, lastIncorrectResponse?.checkpointId === pendingMultiplicationCheckpoint.id ? lastIncorrectResponse.answer : '')}</p>}
             </div>}
             {!pendingMultiplicationCheckpoint && authoredEvent?.visualAid && <p className="mt-1 text-sm leading-5 text-slate-700 dark:text-slate-300" data-testid="authored-visual-aid">{authoredEvent.visualAid.description}</p>}
           </div>
