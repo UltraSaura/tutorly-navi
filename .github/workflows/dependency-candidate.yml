@@ -1,0 +1,40 @@
+name: Dependency security candidate
+on:
+  push:
+    branches: [integration/stuwy-interactive-lessons]
+    paths: ['.github/workflows/dependency-candidate.yml']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve production security upgrades using npm
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-exact zod@4.6.7 mathlive@0.111.4
+          npm audit fix --package-lock-only --ignore-scripts || true
+      - name: Archive resolved manifest and lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-candidate
+          path: |
+            package.json
+            package-lock.json
+      - name: Verify install
+        run: npm ci
+      - name: Verify TypeScript
+        run: npx tsc --noEmit -p tsconfig.app.json
+      - name: Regression tests
+        if: always()
+        run: npx vitest run
+      - name: Build
+        if: always()
+        run: npm run build
+      - name: Security audit
+        if: always()
+        run: npm audit --omit=dev
