@@ -28,7 +28,7 @@
     "smoke:dnb-annales": "node --experimental-strip-types exam-import/scripts/smoke-dnb-annales.ts",
     "recrop:assets": "node --experimental-strip-types exam-import/scripts/recrop-assets.ts",
     "generate:assets": "node --experimental-strip-types exam-import/scripts/generate-assets.ts",
-    "copy:mathlive": "mkdir -p public/mathlive/fonts public/mathlive/sounds && cp -R node_modules/mathlive/dist/fonts/* public/mathlive/fonts/ && cp -R node_modules/mathlive/dist/sounds/* public/mathlive/sounds/ && cp node_modules/mathlive/dist/mathlive-static.css public/mathlive/mathlive-static.css && cp node_modules/mathlive/dist/mathlive-fonts.css public/mathlive/mathlive-fonts.css",
+    "copy:mathlive": "node scripts/copy-mathlive-assets.mjs",
     "postinstall": "npm run copy:mathlive",
     "test": "vitest",
     "import:teaching-artifacts": "vite-node scripts/import-unified-teaching-artifacts.ts"
