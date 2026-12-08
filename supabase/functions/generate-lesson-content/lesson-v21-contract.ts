@@ -61,14 +61,26 @@ export function validateLessonV21(value: unknown, _options?: { prerequisiteForma
       case 'interactive_activity': {
         const parsed = InteractiveActivitySchema.safeParse(v.activity);
         if (!parsed.success) {
-          const flatten = (error: typeof parsed.error): Array<{ path: Array<string | number>; message: string; code: string }> => error.issues.flatMap((issue) => {
-            if (issue.code === 'invalid_union') return issue.unionErrors.flatMap(flatten);
-            return [{ path: issue.path, message: issue.message, code: issue.code }];
+          type ValidationIssue = { path: readonly PropertyKey[]; message: string; code: string; unionErrors?: readonly { issues: readonly ValidationIssue[] }[]; errors?: readonly (readonly ValidationIssue[])[] };
+          type FlatIssue = { path: Array<string | number>; message: string; code: string };
+          const branches = (issue: ValidationIssue): readonly (readonly ValidationIssue[])[] =>
+            issue.unionErrors?.map(error => error.issues) ?? issue.errors ?? [];
+          const normalize = (issue: ValidationIssue): FlatIssue => ({
+            path: issue.path.map(part => typeof part === 'symbol' ? String(part) : part),
+            message: issue.message,
+            code: issue.code,
           });
-          const selected = parsed.error.issues.flatMap((issue) => {
-            if (issue.code !== 'invalid_union') return [{ path: issue.path, message: issue.message }];
-            const candidates = issue.unionErrors.map(flatten);
-            const matchingKind = candidates.filter((candidate) => !candidate.some((entry) => entry.path[0] === 'kind' && entry.code === 'invalid_literal'));
+          const flatten = (issues: readonly ValidationIssue[]): FlatIssue[] => issues.flatMap(issue => {
+            const nested = branches(issue);
+            return issue.code === 'invalid_union' && nested.length
+              ? nested.flatMap(flatten)
+              : [normalize(issue)];
+          });
+          const selected = (parsed.error.issues as readonly ValidationIssue[]).flatMap(issue => {
+            if (issue.code !== 'invalid_union') return [normalize(issue)];
+            const candidates = branches(issue).map(flatten);
+            const matchingKind = candidates.filter(candidate => !candidate.some(entry =>
+              entry.path[0] === 'kind' && (entry.code === 'invalid_literal' || entry.code === 'invalid_value')));
             if (matchingKind.length === 0) return [{ path: ['kind'], message: 'Unsupported interactive activity kind' }];
             return matchingKind.sort((left, right) => left.length - right.length)[0].map(({ path: issuePath, message }) => ({ path: issuePath, message }));
           });
