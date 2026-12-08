@@ -25,9 +25,14 @@ jobs:
           path: |
             package.json
             package-lock.json
-      - name: Verify install
-        run: npm ci
+      - name: Verify install and local MathLive assets
+        run: |
+          npm ci
+          test -s public/mathlive/mathlive-static.css
+          test -s public/mathlive/mathlive-fonts.css
+          test -n "$(find public/mathlive/fonts -type f -print -quit)"
       - name: Verify TypeScript
+        if: always()
         run: npx tsc --noEmit -p tsconfig.app.json
       - name: Regression tests
         if: always()
