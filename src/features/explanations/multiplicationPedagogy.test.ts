@@ -92,3 +92,20 @@ describe('natural multiplication teaching', () => {
     expect(originalMultiplicationFeedback('33 × 1', '33')).toBeUndefined();
   });
 });
+
+describe('explain the actual multiplier value after an incorrect row decision', () => {
+  it('explains why the second line of 33 × 43 starts in the tens column', () => {
+    const checkpoint = buildMultiplicationCheckpoints(buildMultiplicationEngine(33, 43), 'intensive').find(c => c.target === 'decision-row-shift')!;
+    expect(checkpoint.dialogue?.situation).toContain('il vaut 40');
+    const text = multiplicationRemediation(checkpoint, 'unshifted-row');
+    expect(text).toContain('40 (4 × 10)');
+    expect(text).toContain('un zéro à droite, sous les unités');
+    expect(text).not.toContain('1320');
+    expect(multiplicationRemediation(checkpoint, 'same-row')).toContain('Il faut une nouvelle ligne');
+  });
+  it('explains hundreds using the actual digit and two zeros', () => {
+    const checkpoint = buildMultiplicationCheckpoints(buildMultiplicationEngine(23, 243), 'intensive').find(c => c.target === 'decision-row-shift' && c.digitStep?.row === 2)!;
+    expect(multiplicationRemediation(checkpoint, 'unshifted-row')).toContain('200 (2 × 100)');
+    expect(multiplicationRemediation(checkpoint, 'unshifted-row')).toContain('2 zéros à droite');
+  });
+});
