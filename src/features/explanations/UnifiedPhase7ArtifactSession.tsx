@@ -1,3 +1,4 @@
+import { graphConceptSupport } from './adaptiveGraphPedagogy';
 import { algebraConceptSupport } from './adaptiveAlgebraPedagogy';
 import { resolveAdaptiveTeachingPolicy } from './adaptiveTeachingPolicy';
 import { useEffect, useMemo, useState } from 'react';
@@ -54,7 +55,7 @@ export function UnifiedPhase7ArtifactSession({ initialExpression='', studentCont
   const kind=activity.kind;
   const mode='mode' in activity && typeof activity.mode==='string'?activity.mode:undefined;
   const approach=resolveAdaptiveTeachingPolicy(studentContext??{},progress.correct===false?'intensive':'guided').approach;
-  const concept=french?algebraConceptSupport(kind,mode,approach):null;
+  const concept=french?(algebraConceptSupport(kind,mode,approach)??graphConceptSupport(kind,approach)):null;
   return <main className="min-h-screen bg-[#F7F8FC] px-4 pb-20 pt-6 text-[#17213C]" data-testid="unified-phase7-artifact-session">
     <div className="mx-auto max-w-5xl space-y-4">
       <header><p className="text-sm font-bold text-teal-700">Stuwy Explain · {artifact.canonicalExample.family}</p><h1 className="mt-1 text-2xl font-extrabold">{activity.title}</h1><p className="mt-2 text-sm">{french?'Exemple pédagogique différent :':'A different teaching example:'} <strong>{artifact.canonicalExample.expression}</strong></p></header>
