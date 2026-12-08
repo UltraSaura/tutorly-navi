@@ -57,6 +57,11 @@ try {
         await page.getByTestId('unified-intro-continue').waitFor();
         const introduction = await page.getByTestId('unified-teacher-text').innerText();
         assert.match(introduction, /multiplier|multiplication/i);
+        assert.doesNotMatch(introduction, /distributivité/i, 'remedial narration must not assume technical vocabulary');
+        const concept = page.getByTestId('multiplication-concept-visual');
+        await concept.waitFor();
+        assert.equal(await concept.getByTestId('multiplication-concept-group').count(), 4);
+        assert.equal(await concept.getByTestId('multiplication-place-parts').innerText(), '33 = 30 + 3');
         await page.waitForTimeout(1200);
         assert.equal(await page.getByTestId('unified-teacher-text').innerText(), introduction, 'the introduction does not advance on a timer');
         await page.getByTestId('unified-intro-continue').click();

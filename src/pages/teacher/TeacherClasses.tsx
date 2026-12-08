@@ -1,16 +1,20 @@
+import { useState } from 'react';
+import CreateClassForm from '@/components/teacher/CreateClassForm';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { useTeacherClasses } from '@/hooks/useTeacherClasses';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Plus, Users } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageMeta } from '@/components/seo/PageMeta';
 
 export default function TeacherClasses() {
   const ui = useInterfaceTranslation();
-  const { data: classes = [], isLoading } = useTeacherClasses();
-  const navigate = useNavigate();
+  const { data, isLoading, isError, refetch } = useTeacherClasses();
+  const classes = data?.classes ?? [];
+  const [search] = useSearchParams();
+  const [creating, setCreating] = useState(() => search.get('create') === '1');
 
   if (isLoading) {
     return (
@@ -26,27 +30,31 @@ export default function TeacherClasses() {
   return (
     <div className="space-y-6">
       <PageMeta title={ui("Classes")} description={ui("Manage your classes and enrolled students on Stuwy.")} />
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold">{ui("My Classes")}</h1>
           <p className="text-muted-foreground">{ui("Manage and view all your classes")}</p>
         </div>
-        <Button>
+        <Button onClick={() => setCreating(true)} disabled={creating}>
           <Plus className="w-4 h-4 mr-2" />
           {ui("New Class")}
         </Button>
       </div>
 
+      {creating && <CreateClassForm onCancel={() => setCreating(false)} />}
+      {isError && (
+        <div role="alert" className="space-y-2">
+          <p>{ui('Classes could not be loaded.')}</p>
+          <Button variant="outline" onClick={() => void refetch()}>{ui('Retry')}</Button>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {classes.map(cls => (
-          <Card 
-            key={cls.id}
-            className="cursor-pointer hover:shadow-lg transition-shadow"
-            onClick={() => navigate(`/teacher/classes/${cls.id}`)}
-          >
+          <Card key={cls.id} className="relative hover:shadow-lg transition-shadow">
             <CardHeader>
               <CardTitle className="flex items-center justify-between">
-                <span>{cls.name}</span>
+                <Link className="after:absolute after:inset-0 hover:underline" to={`/teacher/classes/${cls.id}`}>{cls.name}</Link>
                 <Users className="w-5 h-5 text-muted-foreground" />
               </CardTitle>
             </CardHeader>
@@ -68,13 +76,13 @@ export default function TeacherClasses() {
         ))}
       </div>
 
-      {classes.length === 0 && (
+      {!isError && !creating && classes.length === 0 && (
         <Card>
           <CardContent className="p-12 text-center">
             <Users className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
             <h3 className="text-lg font-semibold mb-2">{ui("No classes yet")}</h3>
             <p className="text-muted-foreground mb-4">{ui("Create your first class to get started")}</p>
-            <Button>
+            <Button onClick={() => setCreating(true)} disabled={creating}>
               <Plus className="w-4 h-4 mr-2" />
               {ui("Create Class")}
             </Button>

@@ -5,6 +5,7 @@ on:
     branches:
       - feature/explanation-v2-interactive-math
       - integration/stuwy-interactive-lessons
+      - beta/private-beta-readiness
   pull_request:
     branches:
       - parent
@@ -77,6 +78,60 @@ jobs:
           node qa/unified-phase7-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
           node qa/unified-geometry-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
           node qa/unified-geometry-library-postgres-acceptance.mjs | psql -h localhost -U postgres -d stuwy_test -v ON_ERROR_STOP=1
+  beta-dependency-audit:
+    if: github.ref == 'refs/heads/beta/private-beta-readiness' || github.ref == 'refs/heads/integration/stuwy-interactive-lessons'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit locked production dependencies
+        run: |
+          mkdir -p qa/audit
+          npm audit --omit=dev --json > qa/audit/production.json || status=$?
+          node -e 'const a=require("./qa/audit/production.json"); if(a.error || !a.metadata) throw Error(JSON.stringify(a.error || "missing audit metadata")); console.log(JSON.stringify({metadata:a.metadata,vulnerabilities:a.vulnerabilities},null,2))'
+          exit ${status:-0}
+      - name: Audit full dependency tree
+        if: always()
+        run: |
+          mkdir -p qa/audit
+          npm audit --json > qa/audit/full.json || status=$?
+          node -e 'const a=require("./qa/audit/full.json"); if(a.error || !a.metadata) throw Error(JSON.stringify(a.error || "missing audit metadata")); console.log(JSON.stringify({metadata:a.metadata,vulnerabilities:a.vulnerabilities},null,2))'
+          exit ${status:-0}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: beta-dependency-audit
+          path: qa/audit/
+          if-no-files-found: error
+          retention-days: 14
+
+  teacher-homework-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: stuwy_teacher_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d stuwy_teacher_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify teacher classes, invitations, homework and account isolation
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d stuwy_teacher_test -v ON_ERROR_STOP=1 -f supabase/tests/teacher-homework.sql
+
   unit-and-build:
     runs-on: ubuntu-latest
     timeout-minutes: 20

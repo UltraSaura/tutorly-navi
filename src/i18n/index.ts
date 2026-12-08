@@ -11,7 +11,7 @@ void i18n.use(LanguageDetector).use(initReactI18next).init({
   ns: ['common', 'interface'],
   defaultNS: 'common',
   keySeparator: false,
-  initImmediate: false,
+  initAsync: false,
   detection: {
     order: ['localStorage', 'navigator', 'htmlTag'],
     lookupLocalStorage: 'lang',

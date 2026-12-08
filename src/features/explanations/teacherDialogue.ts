@@ -74,13 +74,14 @@ export interface MultiplicationDialogueContext {
 
 /** Teacher sentence that points at the active column before the learner acts. Never contains a result. */
 export function multiplicationLead(step: MultiplicationDigitStep, context: MultiplicationDialogueContext): string {
-  const reminder = step.incomingCarry > 0 && !context.neutral ? ' N’oublie pas la retenue.' : '';
-  if (step.multiplicandColumn === 0) {
-    if (step.row === 0) return 'On commence par les unités, à droite.';
-    return `On multiplie maintenant par le chiffre des ${placeName(step.row)} : ${step.multiplierDigit}. On repart des unités, à droite.`;
-  }
-  const opening = context.multiRow && step.row > 0 ? `Toujours avec ${step.multiplierDigit}, passons` : 'Passons';
-  return `${opening} aux ${placeName(step.multiplicandColumn)}.${reminder}`;
+  const top = step.multiplicandDigit;
+  const bottom = step.multiplierDigit;
+  const place = placeName(step.multiplicandColumn);
+  const bottomLocation = context.multiRow ? `le ${bottom} des ${placeName(step.row)} du bas` : `le ${bottom} du bas`;
+  const opening = step.multiplicandColumn === 0
+    ? `Commençons par les unités : multiplie le ${top} en haut à droite par ${bottomLocation}.`
+    : `Passe aux ${place}, une colonne à gauche : multiplie le ${top} du haut par ${bottomLocation}.`;
+  return opening + (step.incomingCarry > 0 && !context.neutral ? ` Ajoute ensuite la retenue ${step.incomingCarry}.` : '');
 }
 
 /** The exact action expected from the learner for this column. */
@@ -283,7 +284,7 @@ export interface DecisionDialogue {
 export function startColumnDecision(step: MultiplicationDigitStep, multiplicandLength: number): DecisionDialogue {
   const highest = placeName(multiplicandLength - 1);
   return {
-    situation: 'Voici le calcul posé. Regarde bien ses colonnes.',
+    situation: `Le ${step.multiplierDigit} du bas doit multiplier chaque chiffre du nombre du haut. Observe les colonnes du calcul posé.`,
     question: 'Par quelle colonne dois-tu commencer ?',
     correct: { id: 'units', label: 'Les unités.' },
     distractors: [
@@ -292,7 +293,7 @@ export function startColumnDecision(step: MultiplicationDigitStep, multiplicandL
     ],
     hints: ['Une retenue se reporte toujours vers la colonne de gauche.', 'La colonne qui reçoit une retenue doit être calculée après celle qui la donne.', 'Cherche la colonne qui ne peut recevoir aucune retenue.'],
     success: 'Exact ! On commence par les unités, à droite.',
-    afterLine: `Je surligne la colonne des unités : ${step.multiplicandDigit} et ${step.multiplierDigit}.`,
+    afterLine: `Repère le ${step.multiplicandDigit} en haut à droite et le ${step.multiplierDigit} du bas : ce sont les deux chiffres à multiplier.`,
     demonstration: 'Regardons ensemble : les retenues partent vers la gauche. On commence donc par la colonne des unités, tout à droite.',
   };
 }
@@ -448,11 +449,11 @@ export function rowShiftDecision(step: MultiplicationDigitStep, multiplicand: nu
   const place = placeName(step.row);
   const zeros = step.row === 1 ? 'un zéro dans la colonne des unités' : `${step.row} zéros dans les colonnes de droite`;
   return {
-    situation: `On multiplie maintenant ${multiplicand} par le chiffre ${digit} du bas.`,
-    question: 'Où écris-tu ce nouveau produit ?',
+    situation: `Le chiffre ${digit} du bas : il vaut ${digit * 10 ** step.row}. On multiplie maintenant ${multiplicand} par ${digit * 10 ** step.row}.`,
+    question: 'Où écris-tu le résultat de cette multiplication ?',
     correct: { id: 'shifted-row', label: `Sur une nouvelle ligne, à partir de la colonne des ${place}.` },
     distractors: [
-      { id: 'unshifted-row', label: 'Sur une nouvelle ligne, à partir de la colonne des unités.', reconsider: `Regarde où se trouve le chiffre ${digit} dans le nombre du bas. Que compte-t-il ?` },
+      { id: 'unshifted-row', label: 'Sur une nouvelle ligne, à partir de la colonne des unités.', reconsider: `Le ${digit} du bas représente ${digit * 10 ** step.row}, pas ${digit} unités. Pense à la valeur de ce chiffre.` },
       { id: 'same-row', label: 'Sur la ligne déjà écrite, à la suite de ses chiffres.', reconsider: 'La ligne déjà écrite est le produit d’un autre chiffre du bas. Peut-on mélanger deux produits sur une seule ligne ?' },
       { id: 'over-shifted', label: `Sur une nouvelle ligne, à partir de la colonne des ${placeName(step.row + 1)}.`, reconsider: `Regarde la colonne du chiffre ${digit} dans le nombre du bas : quel est son rang ?` },
     ],

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActiveFamilyProfile } from './familyApi';
 
 const state = vi.hoisted(() => ({
-  path: '/chat', isFamily: true, isLegacyGuardian: false, profile: null as ActiveFamilyProfile, loading: false, busy: false,
+  path: '/chat', hash: '', returnTo: null as string | null, isFamily: true, isLegacyGuardian: false, profile: null as ActiveFamilyProfile, loading: false, busy: false,
   children: [
     { id: 'a', learnerId: 'learner-a', firstName: 'Alice', grade: 'CM1', avatarUrl: null, available: true },
     { id: 'b', learnerId: 'learner-b', firstName: 'Benoît', grade: 'CM2', avatarUrl: null, available: false },
@@ -27,16 +27,16 @@ vi.mock('@/i18n/useInterfaceTranslation', () => ({ useInterfaceTranslation: () =
 }[key] ?? key) }));
 vi.mock('react-i18next', () => ({ initReactI18next: { type: '3rdParty', init: () => {} }, useTranslation: () => ({ t: (key: string) => ({ 'nav.account': 'Account', 'nav.language': 'Language' }[key] ?? key) }) }));
 vi.mock('react-router-dom', () => ({
-  useLocation: () => ({ pathname: state.path, state: null }), useNavigate: () => vi.fn(),
+  useLocation: () => ({ pathname: state.path, hash: state.hash, state: state.returnTo ? { returnTo: state.returnTo } : null }), useNavigate: () => vi.fn(),
   NavLink: ({ to, children, ...props }: { to: string; children: React.ReactNode }) => <a href={to} {...props}>{children}</a>,
-  Navigate: ({ to }: { to: string }) => <span data-redirect={to} />,
+  Navigate: ({ to, state: routeState }: { to: string; state?: { returnTo: string } }) => <span data-redirect={to} data-return-to={routeState?.returnTo} />,
 }));
 import FamilyPage from '@/pages/FamilyPage';
 import { FamilyProfileMenu } from './FamilyProfileMenu';
 import AuthPage from '@/pages/AuthPage';
 import { FamilyRouteBoundary } from './FamilyRouteBoundary';
 
-beforeEach(() => { state.path = '/chat'; state.isFamily = true; state.isLegacyGuardian = false; state.profile = null; state.loading = false; state.busy = false; });
+beforeEach(() => { state.path = '/chat'; state.hash = ''; state.returnTo = null; state.isFamily = true; state.isLegacyGuardian = false; state.profile = null; state.loading = false; state.busy = false; });
 const screen = () => renderToStaticMarkup(<FamilyRouteBoundary><span>learner-screen</span></FamilyRouteBoundary>);
 describe('family navigation', () => {
   it('sends family login to the chooser', () => { expect(renderToStaticMarkup(<AuthPage />)).toContain('data-redirect="/family"'); });
@@ -46,6 +46,23 @@ describe('family navigation', () => {
   it('keeps a restored learner during ordinary navigation and refresh', () => { state.profile = { kind: 'child', familyAccountId: 'account', childId: 'a' }; expect(screen()).toContain('learner-screen'); });
   it('blocks child access to the parent portal', () => { state.profile = { kind: 'child', familyAccountId: 'account', childId: 'a' }; state.path = '/guardian/billing'; expect(screen()).toContain('data-redirect="/family"'); });
   it('allows the parent portal only in parent mode', () => { state.profile = { kind: 'parent', familyAccountId: 'account' }; state.path = '/guardian'; expect(screen()).toContain('learner-screen'); });
+  it('preserves a class invitation across sign-in and the profile chooser', () => {
+    const hash = '#0123456789abcdef0123456789abcdef0123';
+    state.returnTo = `/join-class${hash}`;
+    expect(renderToStaticMarkup(<AuthPage />)).toContain(`data-return-to="/join-class${hash}"`);
+    state.path = '/join-class';
+    state.hash = hash;
+    expect(screen()).toContain(`data-return-to="/join-class${hash}"`);
+  });
+  it('allows class join in parent and learner modes without allowing child access to the parent portal', () => {
+    state.path = '/join-class';
+    state.profile = { kind: 'parent', familyAccountId: 'account' };
+    expect(screen()).toContain('learner-screen');
+    state.profile = { kind: 'child', familyAccountId: 'account', childId: 'a' };
+    expect(screen()).toContain('learner-screen');
+    state.path = '/guardian';
+    expect(screen()).toContain('data-redirect="/family"');
+  });
   it('waits for an unfinished submission before leaving the active mode', () => { state.profile = { kind: 'child', familyAccountId: 'account', childId: 'a' }; state.path = '/family'; state.busy = true; expect(screen()).toContain('Attends la fin de l’envoi'); expect(screen()).not.toContain('learner-screen'); });
   it('shows linked child cards, names, levels and parent authorization actions', () => {
     state.path = '/family';
