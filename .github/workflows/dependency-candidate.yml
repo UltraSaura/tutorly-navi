@@ -31,7 +31,7 @@ jobs:
           test -s public/mathlive/mathlive-static.css
           test -s public/mathlive/mathlive-fonts.css
           test -n "$(find public/mathlive/fonts -type f -print -quit)"
-      - name: Verify TypeScript
+      - name: Verify TypeScript after lesson contract alignment
         if: always()
         run: npx tsc --noEmit -p tsconfig.app.json
       - name: Regression tests
