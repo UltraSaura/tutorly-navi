@@ -9,6 +9,10 @@ jobs:
   candidate:
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scope: [production, full-toolchain]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,10 +22,16 @@ jobs:
         run: |
           npm install --package-lock-only --ignore-scripts --save-exact zod@4.6.7 mathlive@0.111.4
           npm audit fix --package-lock-only --ignore-scripts || true
+      - name: Resolve development toolchain security upgrades
+        if: matrix.scope == 'full-toolchain'
+        run: |
+          npm install --package-lock-only --ignore-scripts --save-dev --save-exact vite@8.4.2 vitest@5.1.2 @vitejs/plugin-react-swc@latest vite-plugin-static-copy@latest
+          npm pkg set 'overrides.postcss-selector-parser=6.1.5' 'overrides.tar=>8.0.1'
+          npm install --package-lock-only --ignore-scripts
       - name: Archive resolved manifest and lockfile
         uses: actions/upload-artifact@v4
         with:
-          name: dependency-candidate
+          name: dependency-candidate-${{ matrix.scope }}
           path: |
             package.json
             package-lock.json
