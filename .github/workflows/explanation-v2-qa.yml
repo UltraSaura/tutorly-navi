@@ -1,4 +1,5 @@
 name: Explanation V2 isolated QA
+# Acceptance rerun on the integrated, verified dependency lockfile.
 
 on:
   push:
