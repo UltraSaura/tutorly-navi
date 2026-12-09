@@ -1,0 +1,57 @@
+name: Apply validated dependency artifact
+on:
+  push:
+    branches: [integration/stuwy-interactive-lessons]
+    paths: ['.github/workflows/apply-validated-dependencies.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm only the integration workflow changed since validation
+        run: |
+          git fetch origin 55af4beb8e14f57973148f56383d864d83451338
+          test "$(git diff --name-only 55af4beb8e14f57973148f56383d864d83451338 HEAD)" = '.github/workflows/apply-validated-dependencies.yml'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dependency-candidate-full-toolchain
+          run-id: 48193255635
+          github-token: ${{ github.token }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx tsc --noEmit -p tsconfig.app.json
+      - run: npx vitest run
+      - run: npm run build
+      - run: npm audit --omit=dev
+      - run: npm audit --audit-level=high
+  apply:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: dependency-candidate-full-toolchain
+          run-id: 48193255635
+          github-token: ${{ github.token }}
+      - name: Commit only validated dependency files to integration
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/integration/stuwy-interactive-lessons | cut -f1)" = "$GITHUB_SHA"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- package.json package-lock.json
+          test "$(git diff --cached --name-only)" = "$(printf 'package-lock.json\npackage.json')"
+          git commit -m "Apply verified production and development dependency security upgrades"
+          git push origin HEAD:refs/heads/integration/stuwy-interactive-lessons
+          git rev-parse HEAD
