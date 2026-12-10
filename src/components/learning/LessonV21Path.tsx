@@ -8,7 +8,7 @@ import { updateMasteryFromTaskResult } from '@/lib/mastery';
 import { MathText } from '@/components/math/MathText';
 
 type Props = { topicId: string; subjectId?: string | null; topicName: string; lesson: LessonV21; lessonVersionId?: string | null; levelLabelsOnly?: boolean; levelTopicIds?: string[] };
-const key = (topicId: string, learnerId?: string) => learnerStorageKey(`stuwy:v21-levels:${topicId}`, learnerId);
+const key = (topicId: string, learnerId?: string) => learnerStorageKey(`stuwy:v21-levels:v2:${topicId}`, learnerId);
 const positionKey = (topicId: string, learnerId?: string) => learnerStorageKey(`stuwy:v21-level-position:${topicId}`, learnerId);
 export const LESSON_LEVEL_LABELS = ['Découverte', 'Comprendre', "S’entraîner", 'Maîtriser'] as const;
 
@@ -35,14 +35,15 @@ export function LessonV21Path({ topicId, subjectId, topicName, lesson, lessonVer
     const nextIncomplete = lesson.levels.findIndex((level) => !((completed[level.id] ?? 0) >= (level.lesson.mastery.threshold ?? 0.8)));
     return nextIncomplete === -1 ? lesson.levels.length : nextIncomplete;
   }, [completed, lesson.levels]);
-  const persist = async (index: number, score: number) => {
+  const persist = async (index: number, score: number, threshold: number, independent: boolean) => {
     const level = lesson.levels[index];
     if (!level) return;
     const sourceTopicId = levelTopicIds?.[index] ?? topicId;
-    const next = { ...completed, [level.id]: Math.max(completed[level.id] ?? 0, score) };
+    const qualified = independent && score >= threshold;
+    const next = { ...completed, [level.id]: qualified ? score : 0 };
     setCompleted(next);
     try { localStorage.setItem(key(topicId, user?.id), JSON.stringify(next)); } catch { /* ignore */ }
-    if (user?.id) await Promise.all(level.objective_ids.map((objectiveId) => updateMasteryFromTaskResult({ studentId: user.id, topicId: sourceTopicId, objectiveId, scorePercent: Math.round(score * 100) })));
+    if (user?.id) await Promise.all(level.objective_ids.map((objectiveId) => updateMasteryFromTaskResult({ studentId: user.id, topicId: sourceTopicId, objectiveId, scorePercent: Math.round(score * 100), isIndependent: qualified, masteryThresholdPercent: Math.round(threshold * 100) })));
   };
   const rememberPosition = useCallback((index: number, position: number) => {
     const levelId = lesson.levels[index]?.id;
@@ -62,7 +63,7 @@ export function LessonV21Path({ topicId, subjectId, topicName, lesson, lessonVer
     const levelLabel = LESSON_LEVEL_LABELS[level.level_number - 1] ?? `Étape ${level.level_number}`;
     return <div className="fixed inset-0 z-[100] flex flex-col bg-background">
       <div className="flex items-center gap-3 border-b bg-white p-3"><button onClick={() => setSelected(null)} aria-label="Retour"><ArrowLeft className="h-5 w-5" /></button><div><p className="text-xs font-bold uppercase text-primary">Niveau {level.level_number} — {levelLabel}</p>{!levelLabelsOnly && <p className="font-bold"><MathText>{level.title}</MathText></p>}</div></div>
-      <div className="min-h-0 flex-1"><LessonV2Player topicId={levelTopicIds?.[selected] ?? topicId} subjectId={subjectId} topicName={topicName} lesson={{ ...level.lesson, version: '2.0' }} lessonVersionId={lessonVersionId} levelId={level.id} objectiveIds={level.objective_ids} resumeDbEnabled={Boolean(levelTopicIds?.[selected])} onMasteryResult={(score) => persist(selected, score)} onSequencePosition={handleSequencePosition} /></div>
+      <div className="min-h-0 flex-1"><LessonV2Player topicId={levelTopicIds?.[selected] ?? topicId} subjectId={subjectId} topicName={topicName} lesson={{ ...level.lesson, version: '2.0' }} lessonVersionId={lessonVersionId} levelId={level.id} objectiveIds={level.objective_ids} resumeDbEnabled={Boolean(levelTopicIds?.[selected])} onMasteryResult={(score, threshold, independent) => persist(selected, score, threshold, independent)} onSequencePosition={handleSequencePosition} /></div>
     </div>;
   }
 

@@ -4,6 +4,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useLearner } from '@/context/FamilyProfileContext';
 import { trackLearningInteraction } from '@/services/learningAnalytics';
 import { createLearningSessionId, recordLearningEvidence } from '@/services/learningEvidence';
+import { classifyLessonMastery } from '@/lib/lessonMasteryEvidence';
 import { useLessonResume, type LessonResumeCheckpoint } from '@/hooks/useLessonResume';
 import type { LessonBlock, LessonV2 } from '@/types/lesson-generator';
 import { PedagogicalVisual } from './PedagogicalVisual';
@@ -14,7 +15,7 @@ import { InteractiveActivityHost } from '@/features/explanation-v2/InteractiveAc
 import type { ActivityProgress } from '@/features/explanation-v2/activityContract';
 import { MathText, MathTextTree } from '@/components/math/MathText';
 
-type Props = { topicId: string; subjectId?: string | null; topicName: string; lesson: LessonV2; lessonVersionId?: string | null; levelId?: string | null; objectiveIds?: string[]; sessionId?: string; resumeDbEnabled?: boolean; onMasteryResult?: (score: number, threshold: number) => void; onSequencePosition?: (position: number) => void; readOnly?: boolean };
+type Props = { topicId: string; subjectId?: string | null; topicName: string; lesson: LessonV2; lessonVersionId?: string | null; levelId?: string | null; objectiveIds?: string[]; sessionId?: string; resumeDbEnabled?: boolean; onMasteryResult?: (score: number, threshold: number, independent: boolean) => void; onSequencePosition?: (position: number) => void; readOnly?: boolean };
 
 export function lessonPlayerSessionKey(topicId: string, lesson: LessonV2): string {
   return JSON.stringify({
@@ -200,7 +201,8 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
   const masteryQuestions = block?.type === 'mastery_check' ? block.questions : [];
   const [masteryAnswers, setMasteryAnswers] = useState<Record<string, string>>({});
   const [masteryResults, setMasteryResults] = useState<Record<string, boolean>>({});
-  const resumeVersionKey = useMemo(() => lessonPlayerSessionKey(topicId, lesson), [topicId, lesson]);
+  const [masteryRetries, setMasteryRetries] = useState<Record<string, number>>({});
+  const resumeVersionKey = useMemo(() => JSON.stringify({ schema: 2, key: lessonPlayerSessionKey(topicId, lesson) }), [topicId, lesson]);
   const resume = useLessonResume(topicId, user?.id, Math.max(0, lesson.sequence.length - 1), {
     keySuffix: `:${lessonVersionId ?? 'legacy'}:${levelId ?? 'lesson'}`,
     versionKey: resumeVersionKey,
@@ -218,8 +220,8 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
   const checkpoint = useMemo<LessonResumeCheckpoint>(() => ({
     versionKey: resumeVersionKey,
     index,
-    state: { answer, submitted, correct, hint, attempts, prerequisiteIndex, prerequisiteAnswer, timeParts, prerequisiteResult, prerequisitesPassed, activityProgressById, masteryAnswers, masteryResults, completed, sessionId: sessionId.current },
-  }), [resumeVersionKey, index, answer, submitted, correct, hint, attempts, prerequisiteIndex, prerequisiteAnswer, timeParts, prerequisiteResult, prerequisitesPassed, activityProgressById, masteryAnswers, masteryResults, completed, sessionId, sessionHydrationVersion]);
+    state: { answer, submitted, correct, hint, attempts, prerequisiteIndex, prerequisiteAnswer, timeParts, prerequisiteResult, prerequisitesPassed, activityProgressById, masteryAnswers, masteryResults, masteryRetries, completed, sessionId: sessionId.current },
+  }), [resumeVersionKey, index, answer, submitted, correct, hint, attempts, prerequisiteIndex, prerequisiteAnswer, timeParts, prerequisiteResult, prerequisitesPassed, activityProgressById, masteryAnswers, masteryResults, masteryRetries, completed, sessionId, sessionHydrationVersion]);
   useEffect(() => {
     if (!resume.ready || restoredRef.current) return;
     restoredRef.current = true;
@@ -243,6 +245,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
     if (restored.activityProgressById) setActivityProgressById(restored.activityProgressById);
     if (restored.masteryAnswers) setMasteryAnswers(restored.masteryAnswers);
     if (restored.masteryResults) setMasteryResults(restored.masteryResults);
+    if (restored.masteryRetries) setMasteryRetries(restored.masteryRetries);
     if (typeof restored.completed === 'boolean') setCompleted(restored.completed);
   }, [resume.ready, resume.restoredCheckpoint, resume.restoredIndex, lesson.sequence.length, resume, sessionId, checkpoint]);
   useEffect(() => {
@@ -275,7 +278,7 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
       evidence('completion_check', 'completion');
       return;
     }
-    setIndex((value) => value + 1); setAnswer(''); setSubmitted(false); setCorrect(null); setHint(0); setAttempts(0); setMasteryAnswers({}); setMasteryResults({});
+    setIndex((value) => value + 1); setAnswer(''); setSubmitted(false); setCorrect(null); setHint(0); setAttempts(0); setMasteryAnswers({}); setMasteryResults({}); setMasteryRetries({});
   };
 
   const submit = () => {
@@ -289,11 +292,14 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
 
   const submitMastery = () => {
     const results = masteryQuestions.map((item) => sameAnswer(item.correct_answer, masteryAnswers[item.id] ?? ''));
-    const passed = results.length > 0 && results.every(Boolean);
+    const score = results.length ? results.filter(Boolean).length / results.length : 0;
+    const passed = score >= lesson.mastery.threshold;
+    const classification = classifyLessonMastery({ score, threshold: lesson.mastery.threshold, retries: Object.values(masteryRetries).reduce((sum, value) => sum + value, 0), hints: hint });
     setAttempts((value) => value + 1); setSubmitted(true); setCorrect(passed);
-    onMasteryResult?.(results.length ? results.filter(Boolean).length / results.length : 0, lesson.mastery.threshold);
+    onMasteryResult?.(score, lesson.mastery.threshold, classification === 'independent');
     record('lesson_mastery_checked', { wasCorrect: passed, score: results.filter(Boolean).length, total: results.length });
     evidence(passed ? 'correct_attempt' : 'incorrect_attempt', passed ? 'correct' : 'incorrect', { attemptNumber: attempts + 1, score: results.filter(Boolean).length, total: results.length });
+    if (passed) evidence(classification === 'independent' ? 'independent_success' : 'assisted_success', classification === 'independent' ? 'independent' : 'assisted', { attempts: attempts + 1, hintsUsed: hint });
   };
 
   const prerequisite = lesson.prerequisites[prerequisiteIndex];
@@ -460,15 +466,20 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
           {block.type === 'reflection' && <p className="rounded-xl bg-amber-50 p-4">{block.question}</p>}
           {block.type === 'mastery_check' && <div className="space-y-4">{masteryQuestions.map((item, itemIndex) => {
             const practice = masteryPracticeQuestions[itemIndex];
-            if (practice) return <QuestionCard key={item.id} question={practice} allowRetry hideCorrect onChange={(value) => setMasteryAnswers((answers) => ({ ...answers, [item.id]: String(value ?? '') }))} onFinish={(result) => {
+            if (practice) return <QuestionCard key={item.id} question={practice} allowRetry hideCorrect onChange={(value) => setMasteryAnswers((answers) => ({ ...answers, [item.id]: String(value ?? '') }))} onAttempt={(result, attemptNumber) => { if (!result) { setMasteryRetries((counts) => ({ ...counts, [item.id]: Math.max(counts[item.id] ?? 0, attemptNumber) })); evidence('incorrect_attempt', 'incorrect', { attemptNumber }, `${sessionId.current}:${block.id}:${item.id}:attempt:${attemptNumber}`); } }} onFinish={(result, tries) => {
+              setMasteryRetries((counts) => ({ ...counts, [item.id]: tries }));
               setMasteryResults((results) => {
                 const nextResults = { ...results, [item.id]: result };
                 if (Object.keys(nextResults).length === masteryQuestions.length) {
                   const score = Object.values(nextResults).filter(Boolean).length;
-                  const passed = score === masteryQuestions.length;
+                  const ratio = score / masteryQuestions.length;
+                  const retryCount = Object.values({ ...masteryRetries, [item.id]: tries }).reduce((sum, value) => sum + value, 0);
+                  const classification = classifyLessonMastery({ score: ratio, threshold: lesson.mastery.threshold, retries: retryCount, hints: hint });
+                  const passed = ratio >= lesson.mastery.threshold;
                   setSubmitted(true); setCorrect(passed);
-                  onMasteryResult?.(score / masteryQuestions.length, lesson.mastery.threshold);
+                  onMasteryResult?.(ratio, lesson.mastery.threshold, classification === 'independent');
                   record('lesson_mastery_checked', { wasCorrect: passed, score, total: masteryQuestions.length });
+                  if (passed) evidence(classification === 'independent' ? 'independent_success' : 'assisted_success', classification === 'independent' ? 'independent' : 'assisted', { attempts: masteryQuestions.length + retryCount, hintsUsed: hint });
                 }
                 return nextResults;
               });

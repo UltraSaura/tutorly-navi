@@ -45,6 +45,8 @@ export async function updateMasteryFromTaskResult({
   topicId,
   objectiveId,
   scorePercent,
+  isIndependent = false,
+  masteryThresholdPercent = 80,
   countryCode,
   levelCode,
 }: {
@@ -52,6 +54,8 @@ export async function updateMasteryFromTaskResult({
   topicId: string;
   objectiveId: string;
   scorePercent: number;
+  isIndependent?: boolean;
+  masteryThresholdPercent?: number;
   countryCode?: string;
   levelCode?: string;
 }) {
@@ -60,7 +64,7 @@ export async function updateMasteryFromTaskResult({
   
   // Determine status based on score
   let status: 'not_started' | 'in_progress' | 'mastered';
-  if (clampedScore >= 80) {
+  if (clampedScore >= masteryThresholdPercent && isIndependent) {
     status = 'mastered';
   } else if (clampedScore >= 30) {
     status = 'in_progress';
@@ -80,7 +84,7 @@ export async function updateMasteryFromTaskResult({
   if (existingRecord) {
     // Keep the latest result visible so an old high score cannot hide recent difficulty.
     const newScore = clampedScore;
-    const newStatus = newScore >= 80 ? 'mastered' : newScore >= 30 ? 'in_progress' : 'in_progress';
+    const newStatus = newScore >= masteryThresholdPercent && isIndependent ? 'mastered' : 'in_progress';
     
     const { error } = await supabase
       .from('objective_mastery')

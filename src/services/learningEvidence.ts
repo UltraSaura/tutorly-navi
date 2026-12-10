@@ -310,6 +310,37 @@ export async function getLearningEvidenceSummary(
   return { ...empty, ...summarizeLearningEvidenceRows(data as LearningEvidenceSummaryRow[]), availability: 'available' };
 }
 
+export type LearningEvidenceSnapshot = {
+  historical: Omit<LearningEvidenceSummary, 'availability'>;
+  recent: Omit<LearningEvidenceSummary, 'availability'>;
+  availability: LearningEvidenceSummary['availability'];
+};
+
+/** Fetch lifetime and 30-day evidence together so old achievement never hides recent difficulty. */
+export async function getLearningEvidenceSnapshot(studentId: string): Promise<LearningEvidenceSnapshot> {
+  const empty = summarizeLearningEvidenceRows([]);
+  if (!learningEvidenceEnabled) return { historical: empty, recent: empty, availability: 'disabled' };
+  if (!safeUuid(studentId)) return { historical: empty, recent: empty, availability: 'unavailable' };
+  await flushLearningEvidence(studentId);
+  const allRows: LearningEvidenceSummaryRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from('learning_interaction_events')
+      .select('objective_id,evidence_class,event_kind,occurred_at,created_at,session_id,sequence_number')
+      .eq('student_id', studentId).order('occurred_at', { ascending: true }).range(from, from + 999);
+    if (error) return { historical: empty, recent: empty, availability: 'unavailable' };
+    allRows.push(...(data ?? []) as LearningEvidenceSummaryRow[]);
+    if (!data || data.length < 1000) break;
+  }
+  if (!allRows.length) return { historical: empty, recent: empty, availability: 'empty' };
+  const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const recentRows = allRows.filter((row) => Date.parse(row.occurred_at ?? row.created_at ?? '') >= cutoff);
+  return {
+    historical: summarizeLearningEvidenceRows(allRows),
+    recent: summarizeLearningEvidenceRows(recentRows),
+    availability: 'available',
+  };
+}
+
 export function createLearningSessionId(): string { return uuid(); }
 
 export function clearLearningEvidenceOutboxForTests(studentId = 'test-student'): void { writeOutbox(studentId, []); }

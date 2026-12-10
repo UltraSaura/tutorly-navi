@@ -11,6 +11,7 @@ import GradeDashboard from './GradeDashboard';
 import SkillMastery from './SkillMastery';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
+import { LearningEvidenceProgress } from '@/components/dashboard/LearningEvidenceProgress';
 
 const UnifiedDashboard = () => {
   const { learnerId, user: learner } = useLearner();
@@ -123,6 +124,8 @@ const UnifiedDashboard = () => {
           totalTopics={overallProgress.totalTopics}
         />
       )}
+
+      <LearningEvidenceProgress />
 
       <Tabs defaultValue="roadmap" className="w-full">
         <TabsList className="grid w-full grid-cols-3">

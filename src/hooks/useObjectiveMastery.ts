@@ -5,6 +5,7 @@ import type {
   TopicMasteryProgress, 
   SubjectMasteryOverview 
 } from '@/types/mastery';
+import { getLearningEvidenceSnapshot, learningEvidenceEnabled } from '@/services/learningEvidence';
 
 /**
  * Fetch mastery records for a specific topic
@@ -59,6 +60,10 @@ export function useTopicMastery(topicId: string | undefined) {
         .in('objective_id', objectiveIds);
       
       if (masteryError) throw masteryError;
+
+      const evidenceSnapshot = learningEvidenceEnabled ? await getLearningEvidenceSnapshot(user.id) : null;
+      const historicallyMastered = new Set(evidenceSnapshot?.historical.historicallyMasteredObjectiveIds ?? []);
+      const currentNeeds = new Set(evidenceSnapshot?.recent.reinforcementObjectiveIds ?? []);
       
       const masteryMap = new Map(
         (masteryRecords || []).map((m: any) => [m.objective_id, m])
@@ -72,7 +77,9 @@ export function useTopicMastery(topicId: string | undefined) {
         return {
           objective_id: obj.id,
           objective_text: obj.text,
-          status: mastery?.status || 'not_started',
+          status: learningEvidenceEnabled
+            ? (evidenceSnapshot?.availability === 'available' && historicallyMastered.has(to.objective_id) && !currentNeeds.has(to.objective_id) ? 'mastered' : mastery ? 'in_progress' : 'not_started')
+            : mastery?.status || 'not_started',
           score_percent: mastery?.score_percent || 0,
         };
       });
@@ -192,13 +199,16 @@ export function useStudentMasteryOverview() {
       const masteryMap = new Map(
         (masteryRecords || []).map((m: any) => [m.objective_id, m.status])
       );
+      const evidenceSnapshot = learningEvidenceEnabled ? await getLearningEvidenceSnapshot(user.id) : null;
+      const verifiedMastered = new Set(evidenceSnapshot?.historical.historicallyMasteredObjectiveIds ?? []);
+      const currentNeeds = new Set(evidenceSnapshot?.recent.reinforcementObjectiveIds ?? []);
       
       // Build overview
       return Array.from(subjectMap.entries()).map(([subjectId, data]) => {
         const objectiveIds = Array.from(data.objectiveIds);
-        const masteredCount = objectiveIds.filter(
-          id => masteryMap.get(id) === 'mastered'
-        ).length;
+        const masteredCount = objectiveIds.filter(id => learningEvidenceEnabled
+          ? evidenceSnapshot?.availability === 'available' && verifiedMastered.has(id) && !currentNeeds.has(id)
+          : masteryMap.get(id) === 'mastered').length;
         const inProgressCount = objectiveIds.filter(
           id => masteryMap.get(id) === 'in_progress'
         ).length;
