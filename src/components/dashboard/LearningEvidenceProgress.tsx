@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useLearner } from '@/context/FamilyProfileContext';
 import { supabase } from '@/integrations/supabase/client';
 import { getLearningEvidenceSnapshot, learningEvidenceEnabled } from '@/services/learningEvidence';
+import { projectLearningEvidenceProgress } from '@/lib/learningEvidenceProgress';
 
 type CurriculumTopic = {
   id: string; name: string; slug: string; curriculum_subject_id: string | null;
@@ -33,32 +34,21 @@ export function LearningEvidenceProgress() {
     staleTime: 30_000,
   });
   if (!learningEvidenceEnabled || !user?.id || query.isLoading || !query.data || query.data.snapshot.availability !== 'available') return null;
-  const { historical, recent } = query.data.snapshot;
-  const mappedIds = new Set(query.data.topics.flatMap((topic) => (topic.topic_objective_links ?? []).map((link) => link.objective_id)));
-  const historicalIds = new Set(historical.historicallyMasteredObjectiveIds.filter((id) => mappedIds.has(id)));
-  const recentNeedIds = new Set([...recent.reinforcementObjectiveIds, ...recent.assistedObjectiveIds].filter((id) => mappedIds.has(id)));
-  const recentIndependentIds = new Set([...recent.independentObjectiveIds, ...recent.transferObjectiveIds].filter((id) => mappedIds.has(id)));
-  const candidates = query.data.topics.map((topic) => {
-    const ids = (topic.topic_objective_links ?? []).map((link) => link.objective_id).filter((id) => mappedIds.has(id));
-    const needs = ids.filter((id) => recentNeedIds.has(id)).length;
-    const mastered = ids.filter((id) => historicalIds.has(id) && !recentNeedIds.has(id)).length;
-    return { topic, needs, mastered, total: ids.length };
-  }).filter((item) => item.total > 0)
-    .sort((a, b) => b.needs - a.needs || a.mastered - b.mastered || a.topic.name.localeCompare(b.topic.name));
-  const recommendations = candidates.filter((item) => item.needs > 0 || item.mastered < item.total).slice(0, 3);
-  const exposed = historical.exposedObjectiveIds.filter((id) => mappedIds.has(id)).length;
-  const assisted = historical.assistedObjectiveIds.filter((id) => mappedIds.has(id)).length;
+  const progress = projectLearningEvidenceProgress(query.data.topics.map((topic) => ({
+    id: topic.id, name: topic.name, slug: topic.slug, subjectSlug: topic.learning_categories?.subjects?.slug,
+    objectiveIds: (topic.topic_objective_links ?? []).map((link) => link.objective_id),
+  })), query.data.snapshot);
   return <section className="rounded-xl border bg-card p-5 space-y-4" aria-label="Progression fondée sur les activités">
     <div><h2 className="text-lg font-semibold">Tes apprentissages</h2><p className="text-sm text-muted-foreground">Les réussites aidées et les révisions récentes sont suivies séparément.</p></div>
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-      <Metric label="Réussites autonomes historiques" value={historicalIds.size} />
-      <Metric label="Réussites autonomes récentes" value={recentIndependentIds.size} />
-      <Metric label="À renforcer récemment" value={recentNeedIds.size} />
-      <Metric label="En cours avec aide" value={assisted} />
-      <Metric label="Découvert / observé" value={exposed} />
+      <Metric label="Réussites autonomes historiques" value={progress.historicalMasteryCount} />
+      <Metric label="Réussites autonomes récentes" value={progress.recentIndependentCount} />
+      <Metric label="À renforcer récemment" value={progress.recentReinforcementCount} />
+      <Metric label="En cours avec aide" value={progress.assistedCount} />
+      <Metric label="Découvert / observé" value={progress.exposureCount} />
     </div>
-    {recommendations.length > 0 && <div><h3 className="mb-2 font-medium">Pour continuer</h3><ul className="space-y-2">{recommendations.map(({ topic, needs }) => {
-      const subjectSlug = topic.learning_categories?.subjects?.slug;
+    {progress.recommendations.length > 0 && <div><h3 className="mb-2 font-medium">Pour continuer</h3><ul className="space-y-2">{progress.recommendations.map(({ topic, needs }) => {
+      const subjectSlug = topic.subjectSlug;
       return <li key={topic.id}>{subjectSlug ? <Link className="text-primary underline-offset-4 hover:underline" to={`/learning/${subjectSlug}/${topic.slug}`}>{topic.name}{needs > 0 ? ' · à renforcer' : ' · continuer'}</Link> : <span>{topic.name}{needs > 0 ? ' · à renforcer' : ' · continuer'}</span>}</li>;
     })}</ul></div>}
   </section>;
