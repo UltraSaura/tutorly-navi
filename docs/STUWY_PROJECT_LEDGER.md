@@ -1677,3 +1677,13 @@ Owner prioritizes real app use; freeze new math features until usable beta. Desc
 - **Delivery 2 status:** still IN PROGRESS / NOT ACCEPTED. The Practice evidence slice in LEDGER-153 is committed; shared mastery is not yet surfaced across normal Tutor/Learn/Practice journeys and assisted-vs-independent mastery semantics remain an open integration gate.
 - **Delivery 3:** BLOCKED pending authorized staging authentication and completion of the full browser acceptance/artifact check.
 - **Delivery 4:** NOT READY. Keep release configuration, curriculum/content readiness, role journeys, monitoring/rollback and onboarding open. No merge to production or production deployment.
+
+
+## LEDGER-155 — Commit ff3d09a integration acceptance passed (2026-12-10)
+- **Run:** [GitHub Actions 48558529092](https://github.com/UltraSaura/tutorly-navi/actions/runs/48558529092), exact head `ff3d09a7fca11bec78a22cec98aaea96713c816b`, final conclusion **SUCCESS**. All five jobs passed: `unit-and-build`, `browser`, `teacher-homework-postgres`, `reusable-library-postgres`, `beta-dependency-audit`. This includes the full Vitest suite, TypeScript, lint, production build, desktop/mobile browser flow, simple and grouped Tutor entrypoints, production demo artifact, PostgreSQL fixture/replay checks and locked dependency audits.
+- **Browser report:** artifact `explanation-v2-qa-screenshots` (`16412343003`, 27.2 MB, expires 2026-12-24) contains screenshot evidence plus reports: 195 checks / 0 failures; lesson/player 80 checks / 0 failures; teacher-preview 5 viewports (320, 375, 390, 447, 1280) all PASS. Automated fixture coverage is not authenticated staging evidence.
+- **Preview:** exact commit deployment remains Vercel Preview `dpl_Fy3o6ezwkdeQekGmfMT6azUpRDN6`, READY, not production.
+- **Delivery 1:** remains CLOSED at the preceding accepted baseline; the post-code-change workflow also passed the full acceptance set.
+- **Delivery 2:** IN PROGRESS / NOT ACCEPTED. Code and regression checks are green for the evidence slice, while cross-module shared mastery presentation and mastery semantics remain open.
+- **Delivery 3:** still BLOCKED on authorized sign-in. No role authentication or learner-data isolation has been validated live; no hosted writes occurred.
+- **Delivery 4:** NOT READY. Production deployment, merge and release remain unauthorized and unperformed.
