@@ -37,6 +37,10 @@ export function lessonPlayerSessionKey(topicId: string, lesson: LessonV2): strin
   });
 }
 
+export function learnerScopedLessonSessionKey(learnerId: string | null | undefined, topicId: string, lesson: LessonV2): string {
+  return `${learnerId ?? 'guest'}:${lessonPlayerSessionKey(topicId, lesson)}`;
+}
+
 function sameAnswer(expected: unknown, actual: string): boolean {
   if (typeof expected === 'number') return Number(actual) === expected;
   if (Array.isArray(expected)) return actual.trim() === expected.join(',');
@@ -529,5 +533,5 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
 
 export function LessonV2Player(props: Props) {
   const { user } = useLearner();
-  return <LessonV2PlayerSession key={`${user?.id ?? 'guest'}:${lessonPlayerSessionKey(props.topicId, props.lesson)}`} {...props} />;
+  return <LessonV2PlayerSession key={learnerScopedLessonSessionKey(user?.id, props.topicId, props.lesson)} {...props} />;
 }

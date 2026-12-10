@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { lessonPlayerSessionKey } from './LessonV2Player';
+import { learnerScopedLessonSessionKey, lessonPlayerSessionKey } from './LessonV2Player';
 import type { LessonV2 } from '@/types/lesson-generator';
 
 function level(levelNumber: number, prompt: string): LessonV2 {
@@ -29,6 +29,11 @@ function level(levelNumber: number, prompt: string): LessonV2 {
 }
 
 describe('LessonV2Player lesson-change isolation', () => {
+  it('remounts learner session state when active learner changes', () => {
+    expect(learnerScopedLessonSessionKey('student-a', 'topic', level(1, 'Question')))
+      .not.toBe(learnerScopedLessonSessionKey('student-b', 'topic', level(1, 'Question')));
+  });
+
   it('creates a new session for a direct level 1 to level 2 switch', () => {
     expect(lessonPlayerSessionKey('topic', level(1, 'Question niveau 1'))).not.toBe(lessonPlayerSessionKey('topic', level(2, 'Question niveau 2')));
   });
