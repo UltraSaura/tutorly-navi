@@ -1,5 +1,5 @@
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, CheckCircle2, Lightbulb, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { useTrainingItems } from '@/hooks/useExamImport';
 import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
+import { useLearner } from '@/context/FamilyProfileContext';
 import {
   saveTrainingItemAnswer,
   trainingAnswerTypeFromItemType,
@@ -32,6 +33,8 @@ import {
   type GuidanceStateMap,
   type TrainingQuestion,
 } from '@/lib/trainingGuidance';
+import { createLearningSessionId, recordLearningEvidence } from '@/services/learningEvidence';
+import { eligibleTrainingObjectiveIds, trainingAnswerEvidenceOutcomes } from '@/services/trainingLearningEvidence';
 
 function normalizeChoices(value: unknown[] | null): string[] {
   if (!Array.isArray(value)) return [];
@@ -313,6 +316,7 @@ export default function TrainingSessionPage() {
   const subject = searchParams.get('subject') ?? undefined;
   const sourcePaperId = searchParams.get('sourcePaperId') ?? undefined;
   const activeSchoolLevel = useActiveSchoolLevel();
+  const { user } = useLearner();
   const activeLevel = activeSchoolLevel.isPreviewing
     ? activeSchoolLevel.normalizedLevel ?? '__no_active_level__'
     : searchParams.get('level') ?? activeSchoolLevel.normalizedLevel ?? '__no_active_level__';
@@ -326,10 +330,42 @@ export default function TrainingSessionPage() {
   });
   const [index, setIndex] = useState(0);
   const [questionStates, setQuestionStates] = useState<GuidanceStateMap>({});
+  const learningSessionId = useRef(createLearningSessionId());
+  const checkAttempts = useRef(new Map<string, number>());
 
   const items = itemsQuery.data ?? [];
   const item = items[index] ?? null;
   const questions = useMemo(() => (item ? questionsForItem(item) : []), [item]);
+
+  const recordPracticeEvidence = (
+    trainingItem: ExamTrainingItem,
+    questionId: string | null,
+    eventKind: Parameters<typeof recordLearningEvidence>[0]['eventKind'],
+    evidenceClass: Parameters<typeof recordLearningEvidence>[0]['evidenceClass'],
+    dedupeKey: string,
+    metadata: Record<string, unknown> = {},
+  ) => {
+    const objectiveIds = eligibleTrainingObjectiveIds(trainingItem.curriculum_objective_ids);
+    if (!user?.id || activeSchoolLevel.isPreviewing || objectiveIds.length === 0) return;
+    void recordLearningEvidence({
+      studentId: user.id,
+      sessionId: learningSessionId.current,
+      activityId: trainingItem.id,
+      blockId: questionId,
+      objectiveIds,
+      eventKind,
+      evidenceClass,
+      dedupeKey: `${learningSessionId.current}:${dedupeKey}`,
+      metadata: { activityKind: 'exam-practice', ...metadata },
+    });
+  };
+
+  useEffect(() => {
+    if (!item) return;
+    recordPracticeEvidence(item, null, 'concept_exposure', 'exposure', `item:${item.id}:exposure`);
+  // Session identity is fixed for this mounted practice session.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item?.id, user?.id, activeSchoolLevel.isPreviewing]);
 
   function goTo(nextIndex: number) {
     setIndex(Math.max(0, Math.min(nextIndex, Math.max(items.length - 1, 0))));
@@ -350,6 +386,10 @@ export default function TrainingSessionPage() {
     const currentState = questionStates[key] ?? initialQuestionState();
     const nextHintLevel = Math.min(currentState.hint_level + 1, Math.max(maxHintLevel, 0));
     setQuestionStates((current) => revealNextHint(current, key, maxHintLevel));
+
+    if (nextHintLevel > currentState.hint_level) {
+      recordPracticeEvidence(item, question.id, 'hint_used', 'hint', `item:${itemId}:question:${question.id}:hint:${nextHintLevel}`, { hintNumber: nextHintLevel });
+    }
 
     if (!shouldPersistTrainingAnswer(activeSchoolLevel.isPreviewing)) return;
 
@@ -379,7 +419,20 @@ export default function TrainingSessionPage() {
       fallbackIncorrect: t('practice.guidance.tryFirst'),
     });
 
+    const attemptNumber = (checkAttempts.current.get(key) ?? 0) + 1;
+    checkAttempts.current.set(key, attemptNumber);
+
     setQuestionStates((current) => applyCheckFeedback(current, key, result));
+
+    for (const outcome of trainingAnswerEvidenceOutcomes({
+      isCorrect: result.isCorrect,
+      attemptNumber,
+      hintLevel: state.hint_level,
+    })) {
+      recordPracticeEvidence(item, question.id, outcome.eventKind, outcome.evidenceClass,
+        `item:${item.id}:question:${question.id}:attempt:${attemptNumber}:${outcome.eventKind}`,
+        { attemptNumber, hintsUsed: state.hint_level, wasCorrect: result.isCorrect });
+    }
 
     if (!shouldPersistTrainingAnswer(activeSchoolLevel.isPreviewing)) return;
 

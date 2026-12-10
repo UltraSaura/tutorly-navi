@@ -49,12 +49,84 @@ export type LearningEvidenceSummary = {
   assistedObjectiveIds: string[];
   independentObjectiveIds: string[];
   transferObjectiveIds: string[];
+  /** An objective achieved independently or through transfer at any point in history. */
+  historicallyMasteredObjectiveIds: string[];
   reinforcementObjectiveIds: string[];
   historicalIncorrectObjectiveIds: string[];
   unresolvedObjectiveIds: string[];
   availability: 'disabled' | 'unavailable' | 'empty' | 'available';
   counts: Record<LearningEvidenceClass, number>;
 };
+
+export type LearningEvidenceSummaryRow = {
+  objective_id?: string | null;
+  evidence_class?: string | null;
+  event_kind?: string | null;
+  occurred_at?: string | null;
+  created_at?: string | null;
+  session_id?: string | null;
+  sequence_number?: number | null;
+};
+
+/** Summarize evidence chronologically while keeping historic success separate from current needs. */
+export function summarizeLearningEvidenceRows(rows: LearningEvidenceSummaryRow[]): Omit<LearningEvidenceSummary, 'availability'> {
+  const counts: LearningEvidenceSummary['counts'] = {
+    exposure: 0, demonstration: 0, guided: 0, incorrect: 0, correct: 0, hint: 0,
+    assisted: 0, independent: 0, disclosure: 0, transfer: 0, completion: 0,
+  };
+  const byObjective = new Map<string, LearningEvidenceSummaryRow[]>();
+  for (const row of rows) {
+    if (row.evidence_class && row.evidence_class in counts) counts[row.evidence_class as LearningEvidenceClass] += 1;
+    if (!row.objective_id) continue;
+    const events = byObjective.get(row.objective_id) ?? [];
+    events.push(row);
+    byObjective.set(row.objective_id, events);
+  }
+
+  const idsFor = (evidenceClass: LearningEvidenceClass) => [...new Set(rows
+    .filter((row) => row.evidence_class === evidenceClass && row.objective_id)
+    .map((row) => row.objective_id as string))];
+  const exposure = [...new Set([...idsFor('exposure'), ...idsFor('demonstration')])];
+  const assisted = [...new Set([...idsFor('guided'), ...idsFor('assisted')])];
+  const independent = idsFor('independent');
+  const transfer = idsFor('transfer');
+  const reinforcement: string[] = [];
+  const historicalIncorrect: string[] = [];
+  const unresolved: string[] = [];
+  const relevantOutcomes = new Set<LearningEvidenceClass>(['incorrect', 'guided', 'assisted', 'hint', 'disclosure', 'independent', 'transfer']);
+
+  const compare = (a: LearningEvidenceSummaryRow, b: LearningEvidenceSummaryRow) => {
+    const occurred = String(a.occurred_at ?? '').localeCompare(String(b.occurred_at ?? ''));
+    if (occurred !== 0) return occurred;
+    if (a.session_id && a.session_id === b.session_id) return Number(a.sequence_number ?? 0) - Number(b.sequence_number ?? 0);
+    return String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''));
+  };
+
+  for (const [objectiveId, objectiveEvents] of byObjective) {
+    const chronological = [...objectiveEvents].sort(compare);
+    const hadIncorrect = chronological.some((event) => event.evidence_class === 'incorrect');
+    const latestOutcome = [...chronological].reverse().find((event) => relevantOutcomes.has(event.evidence_class as LearningEvidenceClass))?.evidence_class;
+    if (hadIncorrect && (latestOutcome === 'assisted' || latestOutcome === 'independent' || latestOutcome === 'transfer')) {
+      historicalIncorrect.push(objectiveId);
+    }
+    if (latestOutcome === 'incorrect' || latestOutcome === 'guided' || latestOutcome === 'assisted' || latestOutcome === 'hint' || latestOutcome === 'disclosure') {
+      unresolved.push(objectiveId);
+      reinforcement.push(objectiveId);
+    }
+  }
+
+  return {
+    exposedObjectiveIds: exposure,
+    assistedObjectiveIds: assisted,
+    independentObjectiveIds: independent,
+    transferObjectiveIds: transfer,
+    historicallyMasteredObjectiveIds: [...new Set([...independent, ...transfer])],
+    reinforcementObjectiveIds: [...new Set(reinforcement)],
+    historicalIncorrectObjectiveIds: [...new Set(historicalIncorrect)],
+    unresolvedObjectiveIds: [...new Set(unresolved)],
+    counts,
+  };
+}
 
 type PersistedEvidenceEvent = Omit<LearningEvidenceInput, 'objectiveIds'> & {
   eventId: string;
@@ -224,43 +296,18 @@ export async function getLearningEvidenceSummary(
 ): Promise<LearningEvidenceSummary> {
   const empty: LearningEvidenceSummary = {
     exposedObjectiveIds: [], assistedObjectiveIds: [], independentObjectiveIds: [], transferObjectiveIds: [], reinforcementObjectiveIds: [],
-    historicalIncorrectObjectiveIds: [], unresolvedObjectiveIds: [], availability: learningEvidenceEnabled ? 'unavailable' : 'disabled',
+    historicallyMasteredObjectiveIds: [], historicalIncorrectObjectiveIds: [], unresolvedObjectiveIds: [], availability: learningEvidenceEnabled ? 'unavailable' : 'disabled',
     counts: { exposure: 0, demonstration: 0, guided: 0, incorrect: 0, correct: 0, hint: 0, assisted: 0, independent: 0, disclosure: 0, transfer: 0, completion: 0 },
   };
   if (!safeUuid(studentId) || !learningEvidenceEnabled) return empty;
-  let query = supabase.from('learning_interaction_events').select('objective_id,evidence_class,event_kind,occurred_at').eq('student_id', studentId);
+  let query = supabase.from('learning_interaction_events').select('objective_id,evidence_class,event_kind,occurred_at,created_at,session_id,sequence_number').eq('student_id', studentId);
   if (topicId) query = query.eq('topic_id', topicId);
   if (options.objectiveId) query = query.eq('objective_id', options.objectiveId);
   if (options.since) query = query.gte('occurred_at', options.since);
   const { data, error } = await query;
   if (error) return empty;
   if (!data?.length) return { ...empty, availability: 'empty' };
-  const ids = (className: LearningEvidenceClass) => [...new Set((data ?? []).filter((row: { evidence_class?: string; objective_id?: string | null }) => row.evidence_class === className && row.objective_id).map((row: { objective_id?: string | null }) => row.objective_id as string))];
-  for (const row of data ?? []) if (row.evidence_class in empty.counts) empty.counts[row.evidence_class as LearningEvidenceClass] += 1;
-  empty.exposedObjectiveIds = [...new Set([...ids('exposure'), ...ids('demonstration')])];
-  empty.assistedObjectiveIds = [...new Set([...ids('guided'), ...ids('assisted')])];
-  empty.independentObjectiveIds = ids('independent');
-  empty.transferObjectiveIds = ids('transfer');
-  const objectiveRows = new Map<string, Array<{ evidence_class?: string; occurred_at?: string }>>();
-  for (const row of data ?? []) {
-    if (!row.objective_id) continue;
-    const list = objectiveRows.get(row.objective_id) ?? [];
-    list.push(row as { evidence_class?: string; occurred_at?: string });
-    objectiveRows.set(row.objective_id, list);
-  }
-  for (const [objectiveId, objectiveEvents] of objectiveRows) {
-    const chronological = objectiveEvents.sort((a, b) => String(a.occurred_at ?? '').localeCompare(String(b.occurred_at ?? '')));
-    const hadIncorrect = chronological.some((event) => event.evidence_class === 'incorrect');
-    if (!hadIncorrect) continue;
-    const lastResolution = [...chronological].reverse().find((event) => ['correct', 'independent', 'transfer', 'incorrect', 'assisted'].includes(event.evidence_class ?? ''))?.evidence_class;
-    if (lastResolution === 'independent' || lastResolution === 'transfer' || lastResolution === 'correct') empty.historicalIncorrectObjectiveIds.push(objectiveId);
-    else empty.unresolvedObjectiveIds.push(objectiveId);
-  }
-  empty.historicalIncorrectObjectiveIds = [...new Set(empty.historicalIncorrectObjectiveIds)];
-  empty.unresolvedObjectiveIds = [...new Set(empty.unresolvedObjectiveIds)];
-  empty.reinforcementObjectiveIds = [...new Set([...empty.unresolvedObjectiveIds, ...empty.assistedObjectiveIds.filter((id) => !empty.independentObjectiveIds.includes(id) && !empty.transferObjectiveIds.includes(id))])];
-  empty.availability = 'available';
-  return empty;
+  return { ...empty, ...summarizeLearningEvidenceRows(data as LearningEvidenceSummaryRow[]), availability: 'available' };
 }
 
 export function createLearningSessionId(): string { return uuid(); }

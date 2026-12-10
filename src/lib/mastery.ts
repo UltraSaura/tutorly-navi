@@ -27,7 +27,7 @@ export async function getObjectiveMasterySnapshot(studentId: string, topicId: st
  * 
  * Logic:
  * - Creates new record if none exists
- * - Updates existing record with new score (uses MAX of current and new)
+ * - Updates existing record with the latest score; history is represented by attempts and learning evidence
  * - Sets status based on score_percent:
  *   - >= 80: mastered
  *   - 30-79: in_progress
@@ -78,8 +78,8 @@ export async function updateMasteryFromTaskResult({
     .single();
   
   if (existingRecord) {
-    // UPDATE: Use MAX of existing and new score
-    const newScore = Math.max(existingRecord.score_percent, clampedScore);
+    // Keep the latest result visible so an old high score cannot hide recent difficulty.
+    const newScore = clampedScore;
     const newStatus = newScore >= 80 ? 'mastered' : newScore >= 30 ? 'in_progress' : 'in_progress';
     
     const { error } = await supabase
