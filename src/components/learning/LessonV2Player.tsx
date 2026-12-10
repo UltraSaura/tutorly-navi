@@ -528,5 +528,6 @@ function LessonV2PlayerSession({ topicId, subjectId, topicName, lesson, lessonVe
 }
 
 export function LessonV2Player(props: Props) {
-  return <LessonV2PlayerSession key={lessonPlayerSessionKey(props.topicId, props.lesson)} {...props} />;
+  const { user } = useLearner();
+  return <LessonV2PlayerSession key={`${user?.id ?? 'guest'}:${lessonPlayerSessionKey(props.topicId, props.lesson)}`} {...props} />;
 }
