@@ -3,7 +3,7 @@
 -- Auth request-setting shims and catalogue rows below stand in for local Supabase.
 create role anon;
 create role authenticated;
-create role service_role;
+create role service_role bypassrls;
 create schema auth;
 create schema extensions;
 create table auth.users (id uuid primary key, raw_user_meta_data jsonb);
@@ -41,8 +41,18 @@ $$;
 \ir ../migrations/20261203134121_teacher_class_invitations.sql
 \ir ../migrations/20261211120000_teacher_portal_completion.sql
 
+-- The full library migration is covered by its dedicated PostgreSQL job. This
+-- fixture models its service-only coordination table for the RLS regression.
+create table public.pedagogical_example_generation_claims (
+  claim_key text primary key,
+  claimed_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+grant all on public.pedagogical_example_generation_claims to service_role;
+
 grant select on all tables in schema public to authenticated;
 grant insert, update, delete on public.classes, public.class_student_links to authenticated;
+\ir ../migrations/20261211130000_lock_internal_security_tables.sql
 alter table public.user_roles enable row level security;
 create policy own_roles on public.user_roles for select to authenticated using (user_id = auth.uid());
 
@@ -70,6 +80,70 @@ insert into family_private.rollout_accounts(account_id) values ('00000000-0000-0
 insert into public.school_levels values ('FR', 'CM2');
 insert into public.subjects values ('10000000-0000-0000-0000-000000000001', 'FR', true);
 insert into public.objectives values ('10000000-0000-0000-0000-000000000001', 'CM2');
+
+select public.check_teacher_test((select bool_and(c.relrowsecurity) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+  where (n.nspname='family_private' and c.relname in ('pins','grants','attempts'))
+     or (n.nspname='public' and c.relname='pedagogical_example_generation_claims')),
+  'family credentials, grants, rate limits, and example claims enforce RLS');
+select public.check_teacher_test(not exists (
+  select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace
+  where ((n.nspname='family_private' and c.relname in ('pins','grants','attempts'))
+     or (n.nspname='public' and c.relname='pedagogical_example_generation_claims'))
+    and (has_table_privilege('anon',c.oid,'select') or has_table_privilege('anon',c.oid,'insert')
+      or has_table_privilege('anon',c.oid,'update') or has_table_privilege('anon',c.oid,'delete')
+      or has_table_privilege('authenticated',c.oid,'select') or has_table_privilege('authenticated',c.oid,'insert')
+      or has_table_privilege('authenticated',c.oid,'update') or has_table_privilege('authenticated',c.oid,'delete'))
+  ),
+  'internal security tables have no direct anon or authenticated CRUD grants');
+select public.check_teacher_test(has_table_privilege('service_role','public.pedagogical_example_generation_claims','insert')
+  and has_table_privilege('service_role','public.pedagogical_example_generation_claims','delete'),
+  'trusted Edge Function service role retains example-generation claim access');
+
+set role anon;
+select public.check_teacher_test(not has_function_privilege(current_user,'public.family_unlock_parent(text)','execute')
+  and not has_function_privilege(current_user,'public.family_select_child(uuid)','execute'),
+  'anonymous callers cannot unlock or select family profiles');
+reset role;
+
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
+set role service_role;
+select public.family_set_pin('00000000-0000-0000-0000-000000000005','00000000-0000-0000-0000-000000000005','654321');
+insert into public.pedagogical_example_generation_claims(claim_key,expires_at)
+  values('fixture-example-generation','infinity') on conflict do nothing;
+delete from public.pedagogical_example_generation_claims where claim_key='fixture-example-generation';
+reset role;
+
+set role authenticated;
+select public.check_teacher_test(not has_function_privilege(current_user,'public.family_set_pin(uuid,uuid,text)','execute')
+  and not has_function_privilege(current_user,'public.family_pin_reauth_attempt(uuid,uuid)','execute'),
+  'PIN storage and password-re-auth limiter are service-role only');
+select public.check_teacher_test(public.family_unlock_parent('123456')->>'error'='invalid_pin',
+  'incorrect parent PIN is rejected without issuing a grant');
+select (public.family_unlock_parent('654321')->>'token') as test_parent_token \gset
+select set_config('request.headers',jsonb_build_object('x-family-grant', :'test_parent_token')::text,false) is not null;
+select public.check_teacher_test(public.family_parent_authorized(),
+  'correct PIN issues a session-bound parent authorization');
+select (public.family_select_child('00000000-0000-0000-0000-000000000004')->>'token') as test_child_token \gset
+select set_config('request.headers',jsonb_build_object('x-family-grant', :'test_child_token')::text,false) is not null;
+select public.check_teacher_test(not public.family_parent_authorized()
+  and public.family_current_learner()='00000000-0000-0000-0000-000000000004'::uuid,
+  'child selection grants only the authorized linked learner profile');
+do $$ begin
+  begin
+    perform public.family_select_child('00000000-0000-0000-0000-000000000007');
+    raise exception 'Unrelated child profile selected';
+  exception when insufficient_privilege then raise notice 'PASS: unrelated family child selection denied'; end;
+end $$;
+select public.family_unlock_parent('654321');
+select public.check_teacher_test(public.family_parent_authorized(),
+  'parent PIN can restore parent authorization after child profile switching');
+do $$ declare attempt integer; result jsonb; begin
+  for attempt in 1..3 loop result := public.family_unlock_parent('111111'); end loop;
+  result := public.family_unlock_parent('111111');
+  if result->>'error' <> 'rate_limited' then raise exception 'PIN attempt limit was not enforced'; end if;
+  raise notice 'PASS: PIN attempts are rate limited across committed calls';
+end $$;
+reset role;
 
 set role anon;
 select public.check_teacher_test(not has_function_privilege(
