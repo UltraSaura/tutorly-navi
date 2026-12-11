@@ -47,7 +47,7 @@ describe('family navigation', () => {
   it('blocks child access to the parent portal', () => { state.profile = { kind: 'child', familyAccountId: 'account', childId: 'a' }; state.path = '/guardian/billing'; expect(screen()).toContain('data-redirect="/family"'); });
   it('allows the parent portal only in parent mode', () => { state.profile = { kind: 'parent', familyAccountId: 'account' }; state.path = '/guardian'; expect(screen()).toContain('learner-screen'); });
   it('preserves a class invitation across sign-in and the profile chooser', () => {
-    const hash = '#0123456789abcdef0123456789abcdef0123';
+    const hash = '#ABCDEFGHJK23';
     state.returnTo = `/join-class${hash}`;
     expect(renderToStaticMarkup(<AuthPage />)).toContain(`data-return-to="/join-class${hash}"`);
     state.path = '/join-class';

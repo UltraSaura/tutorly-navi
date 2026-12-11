@@ -61,7 +61,7 @@ const AuthPage: React.FC = () => {
 
   if (user) {
     const returnTo = state?.returnTo || "/";
-    const joiningClass = /^\/join-class(?:#[0-9a-f]{36})?$/i.test(returnTo);
+    const joiningClass = /^\/join-class(?:#[A-HJ-NP-Z2-9]{12})?$/i.test(returnTo);
     if (family.isFamily) return <Navigate to="/family" replace state={joiningClass ? { returnTo } : undefined} />;
     if (family.isLegacyGuardian && !joiningClass) return <Navigate to="/guardian" replace />;
     

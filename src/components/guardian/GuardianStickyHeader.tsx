@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Menu } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { PortalNotifications } from '@/features/teacherPortal/PortalNotifications';
 
 interface GuardianStickyHeaderProps {
   title: string;
@@ -49,6 +50,9 @@ export function GuardianStickyHeader({ title, onMenuClick, onSignOut }: Guardian
           <h1 className="text-lg font-semibold text-foreground">{title}</h1>
         </div>
         
+        <div className="flex items-center gap-2">
+          <PortalNotifications />
+        </div>
         <div className="hidden sm:block">
           <FamilyProfileMenu />
         </div>

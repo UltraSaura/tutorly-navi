@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
+import { PortalNotifications } from '@/features/teacherPortal/PortalNotifications';
 
 // Note: Resources, Analytics, and Settings routes remain registered in App.tsx
 // (direct links still work) but are hidden from nav as "Coming Soon" stubs.
@@ -86,6 +87,7 @@ export default function TeacherLayout() {
       <header className="md:hidden sticky top-0 z-40 bg-card border-b p-4">
         <div className="flex items-center justify-between">
           <h2 className="font-bold">{ui("Teacher Portal")}</h2>
+          <PortalNotifications />
           <Sheet open={isMobileMenuOpen} onOpenChange={setIsMobileMenuOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon">
@@ -133,6 +135,7 @@ export default function TeacherLayout() {
 
       {/* Main Content */}
       <main className="md:ml-64 p-6">
+        <div className="hidden md:flex justify-end -mt-2 mb-3"><PortalNotifications /></div>
         <Outlet />
       </main>
     </div>

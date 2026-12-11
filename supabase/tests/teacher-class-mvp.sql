@@ -39,6 +39,7 @@ $$;
 \ir ../migrations/20261009192443_family_profiles.sql
 \ir ../migrations/20261203133753_teacher_class_management.sql
 \ir ../migrations/20261203134121_teacher_class_invitations.sql
+\ir ../migrations/20261211120000_teacher_portal_completion.sql
 
 grant select on all tables in schema public to authenticated;
 grant insert, update, delete on public.classes, public.class_student_links to authenticated;
@@ -81,10 +82,11 @@ select public.create_teacher_class('First class','fr','cm2','10000000-0000-0000-
 select public.create_teacher_class('Second class','fr','cm2','10000000-0000-0000-0000-000000000001','2026-2027') as class_two \gset
 select (:'class_one'::jsonb->>'classId') as class_one_id, (:'class_one'::jsonb#>>'{invitation,code}') as code_one,
        (:'class_two'::jsonb->>'classId') as class_two_id, (:'class_two'::jsonb#>>'{invitation,code}') as code_two \gset
-select public.check_teacher_test(:'code_one' ~ '^[0-9a-f]{36}$' and :'code_one' <> :'code_two', 'class creation issues distinct codes');
+select public.check_teacher_test(:'code_one' ~ '^[A-HJ-NP-Z2-9]{12}$' and :'code_one' <> :'code_two', 'class creation issues unique 12-character codes');
 select public.check_teacher_test(public.manage_class_invitation(:'class_one_id','status')->>'code' is null, 'status cannot recover raw code');
 
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+select public.check_teacher_test(jsonb_array_length(public.teacher_portal_rpc('enrollment_queue',jsonb_build_object('class_id',:'class_one_id'))) = 0, 'unrelated teacher cannot review another class requests');
 with changed as (update public.classes set name = 'Other' where id = :'class_one_id' returning id)
 select public.check_teacher_test(not exists(select 1 from changed), 'teacher cannot edit another class');
 select set_config('test.target_class', :'class_one_id', false);
@@ -110,14 +112,29 @@ begin
 end $$;
 select public.check_teacher_test(public.use_class_invitation(:'code_one',null,false) =
   '{"status":"preview","className":"First class","teacherName":"Fixture 1"}', 'student preview contains only class and teacher context');
-select public.check_teacher_test(public.use_class_invitation(:'code_one',null,true)->>'status' = 'joined', 'student joins');
-select public.check_teacher_test(public.use_class_invitation(:'code_one',null,true)->>'status' = 'already_joined', 'duplicate join is idempotent');
-select public.check_teacher_test(public.use_class_invitation(:'code_two',null,true)->>'status' = 'joined', 'student joins second class');
+select public.check_teacher_test(public.use_class_invitation(:'code_one',null,true)->>'status' = 'pending', 'student creates request but is not enrolled');
+select public.check_teacher_test(public.use_class_invitation(:'code_one',null,true)->>'status' = 'pending', 'duplicate request remains pending without a duplicate row');
+select public.check_teacher_test((select count(*)=0 from public.teacher_class_roster(:'class_one_id')), 'request cannot bypass teacher approval');
+select public.check_teacher_test(public.use_class_invitation(:'code_two',null,true)->>'status' = 'pending', 'student can request another class without direct enrollment');
 select public.check_teacher_test(public.use_class_invitation('bad',null,false)->>'status' = 'unavailable', 'invalid code uses generic response');
 select public.check_teacher_test(public.use_class_invitation(:'code_one',null,false)->>'status' = 'unavailable', 'valid code is blocked after attempt budget is spent');
 select public.check_teacher_test(not exists(select 1 from public.teacher_class_roster(:'class_one_id')), 'student cannot read the roster');
 
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select public.check_teacher_test(jsonb_array_length(public.teacher_portal_rpc('enrollment_queue',jsonb_build_object('class_id',:'class_one_id'))) = 1, 'duplicate submissions produce one teacher queue row');
+select (public.teacher_portal_rpc('enrollment_queue',jsonb_build_object('class_id',:'class_one_id'))->0->>'id') as request_one \gset
+select set_config('test.request_one', :'request_one', false);
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+do $$
+begin
+  begin
+    perform public.teacher_portal_rpc('enrollment_accept',jsonb_build_object('request_id',current_setting('test.request_one')));
+    raise exception 'Unrelated teacher accepted another class request';
+  exception when insufficient_privilege then raise notice 'PASS: cross-class request decision denied'; end;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select public.teacher_portal_rpc('enrollment_accept',jsonb_build_object('request_id',:'request_one'));
+select public.check_teacher_test(exists(select 1 from public.class_student_links where class_id=:'class_one_id' and student_id='00000000-0000-0000-0000-000000000003'), 'approval atomically creates membership');
 select public.check_teacher_test(public.teacher_unique_student_count() = 1, 'dashboard counts students across classes once');
 select public.check_teacher_test((select count(*) from public.teacher_class_roster(:'class_one_id')) = 1, 'teacher can read own roster');
 select public.manage_class_invitation(:'class_two_id','rotate')->>'code' as rotated \gset
@@ -134,8 +151,29 @@ select public.check_teacher_test(public.use_class_invitation(:'rotated','0000000
   'parent cannot enroll another family child');
 select public.check_teacher_test(public.use_class_invitation(:'code_two','00000000-0000-0000-0000-000000000004',true)->>'status' = 'unavailable',
   'old code fails after rotation');
-select public.check_teacher_test(public.use_class_invitation(:'rotated','00000000-0000-0000-0000-000000000004',true)->>'status' = 'joined',
-  'unlocked parent can enroll linked child');
+select public.check_teacher_test(public.use_class_invitation(:'rotated','00000000-0000-0000-0000-000000000004',true)->>'status' = 'pending',
+  'unlocked parent requests enrollment for linked child without direct membership');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select (public.teacher_portal_rpc('enrollment_queue',jsonb_build_object('class_id',:'class_two_id'))->0->>'id') as request_two \gset
+select public.teacher_portal_rpc('enrollment_accept',jsonb_build_object('request_id',:'request_two'));
+select (public.teacher_portal_rpc('announcement_publish',jsonb_build_object('class_id',:'class_two_id','title','Class update','body','Bring your workbook.'))->>'id') as announcement_id \gset
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004';
+select public.check_teacher_test(public.teacher_portal_rpc('my_announcements',jsonb_build_object('class_id',:'class_two_id'))->0->>'id' = :'announcement_id', 'enrolled learner sees class announcement');
+select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'class_announcement', 'enrolled learner receives announcement notification');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
+select public.check_teacher_test(public.teacher_portal_rpc('my_announcements',jsonb_build_object('class_id',:'class_two_id','child_id','00000000-0000-0000-0000-000000000004'))->0->>'id' = :'announcement_id', 'authorized guardian sees enrolled child announcement');
+select (public.teacher_portal_rpc('send_message',jsonb_build_object('class_id',:'class_two_id','child_id','00000000-0000-0000-0000-000000000004','body','Please share the weekly plan.'))->>'conversation_id') as conversation_id \gset
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'private_message', 'guardian message notifies the teacher');
+select public.check_teacher_test(jsonb_array_length(public.teacher_portal_rpc('conversations',jsonb_build_object('class_id',:'class_two_id'))) = 1, 'class teacher can access the guardian conversation');
+select public.teacher_portal_rpc('send_message',jsonb_build_object('conversation_id',:'conversation_id','body','I will send the plan today.'));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004';
+select public.check_teacher_test(public.teacher_portal_rpc('messages',jsonb_build_object('conversation_id',:'conversation_id')) = '[]', 'student cannot read private parent-teacher messages');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+select public.check_teacher_test(not exists(select 1 from jsonb_array_elements(public.teacher_portal_rpc('notifications')) n where n->>'event_type'='class_announcement'), 'non-recipient classmate receives no announcement notification');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
+select public.check_teacher_test(jsonb_array_length(public.teacher_portal_rpc('messages',jsonb_build_object('conversation_id',:'conversation_id'))) = 2, 'guardian can read private conversation history');
+select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'private_message', 'teacher reply notifies the guardian');
 select public.check_teacher_test(not exists(select from public.users where id = '00000000-0000-0000-0000-000000000007'),
   'parent cannot read another family learner');
 
@@ -147,15 +185,36 @@ select public.manage_class_invitation(:'class_two_id','revoke');
 with removed as (delete from public.class_student_links where class_id = :'class_two_id'
   and student_id = '00000000-0000-0000-0000-000000000004' returning id)
 select public.check_teacher_test((select count(*) from removed) = 1, 'owner can remove a roster link');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004';
+select public.check_teacher_test(public.teacher_portal_rpc('my_announcements',jsonb_build_object('class_id',:'class_two_id')) = '[]', 'removed learner loses announcement access');
+select public.check_teacher_test(public.teacher_portal_rpc('messages',jsonb_build_object('conversation_id',:'conversation_id')) = '[]', 'removed learner cannot access a private conversation');
+reset role;
+select public.check_teacher_test(not exists(select 1 from family_private.parent_teacher_conversations where id=:'conversation_id'), 'class membership ending purges its private conversation');
+set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000006';
 select public.check_teacher_test(public.use_class_invitation(:'rotated','00000000-0000-0000-0000-000000000007',true)->>'status' = 'unavailable',
   'revoked code fails');
-select public.check_teacher_test(public.use_class_invitation(:'code_one','00000000-0000-0000-0000-000000000007',true)->>'status' = 'joined',
-  'legacy guardian can enroll linked child');
+select public.check_teacher_test(public.use_class_invitation(:'code_one','00000000-0000-0000-0000-000000000007',true)->>'status' = 'pending',
+  'legacy guardian can request enrollment for linked child');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select (value->>'id') as approval_request from jsonb_array_elements(public.teacher_portal_rpc('enrollment_queue',jsonb_build_object('class_id',:'class_one_id')))
+  where value->>'learner_id'='00000000-0000-0000-0000-000000000007' limit 1 \gset
+select public.teacher_portal_rpc('enrollment_accept',jsonb_build_object('request_id',:'approval_request'));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
+select public.check_teacher_test(public.use_class_invitation(:'code_one','00000000-0000-0000-0000-000000000004',true)->>'status' = 'pending',
+  'linked guardian can request another class for the authorized child');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select (value->>'id') as refusal_request from jsonb_array_elements(public.teacher_portal_rpc('enrollment_queue',jsonb_build_object('class_id',:'class_one_id')))
+  where value->>'learner_id'='00000000-0000-0000-0000-000000000004' limit 1 \gset
+select public.teacher_portal_rpc('enrollment_refuse',jsonb_build_object('request_id',:'refusal_request'));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004';
+select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'enrollment_refused', 'refusal sends an in-app notification to the learner');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
+select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'enrollment_refused', 'refusal sends an in-app notification to the linked guardian');
 
 reset role;
 update family_private.class_invitations set expires_at = now() - interval '1 minute'
 where class_id = :'class_one_id';
 set role authenticated;
 select public.check_teacher_test(public.use_class_invitation(:'code_one','00000000-0000-0000-0000-000000000007',true)->>'status' = 'unavailable',
-  'expired code fails');
+  'expired code cannot create an enrollment');

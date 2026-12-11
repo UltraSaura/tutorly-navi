@@ -1,7 +1,7 @@
 import { SwitchFamilyProfile } from '@/features/family/FamilyProfileMenu';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { useState } from "react";
-import { User, HeadphonesIcon, Globe, LogOut, Settings, BookOpen, Trophy, Zap } from "lucide-react";
+import { User, HeadphonesIcon, Globe, LogOut, Settings, BookOpen, Trophy, Zap, Megaphone } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { useLearner } from "@/context/FamilyProfileContext";
@@ -142,6 +142,10 @@ export function AccountTabContent({ onClose }: AccountTabContentProps) {
             <Trophy className="mr-3 h-5 w-5" />
             <span>{ui("Dashboard")}</span>
           </NavLink>
+        </Button>
+
+        <Button variant="ghost" asChild className="w-full justify-start h-12" onClick={onClose}>
+          <NavLink to="/class-updates" className="flex items-center"><Megaphone className="mr-3 h-5 w-5" /><span>{ui("Class updates")}</span></NavLink>
         </Button>
 
         <Button
