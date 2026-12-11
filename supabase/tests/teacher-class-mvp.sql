@@ -200,12 +200,6 @@ set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
 select (value->>'id') as approval_request from jsonb_array_elements(public.teacher_portal_rpc('enrollment_queue',jsonb_build_object('class_id',:'class_one_id')))
   where value->>'learner_id'='00000000-0000-0000-0000-000000000007' limit 1 \gset
 select public.teacher_portal_rpc('enrollment_accept',jsonb_build_object('request_id',:'approval_request'));
-set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000006';
-select (public.teacher_portal_rpc('send_message',jsonb_build_object('class_id',:'class_one_id','child_id','00000000-0000-0000-0000-000000000007','body','A private message before access ends.'))->>'conversation_id') as ended_conversation \gset
-reset role;
-delete from public.guardian_child_links where guardian_id='00000000-0000-0000-0000-000000000006' and child_id='00000000-0000-0000-0000-000000000007';
-select public.check_teacher_test(not exists(select 1 from family_private.parent_teacher_conversations where id=:'ended_conversation'), 'guardian access ending purges its private conversation');
-set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
 select public.check_teacher_test(public.use_class_invitation(:'code_one','00000000-0000-0000-0000-000000000004',true)->>'status' = 'pending',
   'linked guardian can request another class for the authorized child');

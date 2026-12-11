@@ -168,6 +168,12 @@ begin
 end $$;
 
 
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000006';
+select (public.teacher_portal_rpc('send_message',jsonb_build_object('class_id',:'class_one_id','child_id','00000000-0000-0000-0000-000000000007','body','A private message before access ends.'))->>'conversation_id') as ended_conversation \gset
+reset role;
+delete from public.guardian_child_links where guardian_id='00000000-0000-0000-0000-000000000006' and child_id='00000000-0000-0000-0000-000000000007';
+select public.check_teacher_test(not exists(select 1 from family_private.parent_teacher_conversations where id=:'ended_conversation'), 'guardian access ending purges its private conversation');
+set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
 delete from public.class_student_links where class_id = :'class_one_id'
   and student_id = '00000000-0000-0000-0000-000000000007';
