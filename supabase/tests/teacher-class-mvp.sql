@@ -134,7 +134,7 @@ do $$ begin
     raise exception 'Unrelated child profile selected';
   exception when insufficient_privilege then raise notice 'PASS: unrelated family child selection denied'; end;
 end $$;
-select (public.family_unlock_parent('654321')->>'token') as restored_parent_token \\gset
+select (public.family_unlock_parent('654321')->>'token') as restored_parent_token \gset
 select set_config('request.headers',jsonb_build_object('x-family-grant', :'restored_parent_token')::text,false) is not null;
 select public.check_teacher_test(public.family_parent_authorized(),
   'parent PIN can restore parent authorization after child profile switching');
