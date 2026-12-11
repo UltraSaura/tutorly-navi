@@ -259,6 +259,36 @@ create function family_private.portal_conversation_allowed(conversation uuid) re
          where ch.user_id=x.learner_id and g.user_id=auth.uid() and family_private.owns_child(ch.id))))
       and exists(select 1 from public.class_student_links l where l.class_id=x.class_id and l.student_id=x.learner_id));
 $$;
+
+-- Parent-teacher history has no archive/export surface yet. Purge it immediately
+-- when either side loses the relationship that authorized access.
+create function family_private.purge_conversations_on_membership_end() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  delete from family_private.parent_teacher_conversations
+    where class_id=old.class_id and learner_id=old.student_id;
+  return old;
+end $$;
+create trigger purge_teacher_conversations_on_membership_end
+  after delete on public.class_student_links for each row
+  execute function family_private.purge_conversations_on_membership_end();
+
+create function family_private.purge_conversations_on_guardian_link_end() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare learner uuid; guardian uuid;
+begin
+  select c.user_id into learner from public.children c where c.id=old.child_id;
+  select g.user_id into guardian from public.guardians g where g.id=old.guardian_id;
+  if learner is not null and guardian is not null then
+    delete from family_private.parent_teacher_conversations
+      where learner_id=learner and guardian_id=guardian;
+  end if;
+  return old;
+end $$;
+create trigger purge_teacher_conversations_on_guardian_link_end
+  after delete on public.guardian_child_links for each row
+  execute function family_private.purge_conversations_on_guardian_link_end();
+
 create function family_private.portal_conversations(actor uuid,target_class uuid,target_child uuid) returns jsonb language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id',x.id,'class_id',x.class_id,'class_name',c.name,'learner_id',x.learner_id,'child_name',u.first_name,'guardian_id',x.guardian_id,'guardian_name',gu.first_name,'last_message',m.body,'last_at',m.created_at,'unread_count',coalesce(unread.count,0)) order by m.created_at desc nulls last),'[]'::jsonb)
   from family_private.parent_teacher_conversations x join public.classes c on c.id=x.class_id join public.users u on u.id=x.learner_id
@@ -324,6 +354,7 @@ end $$;
 
 revoke all on function public.teacher_portal_rpc(text,jsonb),family_private.portal_notification_for_learner(uuid,text,text,text,text),
   family_private.portal_conversation_allowed(uuid),family_private.portal_conversations(uuid,uuid,uuid),family_private.portal_messages(uuid),
+  family_private.purge_conversations_on_membership_end(),family_private.purge_conversations_on_guardian_link_end(),
   family_private.notify_conversation_other(uuid,uuid),family_private.portal_announcements(uuid,uuid),
   family_private.notify_homework_event() from public,anon,authenticated;
 grant execute on function public.teacher_portal_rpc(text,jsonb) to authenticated;
