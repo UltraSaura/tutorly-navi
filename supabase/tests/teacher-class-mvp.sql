@@ -216,6 +216,7 @@ select public.manage_class_invitation(:'class_two_id','rotate')->>'code' as rota
 select public.check_teacher_test(:'rotated' <> :'code_two', 'rotate produces a fresh code');
 
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
+select set_config('request.headers', '{}', false);
 select public.check_teacher_test(public.use_class_invitation(:'rotated','00000000-0000-0000-0000-000000000004',true)->>'status' = 'unavailable',
   'family JWT without parent grant cannot enroll a child');
 reset role;
