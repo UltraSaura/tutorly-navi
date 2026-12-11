@@ -1715,3 +1715,35 @@ Owner prioritizes real app use; freeze new math features until usable beta. Desc
 - Owner confirms public deployment usage is development, demonstrations and testing only. This is owner confirmation, not an independently measured traffic audit.
 - No repeat authorization needed for the named migration if all conditions are met. Preserve existing curriculum, lesson and membership data; verify migration history, RLS/RPC behavior, counts and legacy enrollment bypass prevention. Stop if backup or schema checks fail. No production changes, paid infrastructure or production deployment authorized.
 - Continue independent corrective work and authenticated synthetic role acceptance when available. D3/D4 remain unaccepted until evidence is recorded. This entry records authorization only, not migration execution.
+
+
+## LEDGER-158 — Pre-launch corrective integration accepted (2026-12-11)
+
+### Verified code integration
+- Preserved the named local corrective commit `80784cf906ff2334759d1988a4d7afa7ea4bffba` on the local corrective branch; its implementation and subsequent corrections are now integrated remotely through PR #59. The connector-created feature head was `c1b2500b234113c4cf78cd3538184231f0719f8e`; merge commit on `integration/stuwy-interactive-lessons`: `dcb04e28c3ae4b118d88ee41d93d31a790149a99`.
+- PR: https://github.com/UltraSaura/tutorly-navi/pull/59
+- Corrected the production Vercel build guard to require the existing `tutorly-prod` Supabase project and matching publishable-key ref; Preview remains isolated to StudyWiz. Local Production simulation rejected the current StudyWiz configuration as intended; Preview production build passed.
+- Fixed the AI model administration auth-loading lifecycle, made guardian child-progress CSV export available on mobile and enforced server-side linked-child authorization, CSV formula mitigation and private/no-store caching.
+- Added safe family-account deletion blocking in both the profile UI and `delete-account` Edge Function until linked-child records can be handled safely. Individual account deletion continues through the existing flow. Family/guardian deletion and full account-data export remain incomplete.
+- Replaced inert support buttons with links only for configured, validated email/phone/HTTPS-chat destinations. No support destination is configured, so support requests are not yet operational.
+- Production error reporting is allowlisted to error type only; no centralized alerting/vendor telemetry is enabled. Password-recovery tests remain part of the full suite. Corrected the identified hook dependency warnings.
+- Vercel Preview’s install now explicitly allows the locked `@swc/core@1.16.30` and `esbuild@0.25.12` installers. Repaired two incomplete remote locale uploads and restored the three division examples required by the existing browser suite. The legacy public French catalog is syntactically valid but remains only partially populated; translation fallback has not been validated.
+
+### Acceptance evidence
+- GitHub Actions run 48822459219 on the merge commit: **all five jobs passed** (unit/build, browser, teacher/homework PostgreSQL, reusable-library PostgreSQL, dependency audit).
+- Unit/build job: **183 files, 1,676 Vitest tests passed**; TypeScript, focused ESLint, production build, shared browser/Edge contracts and Deno checks passed.
+- Browser job: **195/195 browser checks and 80/80 player checks passed**. It also uploaded CI fixture/development-route screenshots: https://github.com/UltraSaura/tutorly-navi/actions/runs/48822459219/artifacts/16544173172. These are automated fixtures, not authenticated staging evidence.
+- PostgreSQL teacher/homework and reusable-library assertions passed. Both production and full dependency audit reported zero vulnerabilities.
+- Vercel Preview for merge commit `dcb04e28c3ae4b118d88ee41d93d31a790149a99`: deployment `dpl_7vrPa2ii2sRzXBV3CE28a3nEWqdC` is READY. It is a Preview build, not a production deployment.
+- No hosted database migration or production operation was performed.
+
+### Curriculum and beta scope
+- Retain the prior read-only CM2 inventory: 33 active France/CM2 mathematics topics; 3 published lesson versions and 30 drafts. Of the 120 draft student-try assessments, 56 lack a nonempty hints array. The audit was structural, not pedagogical approval or official curriculum completeness. Do not claim broad CM2 or other-level coverage; keep publication review-gated.
+- Current beta curriculum candidate remains the three published CM2 mathematics lessons only, pending human content review. No new lesson was generated or automatically published.
+
+### Staging and release status
+- StudyWiz (`sibprjxhbxahouejygeu`) remains development/staging. Migration `20261211120000_teacher_portal_completion.sql` is still unapplied. The existing conditional owner authorization remains gated on a verified restorable backup and schema/prerequisite checks. Dashboard access is not authenticated, so backup/restore capability has not been verified and no migration was applied.
+- Delivery 3 is **NOT ACCEPTED**: authenticated student, guardian, teacher and administrator journeys and staging data-isolation checks remain unrun. CI browser fixtures do not satisfy this requirement.
+- Delivery 4 is **NO-GO** for real beta onboarding until staging acceptance, usable support channel, safe family-account/data-rights workflow, monitoring/alerting decision, curriculum/content review and production environment isolation/configuration are completed.
+- Keep `tutorly-prod` inactive. No production migration/deployment, additional paid service, hosted test-account creation or hosted-data modification occurred.
+- Required next owner step: authenticate the existing Supabase dashboard handoff so the already-authorized backup and schema gates can be completed; only then apply the named staging migration. Also provide a monitored support destination and decide the family-account deletion/export policy before enabling those user-facing workflows.
