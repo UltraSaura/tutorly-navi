@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { describeModelMetadataError, resolveModelMetadata } from './useAiModelManagementSecure';
+import { describeModelMetadataError, resolveModelMetadata, shouldLoadAdminModelData } from './useAiModelManagementSecure';
+
+describe('admin model metadata auth lifecycle', () => {
+  it('waits for auth restoration before loading protected admin metadata', () => {
+    expect(shouldLoadAdminModelData(true, null)).toBe(false);
+    expect(shouldLoadAdminModelData(true, 'user-1')).toBe(false);
+    expect(shouldLoadAdminModelData(false, null)).toBe(false);
+    expect(shouldLoadAdminModelData(false, 'user-1')).toBe(true);
+  });
+});
 
 describe('optional AI model metadata', () => {
   it('accepts a successful model fetch', () => {

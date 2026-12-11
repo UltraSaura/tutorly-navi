@@ -44,7 +44,7 @@ const AuthPage: React.FC = () => {
         variant: "default",
       });
     }
-  }, [state?.message, toast]);
+  }, [state?.message, toast, ui]);
 
   // Redirect if already authenticated
   if (authLoading || family.loading || (!family.isFamily && adminLoading)) {

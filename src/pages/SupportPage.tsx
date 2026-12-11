@@ -3,7 +3,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { useLanguage } from "@/context/SimpleLanguageContext";
 import { useChat } from "@/hooks/useChat";
 import MessageList from "@/components/user/chat/MessageList";
 import { useState } from "react";
@@ -20,39 +19,33 @@ import {
   History
 } from "lucide-react";
 import { PageMeta } from "@/components/seo/PageMeta";
+import { buildConfiguredSupportChannels } from '@/services/supportChannels';
 
 const SupportPage = () => {
   const ui = useInterfaceTranslation();
-  const { t } = useLanguage();
   const { filteredMessages } = useChat();
   const [showChatHistory, setShowChatHistory] = useState(false);
 
-  const contactMethods = [
-    {
-      icon: MessageCircle,
-      title: ui("Live Chat"),
-      description: ui("Get instant help from our support team"),
-      availability: "24/7",
-      status: "online",
-      action: ui("Start Chat")
-    },
-    {
-      icon: Mail,
-      title: ui("Email Support"),
-      description: ui("Send us a detailed message about your issue"),
-      availability: ui("Response within 24h"),
-      status: "available",
-      action: ui("Send Email")
-    },
-    {
-      icon: Phone,
-      title: ui("Phone Support"),
-      description: ui("Speak directly with our technical team"),
-      availability: ui("Mon-Fri 9AM-6PM"),
-      status: "business-hours",
-      action: ui("Call Now")
-    }
-  ];
+  const supportIcons = { chat: MessageCircle, email: Mail, phone: Phone };
+  const supportCopy = {
+    chat: [ui("Live Chat"), ui("Contact support through the configured chat service."), ui("Start Chat")],
+    email: [ui("Email Support"), ui("Send a message to the configured support address."), ui("Send Email")],
+    phone: [ui("Phone Support"), ui("Call the configured support number."), ui("Call Now")],
+  };
+  const contactMethods = buildConfiguredSupportChannels({
+    email: import.meta.env.VITE_SUPPORT_EMAIL,
+    phone: import.meta.env.VITE_SUPPORT_PHONE,
+    chatUrl: import.meta.env.VITE_SUPPORT_CHAT_URL,
+  }).map((channel) => ({
+    icon: supportIcons[channel.kind],
+    title: supportCopy[channel.kind][0],
+    description: supportCopy[channel.kind][1],
+    action: supportCopy[channel.kind][2],
+    availability: ui("Available"),
+    status: 'available',
+    href: channel.href,
+    external: channel.external,
+  }));
 
   const faqItems = [
     {
@@ -115,7 +108,7 @@ const SupportPage = () => {
       </div>
 
       {/* Quick Help Cards */}
-      <div className="grid md:grid-cols-3 gap-6">
+      {contactMethods.length ? <div className="grid md:grid-cols-3 gap-6">
         {contactMethods.map((method, index) => (
           <Card key={index} className="relative overflow-hidden">
             <CardHeader className="pb-4">
@@ -132,13 +125,13 @@ const SupportPage = () => {
               <CardDescription>{method.description}</CardDescription>
             </CardHeader>
             <CardContent>
-              <Button className="w-full" variant={method.status === 'online' ? 'default' : 'outline'}>
-                {method.action}
+              <Button asChild className="w-full" variant="outline">
+                <a href={method.href} target={method.external ? '_blank' : undefined} rel={method.external ? 'noopener noreferrer' : undefined}>{method.action}</a>
               </Button>
             </CardContent>
           </Card>
         ))}
-      </div>
+      </div> : <Card><CardContent className="py-6 text-sm text-muted-foreground">{ui("Support channels are not configured yet. Please check back soon.")}</CardContent></Card>}
 
       {/* Chat History Section */}
       <Card className="bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-blue-950/20 dark:to-indigo-950/20 border-blue-200 dark:border-blue-800">
@@ -172,7 +165,7 @@ const SupportPage = () => {
       </Card>
 
       {/* FAQ Section */}
-      <div className="space-y-6">
+      <div id="faq" className="space-y-6">
         <div className="flex items-center gap-2">
           <HelpCircle className="h-6 w-6 text-primary" />
           <h2 className="text-2xl font-bold">{ui("Frequently Asked Questions")}</h2>
@@ -204,9 +197,11 @@ const SupportPage = () => {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="outline" className="w-full sm:w-auto">
-            <Book className="mr-2 h-4 w-4" />
-            {ui("View Documentation")}
+          <Button asChild variant="outline" className="w-full sm:w-auto">
+            <a href="#faq">
+              <Book className="mr-2 h-4 w-4" />
+              {ui("View Documentation")}
+            </a>
           </Button>
         </CardContent>
       </Card>

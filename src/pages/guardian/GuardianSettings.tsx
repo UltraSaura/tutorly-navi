@@ -14,11 +14,14 @@ import { User, Bell, Lock, Globe, Shield } from 'lucide-react';
 import { PageMeta } from '@/components/seo/PageMeta';
 import { PasswordUpdateForm } from '@/components/auth/PasswordUpdateForm';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Link } from 'react-router-dom';
+import { useFamilyProfile } from '@/context/FamilyProfileContext';
 
 export default function GuardianSettings() {
   const ui = useInterfaceTranslation();
   const { language, changeLanguage } = useLanguage();
   const { user, updatePassword } = useAuth();
+  const family = useFamilyProfile();
   const { guardianCountry } = useGuardianAuth();
   const { toast } = useToast();
 
@@ -296,8 +299,13 @@ export default function GuardianSettings() {
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2">
-          <Button variant="outline">{ui("Download My Data")}</Button>
-          <Button variant="destructive">{ui("Delete Account")}</Button>
+          <p className="text-sm text-muted-foreground">{ui("Download a linked child's progress report from that child's dashboard. This report is not a full account-data export.")}</p>
+          <Button asChild variant="outline"><Link to="/guardian/children">{ui("Open child profiles")}</Link></Button>
+          {family.isFamily ? (
+            <p className="text-sm text-muted-foreground">{ui("Family account deletion is unavailable until linked child data can be handled safely.")}</p>
+          ) : (
+            <Button asChild variant="destructive"><Link to="/profile">{ui("Manage account deletion")}</Link></Button>
+          )}
         </CardContent>
       </Card>
     </div>
