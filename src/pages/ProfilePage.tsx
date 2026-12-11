@@ -173,7 +173,9 @@ const ProfilePage = () => {
           </Button>
 
           {/* Account Deletion */}
-          {!family.isFamily && <AccountDeletion />}
+          {!family.isFamily && !family.isLegacyGuardian ? <AccountDeletion /> : (
+            <Card><CardContent className="py-6 text-sm text-muted-foreground">{ui("Family account deletion is unavailable until linked child data can be handled safely.")}</CardContent></Card>
+          )}
 
           {/* Sign Out */}
           <Button

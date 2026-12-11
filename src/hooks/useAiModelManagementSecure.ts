@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/context/AuthContext';
 
 interface AiProvider {
   id: string;
@@ -30,6 +31,10 @@ interface AiApiKey {
 
 export type ModelMetadataError = { code?: string; message: string; status?: number };
 
+/** Avoid firing authenticated metadata requests while the app is restoring auth. */
+export const shouldLoadAdminModelData = (authLoading: boolean, userId?: string | null): boolean =>
+  !authLoading && Boolean(userId);
+
 /** Model metadata is auxiliary to the admin shell; keep failures structured and non-blocking. */
 export function describeModelMetadataError(error: unknown): ModelMetadataError {
   const value = error && typeof error === 'object' ? error as Record<string, unknown> : {};
@@ -47,6 +52,7 @@ export function resolveModelMetadata(data: unknown, error: unknown): { models: A
 }
 
 export const useAiModelManagementSecure = () => {
+  const { user, loading: authLoading } = useAuth();
   const [providers, setProviders] = useState<AiProvider[]>([]);
   const [models, setModels] = useState<AiModel[]>([]);
   const [modelMetadataError, setModelMetadataError] = useState<ModelMetadataError | undefined>();
@@ -54,7 +60,7 @@ export const useAiModelManagementSecure = () => {
   const [loading, setLoading] = useState(true);
 
   // Fetch all providers
-  const fetchProviders = async () => {
+  const fetchProviders = async (isCurrent: () => boolean = () => true) => {
     try {
       const { data, error } = await supabase
         .from('ai_model_providers')
@@ -63,15 +69,16 @@ export const useAiModelManagementSecure = () => {
         .order('name');
 
       if (error) throw error;
-      setProviders(data || []);
+      if (isCurrent()) setProviders(data || []);
     } catch (error) {
+      if (!isCurrent()) return;
       console.error('Error fetching providers:', error);
       toast.error('Failed to fetch AI providers');
     }
   };
 
   // Fetch all models
-  const fetchModels = async () => {
+  const fetchModels = async (isCurrent: () => boolean = () => true) => {
     try {
       const { data, error } = await supabase
         .from('ai_models')
@@ -80,6 +87,7 @@ export const useAiModelManagementSecure = () => {
         .order('name');
 
       const result = resolveModelMetadata(data, error);
+      if (!isCurrent()) return;
       setModels(result.models);
       setModelMetadataError(result.error);
       if (result.error) console.warn('AI model metadata unavailable; continuing without it.', result.error);
@@ -89,7 +97,7 @@ export const useAiModelManagementSecure = () => {
   };
 
   // Fetch API keys (admin only)
-  const fetchApiKeys = async () => {
+  const fetchApiKeys = async (isCurrent: () => boolean = () => true) => {
     try {
       const { data, error } = await supabase
         .from('ai_model_keys')
@@ -98,8 +106,9 @@ export const useAiModelManagementSecure = () => {
         .order('name');
 
       if (error) throw error;
-      setApiKeys(data || []);
+      if (isCurrent()) setApiKeys(data || []);
     } catch (error) {
+      if (!isCurrent()) return;
       console.error('Error fetching API keys:', error);
       // Don't show error toast here as non-admin users won't have access
     }
@@ -116,13 +125,19 @@ export const useAiModelManagementSecure = () => {
         // Try to read the function's JSON error body
         let serverMsg = error.message;
         try {
-          const ctx: any = (error as any).context;
-          if (ctx?.json) serverMsg = ctx.json.error ?? serverMsg;
-          else if (ctx?.body) {
-            const parsed = JSON.parse(await ctx.body.text?.() ?? ctx.body);
-            serverMsg = parsed.error ?? serverMsg;
+          const context = (error as { context?: unknown }).context;
+          if (context instanceof Response) {
+            const body: unknown = await context.clone().json();
+            if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
+              serverMsg = body.error;
+            }
+          } else if (context && typeof context === 'object' && 'json' in context) {
+            const body = context.json;
+            if (body && typeof body === 'object' && 'error' in body && typeof body.error === 'string') {
+              serverMsg = body.error;
+            }
           }
-        } catch (_) { /* ignore */ }
+        } catch { /* retain the function error message when no JSON body is available */ }
         throw new Error(serverMsg);
       }
 
@@ -130,9 +145,9 @@ export const useAiModelManagementSecure = () => {
 
       toast.success('API key added successfully');
       await fetchApiKeys();
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error('Error adding API key:', error);
-      toast.error(`Failed to add API key: ${error.message ?? 'unknown error'}`);
+      toast.error(`Failed to add API key: ${error instanceof Error ? error.message : 'unknown error'}`);
     }
   };
 
@@ -168,16 +183,38 @@ export const useAiModelManagementSecure = () => {
 
   // Initialize data fetching
   useEffect(() => {
+    let current = true;
+
+    if (authLoading) return () => { current = false; };
+
+    if (!shouldLoadAdminModelData(authLoading, user?.id)) {
+      setProviders([]);
+      setModels([]);
+      setModelMetadataError(undefined);
+      setApiKeys([]);
+      setLoading(false);
+      return () => { current = false; };
+    }
+
+    // Never leave one account's provider/key metadata visible while another
+    // authenticated account's RLS-scoped requests are in flight.
+    setProviders([]);
+    setModels([]);
+    setModelMetadataError(undefined);
+    setApiKeys([]);
+
     const fetchAllData = async () => {
       setLoading(true);
-      await Promise.all([fetchProviders(), fetchApiKeys()]);
-      setLoading(false);
+      await Promise.all([fetchProviders(() => current), fetchApiKeys(() => current)]);
+      if (current) setLoading(false);
     };
 
-    fetchAllData();
-  }, []);
+    void fetchAllData();
+    return () => { current = false; };
+  }, [authLoading, user?.id]);
 
   const refetch = () => {
+    if (!user?.id || authLoading) return;
     fetchProviders();
     fetchModels();
     fetchApiKeys();

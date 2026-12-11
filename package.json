@@ -137,5 +137,9 @@
   "overrides": {
     "postcss-selector-parser": "6.1.5",
     "tar": ">8.0.1"
+  },
+  "allowScripts": {
+    "@swc/core@1.16.30": true,
+    "esbuild@0.25.12": true
   }
 }

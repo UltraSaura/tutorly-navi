@@ -1,4 +1,5 @@
-import { familyClient, requireParent } from '../_shared/family-access.ts';
+import { familyClient } from '../_shared/family-access.ts';
+import { accountDeletionAllowed } from '../_shared/account-deletion-policy.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 
@@ -15,7 +16,16 @@ serve(async (req) => {
 
   try {
     const familyAccess = await familyClient(req);
-    if (familyAccess.isFamily) await requireParent(req);
+    if (!accountDeletionAllowed(familyAccess)) {
+      return new Response(JSON.stringify({
+        success: false,
+        code: 'family_data_review_required',
+        error: 'Family account deletion requires a linked-child data review.',
+      }), {
+        status: 409,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
     // Get the authorization header
     const authHeader = req.headers.get('authorization')
     if (!authHeader) {

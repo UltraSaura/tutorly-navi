@@ -1152,7 +1152,7 @@ export default function UnifiedExplainPrototypePage() {
   const requestedMode = new URLSearchParams(window.location.search).get('mode');
   const [reviewAssistance, setReviewAssistance] = useState<MultiplicationAssistanceMode>(requestedMode === 'independent' || requestedMode === 'intensive' ? requestedMode : 'guided');
   const [returnedToSimulatedHomework, setReturnedToSimulatedHomework] = useState(false);
-  const examples = ['33 × 4', '3/4 + 1/2', '3/4 − 1/4', '3/4 ? 2/3', '2/3 × 3/4', '3/4 ÷ 1/2', '6/8 en fraction simplifiée', '3/4 = ?/8', '7/4 en nombre mixte', '1 3/4 en fraction impropre', 'Placer 3/4 sur la droite', '12,35 + 2', '25 % de 80', '20 sur 80 en pourcentage', '80 après augmentation de 10 %', '80 après réduction de 10 %', '3 → 12 ; 5 → ?', '12 ÷ 3 pour une unité', 'Placer 1,25 sur la droite', 'Décomposer 12,35', '2,05 ? 2,5', '3/4 en écriture décimale', ...advancedActivityExamples, ...Object.keys(geometryTeachingFixtures)];
+  const examples = ['33 × 4', '84 ÷ 7', '347 ÷ 6', '1256 ÷ 12', '3/4 + 1/2', '3/4 − 1/4', '3/4 ? 2/3', '2/3 × 3/4', '3/4 ÷ 1/2', '6/8 en fraction simplifiée', '3/4 = ?/8', '7/4 en nombre mixte', '1 3/4 en fraction impropre', 'Placer 3/4 sur la droite', '12,35 + 2', '25 % de 80', '20 sur 80 en pourcentage', '80 après augmentation de 10 %', '80 après réduction de 10 %', '3 → 12 ; 5 → ?', '12 ÷ 3 pour une unité', 'Placer 1,25 sur la droite', 'Décomposer 12,35', '2,05 ? 2,5', '3/4 en écriture décimale', ...advancedActivityExamples, ...Object.keys(geometryTeachingFixtures)];
   const reviewArtifact = reviewArtifactId ? reviewArtifactsById.get(reviewArtifactId) ?? null : null;
   useEffect(() => {
     if (!reviewArtifactId && !hasReviewQuery) return;

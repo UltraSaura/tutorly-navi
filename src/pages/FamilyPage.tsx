@@ -15,6 +15,7 @@ import { LockKeyhole, Plus, Users } from 'lucide-react';
 export default function FamilyPage() {
   const family = useFamilyProfile();
   const { signOut, resetPassword, user } = useAuth();
+  const { refreshFamily } = family;
   const ui = useInterfaceTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -32,7 +33,7 @@ export default function FamilyPage() {
   const returnTo = typeof location.state?.returnTo === 'string' && location.state.returnTo.startsWith('/guardian')
     ? location.state.returnTo
     : joinReturnTo;
-  useEffect(() => { void family.refreshFamily().catch(() => undefined); }, [family.refreshFamily]);
+  useEffect(() => { void refreshFamily().catch(() => undefined); }, [refreshFamily]);
   const setup = family.parentPinRequired && (!family.pinConfigured || reset);
   const explain = (message: string) => ['invalid_pin', 'rate_limited'].includes(message) ? ui(`family.${message}`) : message.startsWith('family.') ? ui(message) : ui('family.error');
   const openParent = (next: 'parent' | 'add') => { setTarget(next); setPin(''); setConfirmPin(''); setPassword(''); setError(''); setReset(false); };

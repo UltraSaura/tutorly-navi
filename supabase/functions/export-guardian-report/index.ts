@@ -1,4 +1,5 @@
 import { requireParent } from '../_shared/family-access.ts';
+import { buildGuardianProgressCsv } from '../_shared/csv-export.ts';
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.39.3';
 
@@ -30,7 +31,13 @@ serve(async (req) => {
       throw new Error('Not authenticated');
     }
 
-    const { childId, format = 'csv' } = await req.json();
+    const body = await req.json();
+    const childId = body?.childId;
+    const format = body?.format ?? 'csv';
+    if (typeof childId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(childId)) {
+      throw new Error('Invalid child identifier');
+    }
+    if (format !== 'csv') throw new Error('Unsupported format');
 
     // Get guardian data
     const { data: guardian } = await supabase
@@ -56,31 +63,38 @@ serve(async (req) => {
     }
 
     // Get child info
-    const { data: child } = await supabase
+    const { data: child, error: childError } = await supabase
       .from('children')
-      .select('id, users!inner(first_name, last_name, level)')
+      .select('id, user_id, users!inner(id, first_name, last_name, level)')
       .eq('id', childId)
       .single();
+    if (childError || !child) throw new Error('Unable to load authorized child profile');
 
-    // Get exercise history
-    const { data: exercises } = await supabase
+    // Export only the fields needed for the guardian progress report.
+    const { data: exercises, error: exerciseError } = await supabase
       .from('exercise_history')
-      .select('*')
-      .eq('user_id', (child as any).users.id)
+      .select('created_at,subject_id,exercise_content,is_correct,attempts_count,time_spent_seconds')
+      .eq('user_id', child.user_id)
       .order('created_at', { ascending: false });
+    if (exerciseError) throw new Error('Unable to load authorized exercise history');
 
-    if (format === 'csv') {
-      const csv = generateCSV(child, exercises || []);
-      return new Response(csv, {
-        headers: {
-          ...corsHeaders,
-          'Content-Type': 'text/csv',
-          'Content-Disposition': `attachment; filename="child-report-${childId}.csv"`,
-        },
-      });
-    }
-
-    throw new Error('Unsupported format');
+    const profile = child.users as { first_name: string | null; last_name: string | null; level: string | null };
+    const csv = buildGuardianProgressCsv({ firstName: profile.first_name, lastName: profile.last_name, grade: profile.level }, (exercises ?? []).map(exercise => ({
+      createdAt: exercise.created_at,
+      subject: exercise.subject_id,
+      content: exercise.exercise_content,
+      isCorrect: exercise.is_correct,
+      attempts: exercise.attempts_count,
+      seconds: exercise.time_spent_seconds,
+    })));
+    return new Response(csv, {
+      headers: {
+        ...corsHeaders,
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': `attachment; filename="child-report-${childId}.csv"`,
+        'Cache-Control': 'private, no-store',
+      },
+    });
   } catch (error) {
     console.error('Error generating report:', error);
     return new Response(
@@ -93,28 +107,3 @@ serve(async (req) => {
   }
 });
 
-function generateCSV(child: any, exercises: any[]): string {
-  const childName = `${child.users.first_name} ${child.users.last_name}`;
-  const rows = [
-    ['Child Progress Report'],
-    [''],
-    ['Child Name', childName],
-    ['Grade Level', child.users.level || 'N/A'],
-    ['Report Generated', new Date().toISOString()],
-    [''],
-    ['Date', 'Subject', 'Exercise', 'Result', 'Attempts', 'Time Spent (seconds)'],
-  ];
-
-  for (const exercise of exercises) {
-    rows.push([
-      new Date(exercise.created_at).toLocaleDateString(),
-      exercise.subject_id || 'General',
-      exercise.exercise_content.substring(0, 100),
-      exercise.is_correct ? 'Correct' : 'Incorrect',
-      exercise.attempts_count.toString(),
-      exercise.time_spent_seconds.toString(),
-    ]);
-  }
-
-  return rows.map(row => row.map(cell => `"${cell}"`).join(',')).join('\n');
-}

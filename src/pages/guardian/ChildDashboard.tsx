@@ -14,7 +14,6 @@ import { KPICards } from '@/components/guardian/KPICards';
 import { ExercisesPanel } from '@/components/guardian/ExercisesPanel';
 import { SubjectsGrid } from '@/components/guardian/SubjectsGrid';
 import { ExportReportButton } from '@/components/guardian/ExportReportButton';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { SubjectMasteryCard } from '@/components/user/SubjectMasteryCard';
 import { PageMeta } from '@/components/seo/PageMeta';
 import { LearningInsightsCard } from '@/components/learning/LearningInsightsCard';
@@ -36,7 +35,6 @@ export default function ChildDashboard() {
   const ui = useInterfaceTranslation();
   const { childId } = useParams<{ childId: string }>();
   const { guardianId, loading: authLoading } = useGuardianAuth();
-  const isMobile = useIsMobile();
 
   // Fetch child details
   const { data: child, isLoading: childLoading } = useQuery({
@@ -153,7 +151,7 @@ export default function ChildDashboard() {
     <div className="space-y-6">
       <PageMeta title={ui("Child Dashboard")} description={ui("Detailed learning view for an individual child on Stuwy.")} />
       {childId && <LearnerHomework key={childId} childId={childId} />}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex-1">
           <ChildHeader
             name={`${child.firstName} ${child.lastName}`}
@@ -162,12 +160,10 @@ export default function ChildDashboard() {
             exerciseHistory={exerciseHistory}
           />
         </div>
-        {!isMobile && (
-          <ExportReportButton 
-            childId={childId!} 
-            childName={`${child.firstName} ${child.lastName}`}
-          />
-        )}
+        <ExportReportButton
+          childId={childId!}
+          childName={`${child.firstName} ${child.lastName}`}
+        />
       </div>
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="outline"><Link to={`/guardian/child/${childId}/announcements`}>{ui('Class announcements')}</Link></Button>
