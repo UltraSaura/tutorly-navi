@@ -51,7 +51,10 @@ for (const width of [1280, 375]) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no horizontal overflow');
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByRole('region', { name: 'Enrollment request status' }).getByText('pending', { exact: false }).waitFor({ timeout: 30000 });
+  await page.getByText('Your enrollment requests', { exact: true }).waitFor({ timeout: 30000 });
+  const requestRows = page.locator('section').filter({ hasText: 'Your enrollment requests' }).locator('p.rounded');
+  await requestRows.first().waitFor({ timeout: 30000 });
+  assert.match(await requestRows.first().innerText(), /pending|en attente/i, 'pending request persists across reload');
   assert.deepEqual(errors, [], `no browser runtime errors at width ${width}`);
   report.push({ viewport: width, result: 'PASS', checks: ['invitation code restored from link', 'limited class preview shown', 'request submitted', 'pending status persisted across reload', 'no horizontal overflow'] });
   await context.close();
