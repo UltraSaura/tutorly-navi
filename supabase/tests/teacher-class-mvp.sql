@@ -163,8 +163,8 @@ select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
 select public.check_teacher_test(public.teacher_portal_rpc('my_announcements',jsonb_build_object('class_id',:'class_two_id','child_id','00000000-0000-0000-0000-000000000004'))->0->>'id' = :'announcement_id', 'authorized guardian sees enrolled child announcement');
 select (public.teacher_portal_rpc('send_message',jsonb_build_object('class_id',:'class_two_id','child_id','00000000-0000-0000-0000-000000000004','body','Please share the weekly plan.'))->>'conversation_id') as conversation_id \gset
-select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'private_message', 'guardian message notifies the teacher');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'private_message', 'guardian message notifies the teacher');
 select public.check_teacher_test(jsonb_array_length(public.teacher_portal_rpc('conversations',jsonb_build_object('class_id',:'class_two_id'))) = 1, 'class teacher can access the guardian conversation');
 select public.teacher_portal_rpc('send_message',jsonb_build_object('conversation_id',:'conversation_id','body','I will send the plan today.'));
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004';
