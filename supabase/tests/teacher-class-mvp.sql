@@ -194,12 +194,19 @@ select public.check_teacher_test(public.use_class_invitation(:'rotated','0000000
 select public.check_teacher_test(public.use_class_invitation(:'code_one','00000000-0000-0000-0000-000000000007',true)->>'status' = 'pending',
   'legacy guardian can request enrollment for linked child');
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
-select (value->>'id') as refusal_request from jsonb_array_elements(public.teacher_portal_rpc('enrollment_queue',jsonb_build_object('class_id',:'class_one_id')))
+select (value->>'id') as approval_request from jsonb_array_elements(public.teacher_portal_rpc('enrollment_queue',jsonb_build_object('class_id',:'class_one_id')))
   where value->>'learner_id'='00000000-0000-0000-0000-000000000007' limit 1 \gset
+select public.teacher_portal_rpc('enrollment_accept',jsonb_build_object('request_id',:'approval_request'));
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
+select public.check_teacher_test(public.use_class_invitation(:'code_one','00000000-0000-0000-0000-000000000004',true)->>'status' = 'pending',
+  'linked guardian can request another class for the authorized child');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+select (value->>'id') as refusal_request from jsonb_array_elements(public.teacher_portal_rpc('enrollment_queue',jsonb_build_object('class_id',:'class_one_id')))
+  where value->>'learner_id'='00000000-0000-0000-0000-000000000004' limit 1 \gset
 select public.teacher_portal_rpc('enrollment_refuse',jsonb_build_object('request_id',:'refusal_request'));
-set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000007';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004';
 select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'enrollment_refused', 'refusal sends an in-app notification to the learner');
-set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000006';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
 select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'enrollment_refused', 'refusal sends an in-app notification to the linked guardian');
 
 reset role;
