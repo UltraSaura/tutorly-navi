@@ -16,6 +16,8 @@ import { ArrowLeft } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageMeta } from '@/components/seo/PageMeta';
+import { ClassAnnouncements, EnrollmentRequests } from '@/features/teacherPortal/ClassManagementPanels';
+import { TeacherPrivateMessages } from '@/features/teacherPortal/PrivateMessages';
 
 export default function ClassDetailPage() {
   const ui = useInterfaceTranslation();
@@ -95,6 +97,12 @@ export default function ClassDetailPage() {
       </div>
 
       {classId && <ClassInvitation key={classId} classId={classId} />}
+
+      {classId && <EnrollmentRequests classId={classId} />}
+
+      {classId && <ClassAnnouncements classId={classId} />}
+
+      {classId && <TeacherPrivateMessages classId={classId} students={students} />}
 
       {classId && <TeacherHomework key={classId} classId={classId} students={students} />}
 

@@ -1,9 +1,10 @@
 import { FamilyProfileMenu } from '@/features/family/FamilyProfileMenu';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
-import { CalendarDays, MessageSquare, GraduationCap, History, Target } from "lucide-react";
+import { CalendarDays, MessageSquare, GraduationCap, History, Target, Megaphone } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { AdminPreviewSelector } from "@/components/admin/AdminPreviewControls";
+import { PortalNotifications } from '@/features/teacherPortal/PortalNotifications';
 
 // Desktop navigation
 const desktopNavigation = [
@@ -22,6 +23,7 @@ const desktopNavigation = [
     url: "/practice",
     icon: Target
   },
+  { title: "Class updates", url: "/class-updates", icon: Megaphone },
   {
     title: "nav.calendar",
     url: "/calendar",
@@ -46,6 +48,7 @@ export function HeaderNavigation() {
     <div className="flex items-center justify-between w-full h-full px-6">
       {/* Logo and App Name */}
       <div className="flex items-center gap-3">
+        <PortalNotifications />
         <img src="/logo.png" alt={ui("Stuwy Logo")} className="w-8 h-8" />
         <span className="text-lg font-semibold text-foreground">Stuwy</span>
       </div>

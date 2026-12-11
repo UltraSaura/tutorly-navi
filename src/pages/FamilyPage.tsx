@@ -26,7 +26,7 @@ export default function FamilyPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const joinReturnTo = typeof location.state?.returnTo === 'string' && /^\/join-class(?:#[0-9a-f]{36})?$/i.test(location.state.returnTo)
+  const joinReturnTo = typeof location.state?.returnTo === 'string' && /^\/join-class(?:#[A-HJ-NP-Z2-9]{12})?$/i.test(location.state.returnTo)
     ? location.state.returnTo as string
     : null;
   const returnTo = typeof location.state?.returnTo === 'string' && location.state.returnTo.startsWith('/guardian')

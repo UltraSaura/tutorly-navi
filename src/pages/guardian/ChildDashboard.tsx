@@ -20,6 +20,8 @@ import { PageMeta } from '@/components/seo/PageMeta';
 import { LearningInsightsCard } from '@/components/learning/LearningInsightsCard';
 import { BookOpen, Clock } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Link } from 'react-router-dom';
 
 import { formatDistanceToNow } from 'date-fns';
 
@@ -166,6 +168,11 @@ export default function ChildDashboard() {
             childName={`${child.firstName} ${child.lastName}`}
           />
         )}
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button asChild variant="outline"><Link to={`/guardian/child/${childId}/announcements`}>{ui('Class announcements')}</Link></Button>
+        <Button asChild variant="outline"><Link to={`/guardian/child/${childId}/messages`}>{ui('Message teacher')}</Link></Button>
+        <Button asChild variant="outline"><Link to="/join-class">{ui('Join a class')}</Link></Button>
       </div>
 
       {/* Subject Mastery Card */}

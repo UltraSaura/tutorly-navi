@@ -104,6 +104,8 @@ const GuardianSettings = lazy(() => import("./pages/guardian/GuardianSettings"))
 const ChildDashboard = lazy(() => import("./pages/guardian/ChildDashboard"));
 const SubjectDetail = lazy(() => import("./pages/guardian/SubjectDetail"));
 const ChildDetailPage = lazy(() => import("./pages/guardian/ChildDetailPage"));
+const ClassUpdatesPage = lazy(() => import('@/features/teacherPortal/PortalPages').then(module => ({ default: module.ClassUpdatesPage })));
+const GuardianMessagesPage = lazy(() => import('@/features/teacherPortal/PortalPages').then(module => ({ default: module.GuardianMessagesPage })));
 
 // Teacher Pages
 const LearnerHomework = lazy(() => import('./features/homework/LearnerHomework').then(module => ({ default: module.LearnerHomework })));
@@ -233,6 +235,7 @@ const App = () => {
                           <Route index element={<SupportPage />} />
                         </Route>
                         <Route path="/homework" element={<MainLayout />}><Route index element={<LearnerHomework />} /></Route>
+                        <Route path="/class-updates" element={<MainLayout />}><Route index element={<ClassUpdatesPage />} /></Route>
                         <Route path="/profile" element={<MainLayout />}>
                           <Route index element={<ProfilePage />} />
                         </Route>
@@ -328,6 +331,8 @@ const App = () => {
             <Route index element={<GuardianHome />} />
             <Route path="children" element={<GuardianChildren />} />
             <Route path="child/:childId" element={<Suspense fallback={<LoadingFallback />}><ChildDashboard /></Suspense>} />
+            <Route path="child/:childId/announcements" element={<Suspense fallback={<LoadingFallback />}><ClassUpdatesPage /></Suspense>} />
+            <Route path="child/:childId/messages" element={<Suspense fallback={<LoadingFallback />}><GuardianMessagesPage /></Suspense>} />
             <Route path="child/:childId/subject/:subjectId" element={<Suspense fallback={<LoadingFallback />}><SubjectDetail /></Suspense>} />
             <Route path="child/:childId/detail" element={<Suspense fallback={<LoadingFallback />}><ChildDetailPage /></Suspense>} />
             <Route path="results" element={<Suspense fallback={<LoadingFallback />}><GuardianResults /></Suspense>} />
