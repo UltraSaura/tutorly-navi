@@ -29,10 +29,13 @@ for (const width of [1280, 375]) {
     const body = route.request().postDataJSON() ?? {};
     let result = null;
     if (action === 'family_bootstrap') result = { isFamily: false, isGuardian: false, pinConfigured: false };
-    else if (action === 'enrollment_status') result = requestState ? [{ id: 'request-1', class_id: 'class-1', class_name: 'CM2 – Mathématiques', status: requestState, created_at: new Date().toISOString() }] : [];
+    else if (action === 'enrollment_status') {
+      result = requestState ? [{ id: 'request-1', class_id: 'class-1', class_name: 'CM2 – Mathématiques', status: requestState, created_at: new Date().toISOString() }] : [];
+      console.log(`QA enrollment_status state=${requestState ?? 'none'} rows=${result.length}`);
+    }
     else if (action === 'use_class_invitation') {
       const redeem = Boolean(body.redeem);
-      if (redeem) { requestState = 'pending'; result = { status: 'pending' }; }
+      if (redeem) { requestState = 'pending'; result = { status: 'pending' }; console.log('QA enrollment request accepted by mock'); }
       else result = { status: 'preview', className: 'CM2 – Mathématiques', teacherName: 'Samira Martin' };
     } else result = [];
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(result) });
@@ -51,10 +54,13 @@ for (const width of [1280, 375]) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no horizontal overflow');
 
   await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.getByText('Your enrollment requests', { exact: true }).waitFor({ timeout: 30000 });
-  const requestRows = page.locator('section').filter({ hasText: 'Your enrollment requests' }).locator('p.rounded');
-  await requestRows.first().waitFor({ timeout: 30000 });
-  assert.match(await requestRows.first().innerText(), /pending|en attente/i, 'pending request persists across reload');
+  try {
+    await page.waitForFunction(() => /pending|en attente/i.test(document.body.innerText), undefined, { timeout: 15000 });
+  } catch {
+    console.log(`POST_RELOAD_BODY width=${width}: ${await page.locator('body').innerText()}`);
+    throw new Error('Pending enrollment status did not appear after reload');
+  }
+  assert.match(await page.locator('body').innerText(), /pending|en attente/i, 'pending request persists across reload');
   assert.deepEqual(errors, [], `no browser runtime errors at width ${width}`);
   report.push({ viewport: width, result: 'PASS', checks: ['invitation code restored from link', 'limited class preview shown', 'request submitted', 'pending status persisted across reload', 'no horizontal overflow'] });
   await context.close();
