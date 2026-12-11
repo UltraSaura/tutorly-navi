@@ -8,6 +8,13 @@ create table public.quiz_bank_questions (
 );
 \ir ../migrations/20261203135901_teacher_homework.sql
 
+-- The isolated fixture includes the portal migration before the homework
+-- migration; production applies it later, after these relations exist.
+create trigger homework_assignment_notification after insert on family_private.homework_targets
+for each row execute function family_private.notify_homework_event();
+create trigger homework_return_notification after update of returned_at on family_private.homework_attempts
+for each row execute function family_private.notify_homework_event();
+
 insert into public.quiz_banks values ('choices','Fixture quiz','10000000-0000-0000-0000-000000000001',array['CM2']);
 insert into public.quiz_bank_questions values
   ('one','choices','{"id":"one","kind":"single","prompt":"Original question","choices":[{"id":"a","label":"A","correct":true},{"id":"b","label":"B","correct":false}]}',1),
@@ -44,6 +51,8 @@ end $$;
 select public.teacher_homework(:'class_one_id','publish', current_setting('test.payload')::jsonb || '{"selected_students":null}');
 select public.check_teacher_test(jsonb_array_length(public.teacher_homework(:'class_one_id','review',current_setting('test.payload')::jsonb)->'students') = 1,
   'publish ignores client attempts to broaden stored recipients');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'homework_assigned', 'target learner receives homework notification');
 
 reset role;
 update public.quiz_bank_questions set payload = payload || '{"prompt":"Edited source"}' where id = 'one';
@@ -92,6 +101,7 @@ select public.check_teacher_test(public.learner_homework('list')#>>'{0,feedback}
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
 select public.teacher_homework(:'class_one_id','return',current_setting('test.review')::jsonb);
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+select public.check_teacher_test(public.teacher_portal_rpc('notifications')->0->>'event_type' = 'homework_returned', 'returned homework and feedback generate learner notification');
 select public.check_teacher_test(public.learner_homework('list')#>>'{0,feedback}' = 'Explain step two.', 'returned feedback visible');
 select public.check_teacher_test(public.learner_homework('list')#>>'{0,returned_work,written_answer}' = 'My reasoning'
   and not (public.learner_homework('list')#>'{0,returned_work,questions,0,choices,0}' ? 'correct'),

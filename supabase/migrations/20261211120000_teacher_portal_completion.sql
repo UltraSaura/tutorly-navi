@@ -312,10 +312,15 @@ begin
   end if;
   return null;
 end $$;
-create trigger homework_assignment_notification after insert on family_private.homework_targets
-for each row execute function family_private.notify_homework_event();
-create trigger homework_return_notification after update of returned_at on family_private.homework_attempts
-for each row execute function family_private.notify_homework_event();
+do $$
+begin
+  if to_regclass('family_private.homework_targets') is not null then
+    execute 'create trigger homework_assignment_notification after insert on family_private.homework_targets for each row execute function family_private.notify_homework_event()';
+  end if;
+  if to_regclass('family_private.homework_attempts') is not null then
+    execute 'create trigger homework_return_notification after update of returned_at on family_private.homework_attempts for each row execute function family_private.notify_homework_event()';
+  end if;
+end $$;
 
 revoke all on function public.teacher_portal_rpc(text,jsonb),family_private.portal_notification_for_learner(uuid,text,text,text,text),
   family_private.portal_conversation_allowed(uuid),family_private.portal_conversations(uuid,uuid,uuid),family_private.portal_messages(uuid),
