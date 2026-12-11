@@ -25,8 +25,9 @@ for (const width of [1280, 375]) {
     }));
   }, { storageKey: `sb-${projectRef}-auth-token`, id: studentId });
   await page.route('**/rest/v1/rpc/**', async route => {
-    const action = new URL(route.request().url()).pathname.split('/').pop();
+    const rpcName = new URL(route.request().url()).pathname.split('/').pop();
     const body = route.request().postDataJSON() ?? {};
+    const action = rpcName === 'teacher_portal_rpc' ? body.action : rpcName;
     let result = null;
     if (action === 'family_bootstrap') result = { isFamily: false, isGuardian: false, pinConfigured: false };
     else if (action === 'enrollment_status') {
