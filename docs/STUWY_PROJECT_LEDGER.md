@@ -1759,7 +1759,7 @@ Owner prioritizes real app use; freeze new math features until usable beta. Desc
 - **Staging acceptance:** authenticated student, guardian, teacher, and admin journeys remain NOT RUN. Synthetic test identities and a safe restored database are still prerequisites. Delivery 3 remains BLOCKED; Delivery 4 remains NO-GO. Existing curriculum and privacy limitations remain those in the prior ledger entries. No real learner data was accessed or changed.
 
 
-## LEDGER-159 — Local restore rehearsal handoff (2026-12-15)
+## LEDGER-160 — Local restore rehearsal handoff (2026-12-15)
 
 - **Baseline:** accepted integration remains `f5e7301932463ce43cc03bf05a8a0291ee941951`. User confirms the StudyWiz backup and checksum, Docker/CLI/PostgreSQL setup, PostgreSQL 15.8 compatible SQL restoration, 15-table count comparison, and four-table RLS/no-direct-grant checks are already complete. Those steps were not repeated.
 - **Migration identity:** fetched `supabase/migrations/20261211120000_teacher_portal_completion.sql` at the exact accepted commit. Git blob SHA-1 verified as `ba0566d0fac469b75e798cd4636b9196e459aefe`, matching the requested hash. Local checkout file has the same blob.
