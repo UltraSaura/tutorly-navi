@@ -1,3 +1,4 @@
+import { formatSchoolYear, schoolYearChoices } from './schoolYears';
 import ClassInvitation, { type Invitation } from './ClassInvitation';
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -26,7 +27,8 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
     Boolean(curriculum.countries.data?.some(item => item.id === countryCode)) &&
     Boolean(curriculum.levels.data?.some(item => item.id === levelCode)) &&
     (primary || (curriculum.subjects.isSuccess && Boolean(curriculum.subjects.data?.some(item => item.id === subjectId))));
-  const [yearError, setYearError] = useState(false);
+  const [yearChoices] = useState(() => schoolYearChoices());
+  const [startYear, setStartYear] = useState(yearChoices.current);
   const create = useMutation({
     retry: false,
     mutationFn: async (body: Record<string, string | null>) => {
@@ -44,11 +46,8 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
     event.preventDefault();
     if (create.isPending || !canSubmit) return;
     const fields = new FormData(event.currentTarget);
-    const schoolYear = String(fields.get('school_year')).trim();
-    const [start, end] = schoolYear.split('-').map(Number);
-    const validYear = /^20\d{2}-20\d{2}$/.test(schoolYear) && end === start + 1;
-    setYearError(!validYear);
-    if (!validYear) return;
+    if (!yearChoices.years.includes(startYear)) return;
+    const schoolYear = formatSchoolYear(startYear);
     create.mutate({
       name: String(fields.get('name')).trim(),
       school_year: schoolYear,
@@ -112,10 +111,10 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
             </div>
             <div className="space-y-2">
               <Label htmlFor="class-year">{ui('School year')}</Label>
-              <Input id="class-year" name="school_year" required placeholder="2026-2027" maxLength={9}
-                aria-invalid={yearError} aria-describedby={yearError ? 'class-year-error' : undefined}
-                onChange={() => setYearError(false)} />
-              {yearError && <p id="class-year-error" role="alert">{ui('Enter two consecutive years, such as 2026-2027.')}</p>}
+              <select id="class-year" className={selectClass} value={startYear} required
+                onChange={event => setStartYear(Number(event.target.value))}>
+                {yearChoices.years.map(year => <option key={year} value={year}>{formatSchoolYear(year)}</option>)}
+              </select>
             </div>
           </fieldset>
           {(curriculum.countries.isLoading || curriculum.levels.isLoading || curriculum.subjects.isLoading) &&

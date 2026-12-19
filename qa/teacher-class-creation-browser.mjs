@@ -111,12 +111,20 @@ try {
     await level.selectOption('cm2');
     assert.equal(await subject.innerText(), 'All subjects');
     await page.locator('#class-name').fill('CM2 B');
-    await page.locator('#class-year').fill('2026-2027');
+    const year = page.locator('#class-year');
+    const currentStart = await page.evaluate(() => {
+      const now = new Date();
+      return now.getFullYear() - (now.getMonth() < 8 ? 1 : 0);
+    });
+    assert.equal(await year.inputValue(), String(currentStart), 'current school year is selected by default');
+    const chosenStart = currentStart + 1;
+    await year.selectOption(String(chosenStart));
+    assert.equal(await year.locator('option:checked').innerText(), `${chosenStart}-${chosenStart + 1}`);
     await page.screenshot({ path: `${dir}/primary-${width}.png`, fullPage: true });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no horizontal overflow');
     await submit.click();
     await page.getByText('Class created.', { exact: true }).waitFor();
-    assert.deepEqual(creates, [{ action: 'create', name: 'CM2 B', country_code: 'fr', level_code: 'cm2', subject_id: null, school_year: '2026-2027' }]);
+    assert.deepEqual(creates, [{ action: 'create', name: 'CM2 B', country_code: 'fr', level_code: 'cm2', subject_id: null, school_year: `${chosenStart}-${chosenStart + 1}` }]);
     await page.getByText('ABCD2345EFGH', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Open class' }).click();
     await page.getByText('Class subjects', { exact: true }).waitFor();
