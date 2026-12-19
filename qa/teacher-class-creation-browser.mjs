@@ -16,6 +16,9 @@ try {
     let lists = 0;
     const creates = [];
     const errors = [];
+    const workspaces = [];
+    const subjectRequests = [];
+    const frenchId = 'c0ffee00-0000-4000-8000-000000000004';
     // All non-local traffic is intercepted: never send synthetic accounts or writes to hosted Supabase.
     await context.route('**/*', async route => {
       const request = route.request();
@@ -29,6 +32,24 @@ try {
       const body = request.postDataJSON() ?? {};
       switch (url.pathname) {
         case '/rest/v1/rpc/family_bootstrap': result = { isFamily: false, isGuardian: false, approvalStatus: 'approved', pinConfigured: false }; break;
+        case '/rest/v1/classes': result = { id: 'class-fixture', name: 'CM2 B', country_code: 'fr', level_code: 'cm2', subject_id: null, school_year: '2026-2027' }; break;
+        case '/functions/v1/class-students': result = { students: [] }; break;
+        case '/rest/v1/rpc/teacher_class_subjects': {
+          assert.equal(body.class_key, 'class-fixture');
+          subjectRequests.push(body.action);
+          const input = body.input;
+          if (body.action === 'list') result = { subjects: workspaces,
+            available: [{ id: mathId, name: 'Mathematics' }, { id: frenchId, name: 'French' }].filter(item => !workspaces.some(w => w.subject_id === item.id && !w.archived)) };
+          else if (body.action === 'add_curriculum') {
+            workspaces.push({ id: 'math-workspace', subject_id: input.subject_id, name: 'Mathematics', archived: false }); result = { ok: true };
+          } else if (body.action === 'add_custom') {
+            workspaces.push({ id: 'custom-workspace', subject_id: null, name: input.name, archived: false }); result = { ok: true };
+          } else if (body.action === 'archive' || body.action === 'restore') {
+            workspaces.find(w => w.id === input.workspace_id).archived = body.action === 'archive'; result = { ok: true };
+          } else if (body.action === 'homework_banks') result = [{ id: 'fixture-bank', title: 'Math homework bank' }];
+          else if (body.action === 'homework_list') result = [];
+          break;
+        }
         case '/rest/v1/rpc/manage_class_invitation': result = { code: null, expiresAt: null }; break;
         case '/rest/v1/user_roles': result = [{ role: 'teacher' }]; break;
         case '/rest/v1/teachers': result = { id: teacherId, user_id: teacherId, department: null }; break;
@@ -97,6 +118,30 @@ try {
     await page.getByText('Class created.', { exact: true }).waitFor();
     assert.deepEqual(creates, [{ action: 'create', name: 'CM2 B', country_code: 'fr', level_code: 'cm2', subject_id: null, school_year: '2026-2027' }]);
     await page.getByText('ABCD2345EFGH', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Open class' }).click();
+    await page.getByText('Class subjects', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Add subject', exact: true }).click();
+    await page.getByLabel('Subject', { exact: true }).selectOption(mathId);
+    await page.getByRole('button', { name: 'Add subject', exact: true }).last().click();
+    await page.getByRole('button', { name: 'Mathematics', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Add subject', exact: true }).click();
+    await page.getByLabel('Subject type').selectOption('custom');
+    await page.getByLabel('Subject name').fill('Art Studio');
+    await page.getByRole('button', { name: 'Add subject', exact: true }).last().click();
+    await page.getByRole('button', { name: 'Art Studio Custom subject' }).waitFor();
+    await page.getByRole('button', { name: 'Mathematics', exact: true }).click();
+    await page.getByText('Class homework — Mathematics', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'New homework', exact: true }).click();
+    await page.getByLabel('Quiz bank').locator('option[value="fixture-bank"]').waitFor({ state: 'attached' });
+    assert.ok(subjectRequests.includes('homework_banks'));
+    assert.equal(await page.getByRole('button', { name: 'Art Studio Custom subject' }).isDisabled(), true);
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await page.getByRole('button', { name: 'Art Studio Custom subject' }).click();
+    await page.getByText('Class homework — Art Studio', { exact: true }).waitFor();
+    await page.screenshot({ path: `${dir}/subject-workspaces-${width}.png`, fullPage: true });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'subject workspace no horizontal overflow');
+    assert.equal(creates.length, 1, 'subjects never create additional classes');
     assert.deepEqual(errors, [], 'no browser runtime errors');
     console.log(`PASS: ${width}px — teacher login, class listing, curriculum, secondary subject, primary all subjects, invitation`);
     await context.close();

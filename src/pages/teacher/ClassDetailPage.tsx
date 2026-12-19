@@ -1,3 +1,6 @@
+import { PrimaryClassSubjects } from '@/components/teacher/PrimaryClassSubjects';
+import { isGeneralistPrimary } from '@/hooks/useTeacherClassCurriculum';
+import type { ClassSubject } from '@/features/teacherPortal/classSubjects';
 import { TeacherHomework } from '@/features/homework/TeacherHomework';
 import ClassInvitation from '@/components/teacher/ClassInvitation';
 import { useState } from 'react';
@@ -20,10 +23,17 @@ import { ClassAnnouncements, EnrollmentRequests } from '@/features/teacherPortal
 import { TeacherPrivateMessages } from '@/features/teacherPortal/PrivateMessages';
 
 export default function ClassDetailPage() {
+  const { classId } = useParams();
+  return <ClassDetail key={classId} />;
+}
+
+function ClassDetail() {
   const ui = useInterfaceTranslation();
   const { classId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [selectedSubject, setSelectedSubject] = useState<ClassSubject | null>(null);
+  const [editingHomework, setEditingHomework] = useState(false);
   const [removingId, setRemovingId] = useState<string>();
   const queryClient = useQueryClient();
   const roster = useClassStudents(classId);
@@ -59,6 +69,7 @@ export default function ClassDetailPage() {
   });
 
   const classInfo = classQuery.data;
+  const primary = !!classInfo && classInfo.subject_id === null && isGeneralistPrimary(classInfo.country_code ?? '', classInfo.level_code ?? '');
 
   if (roster.isLoading || classQuery.isLoading) {
     return (
@@ -96,6 +107,10 @@ export default function ClassDetailPage() {
         </div>
       </div>
 
+      {classId && primary && <PrimaryClassSubjects key={classId} classId={classId} selected={selectedSubject} onSelect={setSelectedSubject} locked={editingHomework} />}
+
+      {classId && <TeacherHomework key={classId + ':' + (primary ? selectedSubject?.id ?? 'all' : 'all')} classId={classId} students={students} subject={primary ? selectedSubject : null} onEditingChange={setEditingHomework} />}
+
       {classId && <ClassInvitation key={classId} classId={classId} />}
 
       {classId && <EnrollmentRequests classId={classId} />}
@@ -104,7 +119,6 @@ export default function ClassDetailPage() {
 
       {classId && <TeacherPrivateMessages classId={classId} students={students} />}
 
-      {classId && <TeacherHomework key={classId} classId={classId} students={students} />}
 
       {/* Students Table */}
       <Card>
@@ -124,7 +138,7 @@ export default function ClassDetailPage() {
                   <TableRow>
                     <TableHead>{ui("Student Name")}</TableHead>
                     <TableHead>{ui("Level")}</TableHead>
-                    <TableHead>{ui("Overall Progress")}</TableHead>
+                    <TableHead>{primary && selectedSubject ? ui("Subject progress") : ui("Overall Progress")}</TableHead>
                     <TableHead></TableHead>
                   </TableRow>
                 </TableHeader>
@@ -138,7 +152,7 @@ export default function ClassDetailPage() {
                         <Badge variant="outline">{student.level_code || 'N/A'}</Badge>
                       </TableCell>
                       <TableCell>
-                        <MasteryCell mastery={student.progress?.overall_mastery_ratio} />
+                        {primary && selectedSubject ? (selectedSubject.subject_id ? <MasteryCell mastery={student.progress?.subjects?.find(subject => subject.subject_id === selectedSubject.subject_id)?.mastery_ratio} /> : <span className="text-muted-foreground">—</span>) : <MasteryCell mastery={student.progress?.overall_mastery_ratio} />}
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
