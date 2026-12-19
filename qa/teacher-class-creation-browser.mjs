@@ -32,9 +32,12 @@ try {
       const body = request.postDataJSON() ?? {};
       switch (url.pathname) {
         case '/rest/v1/rpc/family_bootstrap': result = { isFamily: false, isGuardian: false, approvalStatus: 'approved', pinConfigured: false }; break;
-        case '/rest/v1/classes': result = { id: 'class-fixture', name: 'CM2 B', country_code: 'fr', level_code: 'cm2', subject_id: null, school_year: '2026-2027' }; break;
+        case '/rest/v1/classes': result = url.searchParams.get('id') === 'eq.class-old'
+          ? { id: 'class-old', name: 'CM1 A', country_code: 'fr', level_code: 'cm1', subject_id: null, school_year: '2026-2027' }
+          : { id: 'class-fixture', name: 'CM2 B', country_code: 'fr', level_code: 'cm2', subject_id: null, school_year: creates[0]?.school_year }; break;
         case '/functions/v1/class-students': result = { students: [] }; break;
         case '/rest/v1/rpc/teacher_class_subjects': {
+          if (body.class_key === 'class-old') { result = body.action === 'list' ? { subjects: [], available: [] } : []; break; }
           assert.equal(body.class_key, 'class-fixture');
           subjectRequests.push(body.action);
           const input = body.input;
@@ -63,7 +66,7 @@ try {
         case '/rest/v1/objectives': result = [{ id: 'objective' }]; break;
         case '/auth/v1/user': result = user; break;
         case '/functions/v1/teacher-classes':
-          if (body.action === 'list') { lists++; result = { classes: [], totalStudents: 0 }; }
+          if (body.action === 'list') { lists++; result = { classes: [...(creates.length ? [{ id: 'class-fixture', name: 'CM2 B', level_code: 'cm2', school_year: creates[0].school_year, student_count: 0 }] : []), { id: 'class-old', name: 'CM1 A', level_code: 'cm1', school_year: '2026-2027', student_count: 0 }], totalStudents: 0 }; }
           else if (body.action === 'create') {
             creates.push(body);
             result = { classId: 'class-fixture', invitation: { code: 'ABCD2345EFGH', expiresAt: null } };
@@ -88,7 +91,17 @@ try {
     await page.waitForURL('**/teacher', { timeout: 30000 });
     await page.getByText('Total Classes', { exact: true }).waitFor({ timeout: 30000 });
     assert.ok(lists > 0, 'dashboard requests classes with explicit list action');
-    await page.goto(`${base}/teacher/classes?create=1`, { waitUntil: 'domcontentloaded' });
+    const openNav = async () => {
+      if (width < 500) await page.getByRole('button', { name: 'Teacher navigation' }).click();
+      return page.getByRole('navigation', { name: 'Teacher navigation' });
+    };
+    let nav = await openNav();
+    await nav.getByRole('link', { name: /CM1 A/ }).click();
+    await page.waitForURL('**/teacher/classes/class-old');
+    await page.getByRole('heading', { name: 'CM1 A' }).waitFor();
+    nav = await openNav();
+    await nav.getByRole('link', { name: 'New Class' }).click();
+    await page.waitForURL('**/teacher/classes?create=1');
     const country = page.locator('#class-country');
     const level = page.locator('#class-level');
     const subject = page.locator('#class-subject');
@@ -126,7 +139,18 @@ try {
     await page.getByText('Class created.', { exact: true }).waitFor();
     assert.deepEqual(creates, [{ action: 'create', name: 'CM2 B', country_code: 'fr', level_code: 'cm2', subject_id: null, school_year: `${chosenStart}-${chosenStart + 1}` }]);
     await page.getByText('ABCD2345EFGH', { exact: true }).waitFor();
+    nav = await openNav();
+    await nav.getByRole('link', { name: /CM2 B/ }).waitFor();
+    assert.match((await nav.locator('ul a').allTextContents())[0], /CM1 A/);
+    await page.screenshot({ path: `${dir}/navigation-${width}.png`, fullPage: true });
+    if (width < 500) await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Open class' }).click();
+    await page.getByRole('heading', { name: 'CM2 B' }).waitFor();
+    await page.screenshot({ path: `${dir}/overview-${width}.png`, fullPage: true });
+    await page.getByRole('tab', { name: 'Students', exact: true }).click();
+    await page.getByText('Class Roster', { exact: true }).waitFor();
+    await page.getByRole('tab', { name: 'Communication', exact: true }).click();
+    await page.getByRole('tab', { name: 'Classwork', exact: true }).click();
     await page.getByText('Class subjects', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Add subject', exact: true }).click();
     await page.getByLabel('Subject', { exact: true }).selectOption(mathId);
@@ -142,6 +166,10 @@ try {
     await page.getByRole('button', { name: 'New homework', exact: true }).click();
     await page.getByLabel('Quiz bank').locator('option[value="fixture-bank"]').waitFor({ state: 'attached' });
     assert.ok(subjectRequests.includes('homework_banks'));
+    assert.equal(await page.getByRole('button', { name: 'Art Studio Custom subject' }).isDisabled(), true);
+    await page.getByRole('tab', { name: 'Students', exact: true }).click();
+    await page.getByRole('tab', { name: 'Classwork', exact: true }).click();
+    await page.getByLabel('Quiz bank').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Art Studio Custom subject' }).isDisabled(), true);
     page.once('dialog', dialog => dialog.accept());
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();

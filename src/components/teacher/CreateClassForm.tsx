@@ -61,9 +61,14 @@ export default function CreateClassForm({ onCancel }: { onCancel: () => void }) 
     const { classId, invitation } = create.data;
     return (
       <div className="space-y-3">
-        <p role="status">{ui('Class created.')}</p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p role="status" className="font-medium">{ui('Class created.')}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => navigate(`/teacher/classes/${classId}`)}>{ui('Open class')}</Button>
+            <Button variant="outline" onClick={onCancel}>{ui('Close')}</Button>
+          </div>
+        </div>
         <ClassInvitation classId={classId} initialInvitation={invitation} />
-        <Button onClick={() => navigate(`/teacher/classes/${classId}`)}>{ui('Open class')}</Button>
       </div>
     );
   }
