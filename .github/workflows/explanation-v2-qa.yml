@@ -215,6 +215,7 @@ jobs:
           node qa/unified-geometry-browser.mjs
           node qa/staging-preview-browser.mjs
           node qa/teacher-portal-browser.mjs
+          node qa/teacher-class-creation-browser.mjs
       - name: Verify actual Tutor simple and grouped explanation entrypoints
         env:
           VITE_UNIFIED_TUTOR_EXPLAIN_ENABLED: 'true'

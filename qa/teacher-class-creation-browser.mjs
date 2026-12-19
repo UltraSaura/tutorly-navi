@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { chromium } from 'playwright';
+
+const base = process.env.QA_BASE_URL || 'http://127.0.0.1:8080';
+const dir = process.env.QA_SCREENSHOT_DIR || 'qa/screenshots/teacher-class-creation';
+const projectRef = 'sibprjxhbxahouejygeu';
+const teacherId = 'c0ffee00-0000-4000-8000-000000000002';
+const mathId = 'c0ffee00-0000-4000-8000-000000000003';
+const user = { id: teacherId, aud: 'authenticated', role: 'authenticated', email: 'teacher@example.test', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() };
+await fs.mkdir(dir, { recursive: true });
+const browser = await chromium.launch({ headless: true, ...(process.env.PLAYWRIGHT_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_EXECUTABLE_PATH } : {}) });
+try {
+  for (const width of [1280, 375]) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, isMobile: width < 500, hasTouch: width < 500 });
+    let lists = 0;
+    const creates = [];
+    const errors = [];
+    // All non-local traffic is intercepted: never send synthetic accounts or writes to hosted Supabase.
+    await context.route('**/*', async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      if (url.origin === new URL(base).origin) return route.continue();
+      if (url.hostname !== projectRef + '.supabase.co') return route.abort();
+      const headers = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'POST, GET, OPTIONS', 'access-control-allow-headers': request.headers()['access-control-request-headers'] || '*' };
+      if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+      let result = [];
+      let status = 200;
+      const body = request.postDataJSON() ?? {};
+      switch (url.pathname) {
+        case '/rest/v1/rpc/family_bootstrap': result = { isFamily: false, isGuardian: false, approvalStatus: 'approved', pinConfigured: false }; break;
+        case '/rest/v1/rpc/manage_class_invitation': result = { code: null, expiresAt: null }; break;
+        case '/rest/v1/user_roles': result = [{ role: 'teacher' }]; break;
+        case '/rest/v1/teachers': result = { id: teacherId, user_id: teacherId, department: null }; break;
+        case '/rest/v1/countries': result = [{ code: 'FR', name: 'France' }, { code: 'CA', name: 'Canada' }]; break;
+        case '/rest/v1/school_levels':
+          result = url.searchParams.get('country_code') === 'ilike.fr'
+            ? [{ level_code: 'CM2', level_name: 'CM2', sort_order: 5 }, { level_code: '6eme', level_name: '6ème', sort_order: 6 }]
+            : [{ level_code: 'grade-5', level_name: 'Grade 5', sort_order: 5 }];
+          break;
+        case '/rest/v1/subjects': result = [{ id: mathId, name: 'Mathematics' }]; break;
+        case '/rest/v1/objectives': result = [{ id: 'objective' }]; break;
+        case '/auth/v1/user': result = user; break;
+        case '/functions/v1/teacher-classes':
+          if (body.action === 'list') { lists++; result = { classes: [], totalStudents: 0 }; }
+          else if (body.action === 'create') {
+            creates.push(body);
+            result = { classId: 'class-fixture', invitation: { code: 'ABCD2345EFGH', expiresAt: null } };
+            status = 201;
+          } else { status = 400; result = { error: 'Invalid request' }; }
+          break;
+        default: if (request.headers().accept?.includes('vnd.pgrst.object+json')) result = { id: teacherId, approval_status: 'approved', user_type: 'teacher' };
+      }
+      return route.fulfill({ status, headers, contentType: 'application/json', body: JSON.stringify(result) });
+    });
+    const page = await context.newPage();
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(({ storageKey, user }) => {
+      localStorage.setItem(storageKey, JSON.stringify({
+        access_token: 'qa.access-token', refresh_token: 'qa-refresh-token', token_type: 'bearer',
+        expires_at: Math.floor(Date.now() / 1000) + 3600, user,
+      }));
+      localStorage.setItem('lang', 'en');
+      localStorage.setItem('languageManuallySet', 'true');
+    }, { storageKey: `sb-${projectRef}-auth-token`, user });
+    await page.goto(`${base}/auth`, { waitUntil: 'domcontentloaded' });
+    await page.waitForURL('**/teacher', { timeout: 30000 });
+    await page.getByText('Total Classes', { exact: true }).waitFor({ timeout: 30000 });
+    assert.ok(lists > 0, 'dashboard requests classes with explicit list action');
+    await page.goto(`${base}/teacher/classes?create=1`, { waitUntil: 'domcontentloaded' });
+    const country = page.locator('#class-country');
+    const level = page.locator('#class-level');
+    const subject = page.locator('#class-subject');
+    const submit = page.getByRole('button', { name: 'Create Class', exact: true });
+    await country.locator('option[value="fr"]').waitFor({ state: 'attached' });
+    await country.selectOption('fr');
+    await level.locator('option[value="6eme"]').waitFor({ state: 'attached' });
+    await level.selectOption('6eme');
+    await subject.locator(`option[value="${mathId}"]`).waitFor({ state: 'attached' });
+    assert.equal(await submit.isDisabled(), true);
+    await subject.selectOption(mathId);
+    assert.equal(await submit.isEnabled(), true);
+    await page.screenshot({ path: `${dir}/secondary-${width}.png`, fullPage: true });
+    await country.selectOption('ca');
+    await level.locator('option[value="grade-5"]').waitFor({ state: 'attached' });
+    assert.equal(await level.inputValue(), '');
+    assert.equal(await subject.inputValue(), '');
+    await country.selectOption('fr');
+    await level.locator('option[value="cm2"]').waitFor({ state: 'attached' });
+    await level.selectOption('cm2');
+    assert.equal(await subject.innerText(), 'All subjects');
+    await page.locator('#class-name').fill('CM2 B');
+    await page.locator('#class-year').fill('2026-2027');
+    await page.screenshot({ path: `${dir}/primary-${width}.png`, fullPage: true });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, 'no horizontal overflow');
+    await submit.click();
+    await page.getByText('Class created.', { exact: true }).waitFor();
+    assert.deepEqual(creates, [{ action: 'create', name: 'CM2 B', country_code: 'fr', level_code: 'cm2', subject_id: null, school_year: '2026-2027' }]);
+    await page.getByText('ABCD2345EFGH', { exact: true }).waitFor();
+    assert.deepEqual(errors, [], 'no browser runtime errors');
+    console.log(`PASS: ${width}px — teacher login, class listing, curriculum, secondary subject, primary all subjects, invitation`);
+    await context.close();
+  }
+} finally { await browser.close(); }

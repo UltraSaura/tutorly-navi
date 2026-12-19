@@ -19,10 +19,11 @@ export const useAdminAuth = () => {
         .select('role')
         .eq('user_id', user.id);
 
-      if (error || !data) return null;
+      if (error) throw error;
+      if (!data) return null;
       return data.map(r => r.role);
     },
-    enabled: !!user?.id,
+    enabled: !!user?.id && !family.loading,
   });
 
   const roles = userRoles || [];
