@@ -34,6 +34,23 @@ end $$;
 revoke all on function public.create_editable_teacher_review_share(text,timestamptz) from public, anon, authenticated;
 grant execute on function public.create_editable_teacher_review_share(text,timestamptz) to service_role;
 
+-- Upgrade an existing active link in place. Its token and expiry stay unchanged.
+create or replace function public.enable_teacher_review_share_editing(p_hash text)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  if p_hash !~ '^[a-f0-9]{64}$' then
+    raise exception 'invalid share';
+  end if;
+  update public.teacher_review_share_tokens s
+    set can_edit = true,
+        editable_draft_ids = array(select v.id from public.topic_lesson_versions v where v.status = 'draft')
+    where s.token_hash = p_hash and s.revoked_at is null
+      and s.expires_at > now() and not s.can_edit;
+  return found;
+end $$;
+revoke all on function public.enable_teacher_review_share_editing(text) from public, anon, authenticated;
+grant execute on function public.enable_teacher_review_share_editing(text) to service_role;
+
 create or replace function public.can_edit_teacher_review(p_token text, p_draft_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select case when coalesce(p_token, '') = '' then
