@@ -13,6 +13,7 @@ import { useSubjectLabel } from '@/i18n/useSubjectLabel';
 import { getSchoolLevelLabel, normalizeSchoolLevel } from '@/domain/schoolLevels';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { TeacherDraftEditor } from '@/components/teacher/TeacherDraftEditor';
+import { teacherReviewRpc } from '@/lib/teacherReviewRpc';
 
 type Draft = {
   id: string;
@@ -173,8 +174,8 @@ export default function TeacherDraftReviewPage() {
       setCanEditSelected(canEditAsAdmin);
       return () => { active = false; };
     }
-    void (supabase as any).rpc('can_edit_teacher_review', { p_token: shareToken, p_draft_id: selected.id })
-      .then(({ data, error }: { data: boolean; error: unknown }) => { if (active) setCanEditSelected(!error && data === true); })
+    void teacherReviewRpc<boolean>('can_edit_teacher_review', { p_token: shareToken, p_draft_id: selected.id })
+      .then(({ data, error }) => { if (active) setCanEditSelected(!error && data === true); })
       .catch(() => { if (active) setCanEditSelected(false); });
     return () => { active = false; };
   }, [selected?.id, shareToken, canEditAsAdmin, adminLoading]);
