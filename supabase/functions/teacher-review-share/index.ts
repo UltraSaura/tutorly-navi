@@ -34,10 +34,20 @@ serve(async (req) => {
     if (action === 'list') {
       const { data, error } = await service
         .from('teacher_review_share_tokens')
-        .select('token_hash, created_at, expires_at, revoked_at')
+        .select('token_hash, created_at, expires_at, revoked_at, can_edit')
         .order('created_at', { ascending: false });
       if (error) throw error;
-      return new Response(JSON.stringify({ links: (data ?? []).map((row) => ({ shareId: row.token_hash, createdAt: row.created_at, expiresAt: row.expires_at, revokedAt: row.revoked_at })) }), { headers });
+      return new Response(JSON.stringify({ links: (data ?? []).map((row) => ({ shareId: row.token_hash, createdAt: row.created_at, expiresAt: row.expires_at, revokedAt: row.revoked_at, canEdit: row.can_edit })) }), { headers });
+    }
+
+    if (action === 'enable_editing') {
+      await requireAdminPermission(req, 'content.write');
+      const shareId = typeof body?.shareId === 'string' ? body.shareId : '';
+      if (!/^[a-f0-9]{64}$/.test(shareId)) return new Response(JSON.stringify({ error: 'invalid_share_id' }), { status: 400, headers });
+      const { data, error } = await service.rpc('enable_teacher_review_share_editing', { p_hash: shareId });
+      if (error) throw error;
+      if (data !== true) return new Response(JSON.stringify({ error: 'share_unavailable' }), { status: 409, headers });
+      return new Response(JSON.stringify({ ok: true }), { headers });
     }
 
     if (action === 'revoke') {
@@ -49,6 +59,8 @@ serve(async (req) => {
     }
 
     if (action === 'create') {
+      const canEdit = body?.canEdit === true;
+      if (canEdit) await requireAdminPermission(req, 'content.write');
       const requestedDays = Number(body?.expiresInDays ?? 30);
       const expiresInDays = Number.isFinite(requestedDays) ? Math.min(90, Math.max(1, Math.floor(requestedDays))) : 30;
       const bytes = new Uint8Array(32);
@@ -56,8 +68,16 @@ serve(async (req) => {
       const token = base64Url(bytes);
       const tokenHash = await sha256(token);
       const expiresAt = new Date(Date.now() + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
-      const { data, error } = await service.from('teacher_review_share_tokens').insert({ token_hash: tokenHash, expires_at: expiresAt }).select('token_hash, created_at, expires_at').single();
-      if (error) throw error;
+      let data;
+      if (canEdit) {
+        const result = await service.rpc('create_editable_teacher_review_share', { p_hash: tokenHash, p_expires_at: expiresAt });
+        if (result.error || !result.data?.[0]) throw result.error ?? new Error('share creation failed');
+        data = result.data[0];
+      } else {
+        const result = await service.from('teacher_review_share_tokens').insert({ token_hash: tokenHash, expires_at: expiresAt }).select('token_hash, created_at, expires_at').single();
+        if (result.error) throw result.error;
+        data = result.data;
+      }
       return new Response(JSON.stringify({ token, shareId: data.token_hash, createdAt: data.created_at, expiresAt: data.expires_at }), { headers });
     }
 
@@ -66,3 +86,4 @@ serve(async (req) => {
     return new Response(JSON.stringify({ error: 'teacher_review_share_forbidden' }), { status: 403, headers });
   }
 });
+
