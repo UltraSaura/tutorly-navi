@@ -1,3 +1,7 @@
+import type { LessonV2 } from '@/types/lesson-generator';
+
+export type ReviewDraftContent = { levels?: Array<{ id?: string; level_number?: number; title?: string; lesson: LessonV2 }> };
+
 export type DraftChange = { path: string[]; value: string };
 const editable = new Set([
   'title','purpose','difficulty','lesson_goal','description','check_question',
