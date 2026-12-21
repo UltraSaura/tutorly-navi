@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { useSubjectLabel } from '@/i18n/useSubjectLabel';
 import { getSchoolLevelLabel, normalizeSchoolLevel } from '@/domain/schoolLevels';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
+import { TeacherDraftEditor } from '@/components/teacher/TeacherDraftEditor';
 
 type Draft = {
   id: string;
@@ -68,15 +69,16 @@ export default function TeacherDraftReviewPage() {
   const { i18n } = useTranslation();
   const { hasPermission, isLoading: adminLoading } = useAdminAuth();
   const canReviewAsAdmin = hasPermission('content.read');
+  const canEditAsAdmin = hasPermission('content.write');
   const subjectLabel = useSubjectLabel();
   const isEnglish = (i18n.resolvedLanguage || i18n.language || 'fr').startsWith('en');
   const copy = isEnglish ? {
     badge: 'TEACHER REVIEW · LESSON DRAFTS', title: 'Lesson drafts for review',
-    intro: 'Choose a lesson on the left, then browse its levels as a student. This page is read-only; these drafts are not published in Tutorly. Page labels follow your app language; lesson content stays in the language it was written in.',
+    intro: 'Choose a lesson on the left, then browse its levels as a student. Drafts remain unpublished in Stuwy until approved. Page labels follow your app language; lesson content stays in the language it was written in.',
     allDrafts: 'Lesson drafts', refresh: 'Drafts are loaded from staging whenever this page opens.', search: 'Search lessons…', searchLabel: 'Search lessons', allSubjects: 'All subjects', allLevels: 'All levels', shown: 'shown', version: 'version', versions: 'versions', noMatch: 'No lessons match these filters.', noLevel: 'Level not specified', created: 'created', draft: 'DRAFT · UNPUBLISHED', lesson: 'Lesson', noDrafts: 'No authorized drafts are currently available.', invalid: 'This review link is invalid, expired, revoked, or outside the authorized draft scope.', databaseError: 'The staging review service could not be reached. Please try again later.', missingKey: 'This private review link is missing its access key.', loading: 'Loading drafts…', level: 'Level', versionTag: 'Version', levels: 'Lesson levels', draftsList: 'Lesson drafts', adminMode: 'Administrator read-only review', shareTitle: 'Share with a teacher', createLink: 'Create private link', copyLink: 'Copy link', copied: 'Link copied', revoke: 'Revoke', activeLinks: 'Active private links', noActiveLinks: 'No active private links',
   } : {
     badge: 'RELECTURE ENSEIGNANT · BROUILLONS DE LEÇONS', title: 'Brouillons de leçons à relire',
-    intro: 'Choisissez une leçon à gauche, puis parcourez ses niveaux comme un élève. Cette page est en lecture seule : ces brouillons ne sont pas publiés dans Tutorly. Les libellés suivent la langue de l’application ; le contenu d’une leçon reste dans sa langue de rédaction.',
+    intro: 'Choisissez une leçon à gauche, puis parcourez ses niveaux comme un élève. Ces brouillons restent non publiés dans Stuwy jusqu’à leur validation. Les libellés suivent la langue de l’application ; le contenu d’une leçon reste dans sa langue de rédaction.',
     allDrafts: 'Brouillons de leçons', refresh: 'Les brouillons sont chargés depuis le staging à chaque ouverture.', search: 'Rechercher une leçon…', searchLabel: 'Rechercher une leçon', allSubjects: 'Toutes les matières', allLevels: 'Tous les niveaux', shown: 'affichée', version: 'version', versions: 'versions', noMatch: 'Aucune leçon ne correspond à ces filtres.', noLevel: 'Niveau non renseigné', created: 'créée le', draft: 'BROUILLON · NON PUBLIÉ', lesson: 'Leçon', noDrafts: 'Aucun brouillon autorisé n’est actuellement disponible.', invalid: 'Ce lien de relecture est invalide, expiré, révoqué ou hors du périmètre autorisé.', databaseError: 'Le service de relecture staging est indisponible. Réessayez plus tard.', missingKey: 'Ce lien privé ne contient pas sa clé d’accès.', loading: 'Chargement des brouillons…', level: 'Niveau', versionTag: 'Version', levels: 'Niveaux de la leçon', draftsList: 'Brouillons de leçons', adminMode: 'Relecture administrateur en lecture seule', shareTitle: 'Partager avec un enseignant', createLink: 'Créer un lien privé', copyLink: 'Copier le lien', copied: 'Lien copié', revoke: 'Révoquer', activeLinks: 'Liens privés actifs', noActiveLinks: 'Aucun lien privé actif',
   };
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -87,9 +89,13 @@ export default function TeacherDraftReviewPage() {
   const [levelFilter, setLevelFilter] = useState('all');
   const [selectedId, setSelectedId] = useState('');
   const [levelIndex, setLevelIndex] = useState(0);
-  const [shareLinks, setShareLinks] = useState<Array<{ shareId: string; createdAt: string; expiresAt: string; revokedAt: string | null }>>([]);
+  const [shareLinks, setShareLinks] = useState<Array<{ shareId: string; createdAt: string; expiresAt: string; revokedAt: string | null; canEdit?: boolean }>>([]);
   const [shareUrl, setShareUrl] = useState('');
   const [shareBusy, setShareBusy] = useState(false);
+  const [editableLink, setEditableLink] = useState(false);
+  const [canEditSelected, setCanEditSelected] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [savedNotice, setSavedNotice] = useState(false);
   const [shareCopied, setShareCopied] = useState(false);
   const [shareError, setShareError] = useState('');
   const shareToken = typeof window === 'undefined' ? '' : getTeacherReviewShareKey(window.location.hash);
@@ -124,11 +130,11 @@ export default function TeacherDraftReviewPage() {
 
   const createShareLink = async () => {
     setShareBusy(true); setShareError(''); setShareCopied(false);
-    const { data, error } = await supabase.functions.invoke('teacher-review-share', { body: { action: 'create', expiresInDays: 30 } });
+    const { data, error } = await supabase.functions.invoke('teacher-review-share', { body: { action: 'create', expiresInDays: 30, canEdit: editableLink && canEditAsAdmin } });
     if (error || typeof data?.token !== 'string') setShareError('Unable to create a private review link.');
     else {
       setShareUrl(`${window.location.origin}/teacher-review/drafts#key=${encodeURIComponent(data.token)}`);
-      setShareLinks((currentLinks) => [{ shareId: data.shareId, createdAt: data.createdAt, expiresAt: data.expiresAt, revokedAt: null }, ...currentLinks]);
+      setShareLinks((currentLinks) => [{ shareId: data.shareId, createdAt: data.createdAt, expiresAt: data.expiresAt, revokedAt: null, canEdit: editableLink && canEditAsAdmin }, ...currentLinks]);
     }
     setShareBusy(false);
   };
@@ -159,23 +165,44 @@ export default function TeacherDraftReviewPage() {
   const selected = filteredDrafts.find((draft) => draft.id === selectedId) ?? filteredDrafts[0];
   const levels = selected?.lesson_content.levels ?? [];
   const current = levels[Math.min(levelIndex, Math.max(0, levels.length - 1))];
+  useEffect(() => {
+    let active = true;
+    setCanEditSelected(false);
+    if (!selected?.id || adminLoading) return () => { active = false; };
+    if (!shareToken) {
+      setCanEditSelected(canEditAsAdmin);
+      return () => { active = false; };
+    }
+    void (supabase as any).rpc('can_edit_teacher_review', { p_token: shareToken, p_draft_id: selected.id })
+      .then(({ data, error }: { data: boolean; error: unknown }) => { if (active) setCanEditSelected(!error && data === true); })
+      .catch(() => { if (active) setCanEditSelected(false); });
+    return () => { active = false; };
+  }, [selected?.id, shareToken, canEditAsAdmin, adminLoading]);
+
 
   return <main className="mx-auto max-w-[1500px] space-y-6 px-4 py-8 md:px-8">
     <PageMeta title={isEnglish ? 'Teacher review of lesson drafts' : 'Relecture des brouillons de leçons'} description={isEnglish ? 'Read-only review of Tutorly lesson drafts.' : 'Espace de lecture seule pour examiner les brouillons de leçons Tutorly.'} />
     <Helmet><meta name="robots" content="noindex,nofollow" /></Helmet>
     <header className="space-y-2"><Badge variant="outline">{copy.badge}</Badge><h1 className="text-3xl font-bold md:text-4xl">{copy.title}</h1><p className="max-w-3xl text-muted-foreground">{copy.intro}</p></header>
     {loading ? <Card><CardContent className="p-6 text-sm text-muted-foreground">{copy.loading}</CardContent></Card> : loadState !== 'ready' ? <Card><CardContent className="space-y-2 p-6 text-sm text-muted-foreground"><p>{loadState === 'missing_key' ? copy.missingKey : loadState === 'database_error' ? copy.databaseError : loadState === 'empty' ? copy.noDrafts : copy.invalid}</p>{loadState === 'empty' && <p>{copy.adminMode}</p>}</CardContent></Card> : <>
-      {!shareToken && canReviewAsAdmin && <Card><CardHeader><CardTitle>{copy.shareTitle}</CardTitle></CardHeader><CardContent className="space-y-3"><div className="flex flex-wrap gap-2"><Button onClick={() => void createShareLink()} disabled={shareBusy}>{copy.createLink}</Button>{shareUrl && <><Input readOnly value={shareUrl} aria-label={copy.shareTitle} className="min-w-[280px] flex-1" /><Button variant="outline" onClick={() => void copyShareLink()}>{shareCopied ? copy.copied : copy.copyLink}</Button></>}</div>{shareError && <p role="alert" className="text-sm text-destructive">{shareError}</p>}<div className="space-y-2"><p className="text-sm font-medium">{copy.activeLinks}</p>{shareLinks.filter((link) => !link.revokedAt && new Date(link.expiresAt).getTime() > Date.now()).map((link) => <div key={link.shareId} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"><span>{copy.created} {dateLabel(link.createdAt, i18n.resolvedLanguage || 'fr')} · {copy.created} {dateLabel(link.expiresAt, i18n.resolvedLanguage || 'fr')}</span><Button variant="outline" size="sm" onClick={() => void revokeShareLink(link.shareId)} disabled={shareBusy}>{copy.revoke}</Button></div>)}{shareLinks.every((link) => link.revokedAt || new Date(link.expiresAt).getTime() <= Date.now()) && <p className="text-sm text-muted-foreground">{copy.noActiveLinks}</p>}</div></CardContent></Card>}
+      {!shareToken && canReviewAsAdmin && <Card><CardHeader><CardTitle>{copy.shareTitle}</CardTitle></CardHeader><CardContent className="space-y-3">{canEditAsAdmin && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={editableLink} onChange={event => setEditableLink(event.target.checked)} />{isEnglish ? 'Allow the teacher to edit existing drafts' : 'Autoriser l’enseignant à modifier les brouillons existants'}</label>}<div className="flex flex-wrap gap-2"><Button onClick={() => void createShareLink()} disabled={shareBusy}>{copy.createLink}</Button>{shareUrl && <><Input readOnly value={shareUrl} aria-label={copy.shareTitle} className="min-w-[280px] flex-1" /><Button variant="outline" onClick={() => void copyShareLink()}>{shareCopied ? copy.copied : copy.copyLink}</Button></>}</div>{shareError && <p role="alert" className="text-sm text-destructive">{shareError}</p>}<div className="space-y-2"><p className="text-sm font-medium">{copy.activeLinks}</p>{shareLinks.filter((link) => !link.revokedAt && new Date(link.expiresAt).getTime() > Date.now()).map((link) => <div key={link.shareId} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-sm"><span>{copy.created} {dateLabel(link.createdAt, i18n.resolvedLanguage || 'fr')} · {copy.created} {dateLabel(link.expiresAt, i18n.resolvedLanguage || 'fr')} · {link.canEdit ? (isEnglish ? 'Editing allowed' : 'Modification autorisée') : (isEnglish ? 'Read only' : 'Lecture seule')}</span><Button variant="outline" size="sm" onClick={() => void revokeShareLink(link.shareId)} disabled={shareBusy}>{copy.revoke}</Button></div>)}{shareLinks.every((link) => link.revokedAt || new Date(link.expiresAt).getTime() <= Date.now()) && <p className="text-sm text-muted-foreground">{copy.noActiveLinks}</p>}</div></CardContent></Card>}
       <div className="grid items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
       <Card className="lg:sticky lg:top-4"><CardHeader className="pb-3"><CardTitle className="text-lg">{copy.allDrafts} ({filteredDrafts.length}/{drafts.length})</CardTitle><p className="text-xs text-muted-foreground">{copy.refresh}</p></CardHeader><CardContent className="space-y-3">
-        <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder={copy.search} aria-label={copy.searchLabel} />
-        <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Subject' : 'Matière'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={subjectFilter} onChange={(event) => setSubjectFilter(event.target.value)} aria-label={isEnglish ? 'Filter by subject' : 'Filtrer par matière'}><option value="all">{copy.allSubjects}</option>{subjects.map((subject) => <option key={subject} value={subject}>{subjectLabel(subject)}</option>)}</select></label>
-        <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Curriculum level' : 'Niveau scolaire'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)} aria-label={isEnglish ? 'Filter by level' : 'Filtrer par niveau'}><option value="all">{copy.allLevels}</option>{levelsOptions.map((level) => <option key={level} value={level}>{getSchoolLevelLabel(level, i18n.resolvedLanguage || 'fr') || level}</option>)}</select></label>
+        <Input disabled={editing} value={search} onChange={(event) => setSearch(event.target.value)} placeholder={copy.search} aria-label={copy.searchLabel} />
+        <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Subject' : 'Matière'}</span><select disabled={editing} className="w-full rounded-md border bg-background px-3 py-2" value={subjectFilter} onChange={(event) => setSubjectFilter(event.target.value)} aria-label={isEnglish ? 'Filter by subject' : 'Filtrer par matière'}><option value="all">{copy.allSubjects}</option>{subjects.map((subject) => <option key={subject} value={subject}>{subjectLabel(subject)}</option>)}</select></label>
+        <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Curriculum level' : 'Niveau scolaire'}</span><select disabled={editing} className="w-full rounded-md border bg-background px-3 py-2" value={levelFilter} onChange={(event) => setLevelFilter(event.target.value)} aria-label={isEnglish ? 'Filter by level' : 'Filtrer par niveau'}><option value="all">{copy.allLevels}</option>{levelsOptions.map((level) => <option key={level} value={level}>{getSchoolLevelLabel(level, i18n.resolvedLanguage || 'fr') || level}</option>)}</select></label>
         <p className="text-xs text-muted-foreground">{filteredDrafts.length} {filteredDrafts.length === 1 ? copy.version : copy.versions} {copy.shown}</p>
-        <div className="max-h-[65vh] space-y-2 overflow-y-auto pr-1" role="list" aria-label={copy.draftsList}>{filteredDrafts.map((draft) => <button key={draft.id} type="button" role="listitem" aria-current={draft.id === selected?.id ? 'true' : undefined} onClick={() => { setSelectedId(draft.id); setLevelIndex(0); }} className={`w-full rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 ${draft.id === selected?.id ? 'border-primary bg-primary/5' : 'bg-background'}`}><span className="block font-semibold">{draft.topic_name}</span><span className="mt-1 block text-xs text-muted-foreground">{subjectLabel(draft.subject_name)} · {getSchoolLevelLabel(draft.curriculum_level_code, i18n.resolvedLanguage || 'fr') || copy.noLevel} · {dateLabel(draft.created_at, i18n.resolvedLanguage || 'fr')}</span><span className="mt-1 block font-mono text-[10px] text-muted-foreground">{copy.versionTag} {draft.id.slice(0, 8)}</span></button>)}{filteredDrafts.length === 0 && <p className="rounded border border-dashed p-4 text-sm text-muted-foreground">{copy.noMatch}</p>}</div>
+        <div className="max-h-[65vh] space-y-2 overflow-y-auto pr-1" role="list" aria-label={copy.draftsList}>{filteredDrafts.map((draft) => <button key={draft.id} type="button" role="listitem" aria-current={draft.id === selected?.id ? 'true' : undefined} disabled={editing} onClick={() => { setSelectedId(draft.id); setLevelIndex(0); setSavedNotice(false); }} className={`w-full rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 ${draft.id === selected?.id ? 'border-primary bg-primary/5' : 'bg-background'}`}><span className="block font-semibold">{draft.topic_name}</span><span className="mt-1 block text-xs text-muted-foreground">{subjectLabel(draft.subject_name)} · {getSchoolLevelLabel(draft.curriculum_level_code, i18n.resolvedLanguage || 'fr') || copy.noLevel} · {dateLabel(draft.created_at, i18n.resolvedLanguage || 'fr')}</span><span className="mt-1 block font-mono text-[10px] text-muted-foreground">{copy.versionTag} {draft.id.slice(0, 8)}</span></button>)}{filteredDrafts.length === 0 && <p className="rounded border border-dashed p-4 text-sm text-muted-foreground">{copy.noMatch}</p>}</div>
       </CardContent></Card>
-      {selected && current ? <section className="min-w-0 space-y-4" aria-label={`${copy.lesson} ${selected.topic_name}`}><Card><CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>{selected.topic_name}</CardTitle><p className="mt-1 text-sm text-muted-foreground">{subjectLabel(selected.subject_name)} · {getSchoolLevelLabel(selected.curriculum_level_code, i18n.resolvedLanguage || 'fr') || copy.noLevel} · {copy.created} {dateLabel(selected.created_at, i18n.resolvedLanguage || 'fr')} · {copy.version} {selected.id}</p></div><Badge variant="outline">{copy.draft}</Badge></div></CardHeader></Card><nav className="flex flex-wrap gap-2" aria-label={copy.levels}>{levels.map((level, index) => <Button key={level.id ?? index} size="sm" variant={index === levelIndex ? 'default' : 'outline'} onClick={() => setLevelIndex(index)}>{copy.level} {level.level_number ?? index + 1}: {level.title ?? `${copy.lesson} ${index + 1}`}</Button>)}</nav><Card><CardHeader><CardTitle>{current.title ?? `Niveau ${levelIndex + 1}`}</CardTitle></CardHeader><CardContent><LessonV2Player topicId={selected.topic_id} topicName={selected.topic_name} lesson={{ version: '2.0', ...current.lesson } as LessonV2} readOnly /></CardContent></Card></section> : <Card><CardContent className="p-8 text-sm text-muted-foreground">{copy.noDrafts}</CardContent></Card>}
+      {selected && current ? <section className="min-w-0 space-y-4" aria-label={`${copy.lesson} ${selected.topic_name}`}><Card><CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>{selected.topic_name}</CardTitle><p className="mt-1 text-sm text-muted-foreground">{subjectLabel(selected.subject_name)} · {getSchoolLevelLabel(selected.curriculum_level_code, i18n.resolvedLanguage || 'fr') || copy.noLevel} · {copy.created} {dateLabel(selected.created_at, i18n.resolvedLanguage || 'fr')} · {copy.version} {selected.id}</p></div><Badge variant="outline">{copy.draft}</Badge></div></CardHeader></Card><nav className="flex flex-wrap gap-2" aria-label={copy.levels}>{levels.map((level, index) => <Button key={level.id ?? index} size="sm" disabled={editing} variant={index === levelIndex ? 'default' : 'outline'} onClick={() => setLevelIndex(index)}>{copy.level} {level.level_number ?? index + 1}: {level.title ?? `${copy.lesson} ${index + 1}`}</Button>)}</nav>{canEditSelected && !editing && <Button variant="outline" onClick={() => { setEditing(true); setSavedNotice(false); }}>{isEnglish ? 'Edit lesson' : 'Modifier la leçon'}</Button>}
+      {savedNotice && <p role="status" className="text-sm text-emerald-700">{isEnglish ? 'Draft saved.' : 'Brouillon enregistré.'}</p>}
+      {editing ? <TeacherDraftEditor key={selected.id + ':' + levelIndex} draftId={selected.id} token={shareToken} content={selected.lesson_content} levelIndex={levelIndex} english={isEnglish}
+        onCancel={() => setEditing(false)} onSaved={(content) => {
+          setDrafts(rows => rows.map(row => row.id === selected.id ? { ...row, lesson_content: content } : row));
+          setEditing(false); setSavedNotice(true);
+        }} /> : <Card><CardHeader><CardTitle>{current.title ?? `Niveau ${levelIndex + 1}`}</CardTitle></CardHeader><CardContent><LessonV2Player topicId={selected.topic_id} topicName={selected.topic_name} lesson={{ version: '2.0', ...current.lesson } as LessonV2} readOnly /></CardContent></Card>}</section> : <Card><CardContent className="p-8 text-sm text-muted-foreground">{copy.noDrafts}</CardContent></Card>}
       </div>
     </>}
   </main>;
 }
+
