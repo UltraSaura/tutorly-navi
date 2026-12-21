@@ -40,6 +40,16 @@ serve(async (req) => {
       return new Response(JSON.stringify({ links: (data ?? []).map((row) => ({ shareId: row.token_hash, createdAt: row.created_at, expiresAt: row.expires_at, revokedAt: row.revoked_at, canEdit: row.can_edit })) }), { headers });
     }
 
+    if (action === 'enable_editing') {
+      await requireAdminPermission(req, 'content.write');
+      const shareId = typeof body?.shareId === 'string' ? body.shareId : '';
+      if (!/^[a-f0-9]{64}$/.test(shareId)) return new Response(JSON.stringify({ error: 'invalid_share_id' }), { status: 400, headers });
+      const { data, error } = await service.rpc('enable_teacher_review_share_editing', { p_hash: shareId });
+      if (error) throw error;
+      if (data !== true) return new Response(JSON.stringify({ error: 'share_unavailable' }), { status: 409, headers });
+      return new Response(JSON.stringify({ ok: true }), { headers });
+    }
+
     if (action === 'revoke') {
       const shareId = typeof body?.shareId === 'string' ? body.shareId : '';
       if (!/^[a-f0-9]{64}$/.test(shareId)) return new Response(JSON.stringify({ error: 'invalid_share_id' }), { status: 400, headers });
