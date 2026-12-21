@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { supabase } from '@/integrations/supabase/client';
+import { teacherReviewRpc } from '@/lib/teacherReviewRpc';
 
-import { editableDraftFields } from '@/lib/teacherReviewDraftFields';
+import { editableDraftFields, type ReviewDraftContent } from '@/lib/teacherReviewDraftFields';
 
 function describeField(path: string[], english: boolean) {
   const labels: Record<string, [string, string]> = {
@@ -23,8 +23,8 @@ function describeField(path: string[], english: boolean) {
 }
 
 export function TeacherDraftEditor({ draftId, token, content, levelIndex, english, onCancel, onSaved }: {
-  draftId: string; token: string; content: { levels?: unknown[] }; levelIndex: number;
-  english: boolean; onCancel: () => void; onSaved: (content: any) => void;
+  draftId: string; token: string; content: ReviewDraftContent; levelIndex: number;
+  english: boolean; onCancel: () => void; onSaved: (content: ReviewDraftContent) => void;
 }) {
   const fields = useMemo(() => editableDraftFields(content.levels?.[levelIndex], levelIndex), [content, levelIndex]);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -50,7 +50,7 @@ export function TeacherDraftEditor({ draftId, token, content, levelIndex, englis
     }
     setBusy(true); setError('');
     try {
-      const { data, error: failure } = await (supabase as any).rpc('save_teacher_review_draft', {
+      const { data, error: failure } = await teacherReviewRpc<ReviewDraftContent>('save_teacher_review_draft', {
         p_token: token || null, p_draft_id: draftId, p_expected: content, p_changes: changes,
       });
       if (failure) {
