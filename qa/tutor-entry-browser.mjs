@@ -60,7 +60,7 @@ try {
         assert.doesNotMatch(introduction, /distributivité/i, 'remedial narration must not assume technical vocabulary');
         const concept = page.getByTestId('multiplication-table-intro');
         await concept.waitFor();
-        assert.match(await concept.innerText(), /tables de multiplication/);
+        assert.match(await concept.innerText(), /tables pour multiplier/);
         assert.equal(await concept.getByTestId('multiplication-concept-group').count(), 0);
         assert.equal(await concept.getByTestId('multiplication-place-parts').innerText(), '33 = 30 + 3');
         await page.waitForTimeout(1200);
