@@ -22,8 +22,8 @@ describe('shared adaptive teaching policy', () => {
     expect(resolveAdaptiveTeachingPolicy(profile, 'guided').writtenCalculationRequested).toBe(true);
     expect(resolveAdaptiveTeachingPolicy({ ...profile, objectiveId: undefined }, 'guided').writtenCalculationRequested).toBe(false);
     expect(multiplicationConceptIntro(33, 6, 'CM1', 'guided', profile)).toContain('calcul posé');
-    expect(multiplicationConceptIntro(33, 6, 'Terminale', 'intensive', { ...profile, grade: 'Terminale' })).toContain('6 boîtes');
-    expect(multiplicationConceptIntro(33, 6, 'CM2', 'guided', { countryCode: 'CA', grade: 'CM2' })).not.toContain('calcul posé');
+    expect(multiplicationConceptIntro(33, 6, 'Terminale', 'intensive', { ...profile, grade: 'Terminale' })).toContain('tables');
+    expect(multiplicationConceptIntro(33, 6, 'CM2', 'guided', { countryCode: 'CA', grade: 'CM2' })).toContain('tables');
   });
 
   it.each([

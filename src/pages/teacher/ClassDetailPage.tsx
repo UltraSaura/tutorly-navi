@@ -1,10 +1,13 @@
+import { PrimaryClassSubjects } from '@/components/teacher/PrimaryClassSubjects';
+import { isGeneralistPrimary } from '@/hooks/useTeacherClassCurriculum';
+import type { ClassSubject } from '@/features/teacherPortal/classSubjects';
 import { TeacherHomework } from '@/features/homework/TeacherHomework';
 import ClassInvitation from '@/components/teacher/ClassInvitation';
 import { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { teacherClassesKey } from '@/hooks/useTeacherClasses';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useClassStudents } from '@/hooks/useClassStudents';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -12,7 +15,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft } from 'lucide-react';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { ArrowLeft, BookOpen, Users, MessageSquare, ChevronRight } from 'lucide-react';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageMeta } from '@/components/seo/PageMeta';
@@ -20,10 +24,24 @@ import { ClassAnnouncements, EnrollmentRequests } from '@/features/teacherPortal
 import { TeacherPrivateMessages } from '@/features/teacherPortal/PrivateMessages';
 
 export default function ClassDetailPage() {
+  const { classId } = useParams();
+  return <ClassDetail key={classId} />;
+}
+
+function ClassDetail() {
   const ui = useInterfaceTranslation();
   const { classId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const [params, setParams] = useSearchParams();
+  const section = ['classwork', 'students', 'communication'].includes(params.get('section') ?? '') ? params.get('section')! : 'overview';
+  function selectSection(value: string) {
+    const next = new URLSearchParams(params);
+    if (value === 'overview') next.delete('section'); else next.set('section', value);
+    setParams(next);
+  }
+  const [selectedSubject, setSelectedSubject] = useState<ClassSubject | null>(null);
+  const [editingHomework, setEditingHomework] = useState(false);
   const [removingId, setRemovingId] = useState<string>();
   const queryClient = useQueryClient();
   const roster = useClassStudents(classId);
@@ -59,6 +77,7 @@ export default function ClassDetailPage() {
   });
 
   const classInfo = classQuery.data;
+  const primary = !!classInfo && classInfo.subject_id === null && isGeneralistPrimary(classInfo.country_code ?? '', classInfo.level_code ?? '');
 
   if (roster.isLoading || classQuery.isLoading) {
     return (
@@ -90,26 +109,47 @@ export default function ClassDetailPage() {
           <div>
             <h1 className="text-3xl font-bold">{classInfo?.name}</h1>
             <p className="text-muted-foreground">
-              {students.length} {ui("students |")} {classInfo?.level_code}
+              {students.length} {ui("students |")} {classInfo?.level_code?.toUpperCase()}{classInfo?.school_year && ` · ${classInfo.school_year}`}
             </p>
           </div>
         </div>
       </div>
 
-      {classId && <ClassInvitation key={classId} classId={classId} />}
-
-      {classId && <EnrollmentRequests classId={classId} />}
-
-      {classId && <ClassAnnouncements classId={classId} />}
-
-      {classId && <TeacherPrivateMessages classId={classId} students={students} />}
-
-      {classId && <TeacherHomework key={classId} classId={classId} students={students} />}
-
+      <Tabs value={section} onValueChange={selectSection} className="space-y-4">
+        <TabsList aria-label={ui('Class navigation')} className="grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4">
+          <TabsTrigger value="overview">{ui('Overview')}</TabsTrigger>
+          <TabsTrigger value="classwork">{ui('Classwork')}</TabsTrigger>
+          <TabsTrigger value="students">{ui('Students')}</TabsTrigger>
+          <TabsTrigger value="communication">{ui('Communication')}</TabsTrigger>
+        </TabsList>
+        <TabsContent value="overview" className="space-y-4">
+          <div className="grid gap-3 md:grid-cols-3">
+            {[
+              { section: 'classwork', icon: BookOpen, label: 'Classwork', description: 'Manage subjects and homework' },
+              { section: 'students', icon: Users, label: 'Students', description: 'View progress and invite students' },
+              { section: 'communication', icon: MessageSquare, label: 'Communication', description: 'Announcements and parent messages' },
+            ].map(item => <button key={item.section} type="button" onClick={() => selectSection(item.section)}
+              className="flex items-start gap-3 rounded-lg border bg-card p-4 text-left shadow-sm transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <item.icon className="mt-1 h-5 w-5 shrink-0 text-primary"/>
+              <span className="min-w-0 flex-1"><span className="block font-semibold">{ui(item.label)}</span><span className="mt-1 block text-sm text-muted-foreground">{ui(item.description)}</span></span>
+              <ChevronRight className="mt-1 h-4 w-4 shrink-0 text-muted-foreground"/>
+            </button>)}
+          </div>
+          {students.length === 0 && <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 p-5"><p className="text-sm text-muted-foreground">{ui('No students enrolled yet')}</p><Button onClick={() => selectSection('students')}>{ui('Invite students')}</Button></CardContent></Card>}
+        </TabsContent>
+        {/* Keep forms mounted when switching tabs so an in-progress draft isn't lost. */}
+        <TabsContent value="classwork" forceMount className="space-y-4 data-[state=inactive]:hidden">
+          {classId && primary && <PrimaryClassSubjects key={classId} classId={classId} selected={selectedSubject} onSelect={setSelectedSubject} locked={editingHomework} />}
+          {classId && <TeacherHomework key={classId + ':' + (primary ? selectedSubject?.id ?? 'all' : 'all')} classId={classId} students={students} subject={primary ? selectedSubject : null} onEditingChange={setEditingHomework} />}
+        </TabsContent>
+        <TabsContent value="students" forceMount className="space-y-4 data-[state=inactive]:hidden">
+          {classId && <ClassInvitation key={classId} classId={classId} />}
+          {classId && <EnrollmentRequests classId={classId} />}
       {/* Students Table */}
       <Card>
         <CardHeader>
           <CardTitle>{ui("Class Roster")}</CardTitle>
+          {primary && selectedSubject && <div className="flex flex-wrap items-center gap-2 text-sm"><span>{ui('Subject progress')}: {selectedSubject.name}</span><Button variant="outline" size="sm" disabled={editingHomework} onClick={() => setSelectedSubject(null)}>{ui('All subjects')}</Button></div>}
         </CardHeader>
         <CardContent>
           {remove.isError && <p role="alert">{ui('The student could not be removed.')}</p>}
@@ -124,7 +164,7 @@ export default function ClassDetailPage() {
                   <TableRow>
                     <TableHead>{ui("Student Name")}</TableHead>
                     <TableHead>{ui("Level")}</TableHead>
-                    <TableHead>{ui("Overall Progress")}</TableHead>
+                    <TableHead>{primary && selectedSubject ? ui("Subject progress") : ui("Overall Progress")}</TableHead>
                     <TableHead></TableHead>
                   </TableRow>
                 </TableHeader>
@@ -138,7 +178,7 @@ export default function ClassDetailPage() {
                         <Badge variant="outline">{student.level_code || 'N/A'}</Badge>
                       </TableCell>
                       <TableCell>
-                        <MasteryCell mastery={student.progress?.overall_mastery_ratio} />
+                        {primary && selectedSubject ? (selectedSubject.subject_id ? <MasteryCell mastery={student.progress?.subjects?.find(subject => subject.subject_id === selectedSubject.subject_id)?.mastery_ratio} /> : <span className="text-muted-foreground">—</span>) : <MasteryCell mastery={student.progress?.overall_mastery_ratio} />}
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
@@ -172,6 +212,12 @@ export default function ClassDetailPage() {
           )}
         </CardContent>
       </Card>
+        </TabsContent>
+        <TabsContent value="communication" forceMount className="space-y-4 data-[state=inactive]:hidden">
+          {classId && <ClassAnnouncements classId={classId} />}
+          {classId && <TeacherPrivateMessages classId={classId} students={students} />}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

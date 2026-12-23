@@ -14,7 +14,7 @@ export type HomeworkDraft = {
   written_response: boolean;
   selected_students: string[] | null;
 };
-export type TeacherAssignment = HomeworkDraft & { status: 'draft' | 'published' | 'archived' };
+export type TeacherAssignment = HomeworkDraft & { class_subject_id?: string | null; status: 'draft' | 'published' | 'archived' };
 export type Attempt = {
   id: string;
   attempt_no: number;

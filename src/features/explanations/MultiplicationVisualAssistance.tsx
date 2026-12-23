@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import type { MultiplicationDigitStep } from '@/utils/unifiedMultiplicationEngine';
 import type { MultiplicationCheckpoint, MultiplicationCheckpointTarget } from './multiplicationCheckpointEngine';
 
-export type MultiplicationAssistanceChoice = 'groups' | 'carry' | 'written-digit' | 'outgoing-carry' | 'place-value';
+export type MultiplicationAssistanceChoice = 'groups' | 'table' | 'carry' | 'written-digit' | 'outgoing-carry' | 'place-value';
 
 const places = ['unités', 'dizaines', 'centaines', 'milliers', 'dizaines de milliers'];
 const placeName = (column: number) => places[column] ?? `rang ${column + 1}`;
@@ -23,6 +23,7 @@ export function MultiplicationVisualAssistance({
   step,
   checkpoint,
   suggestedKind,
+  useTables = false,
   onInteraction,
   onResolved,
   onClose,
@@ -30,13 +31,14 @@ export function MultiplicationVisualAssistance({
   step: MultiplicationDigitStep;
   checkpoint: MultiplicationCheckpoint;
   suggestedKind?: MultiplicationAssistanceChoice;
+  useTables?: boolean;
   onInteraction: (kind: MultiplicationAssistanceChoice) => void;
   onResolved: (input: { target: MultiplicationCheckpointTarget; completesPrimary: boolean }) => void;
   onClose: () => void;
 }) {
-  const [kind, setKind] = useState<MultiplicationAssistanceChoice | null>(suggestedKind ?? choiceForTarget(checkpoint.target));
+  const [kind, setKind] = useState<MultiplicationAssistanceChoice | null>(suggestedKind ?? (useTables && checkpoint.target === 'multiplication-fact' ? 'table' : choiceForTarget(checkpoint.target)));
   const [shownGroups, setShownGroups] = useState(0);
-  const [stage, setStage] = useState<'groups' | 'carry-choice' | 'carry-total' | 'reveal-total' | 'written-choice' | 'carry-output' | 'place-choice' | 'exchange'>(() => checkpoint.target === 'decision-write-result' ? 'exchange' : suggestedKind === 'carry' ? 'carry-choice' : 'groups');
+  const [stage, setStage] = useState<'groups' | 'table' | 'carry-choice' | 'carry-total' | 'reveal-total' | 'written-choice' | 'carry-output' | 'place-choice' | 'exchange'>(() => checkpoint.target === 'decision-write-result' ? 'exchange' : suggestedKind === 'carry' ? 'carry-choice' : useTables ? 'table' : 'groups');
   const [answer, setAnswer] = useState('');
   const [exchangedGroups, setExchangedGroups] = useState(0);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -55,6 +57,7 @@ export function MultiplicationVisualAssistance({
     setFeedback(null);
     setExchangedGroups(0);
     onInteraction(selected);
+    if (selected === 'table') setStage('table');
     if (selected === 'groups') { setShownGroups(0); setStage('groups'); }
     if (selected === 'carry') setStage('carry-choice');
     if (selected === 'written-digit') setStage('reveal-total');
@@ -71,11 +74,11 @@ export function MultiplicationVisualAssistance({
     }
     setFeedback(null);
     // The learner is only asked for the product here; the carry stays their own decision.
-    if (checkpoint.target === 'multiplication-fact' && kind === 'groups' && stage === 'groups') {
+    if (checkpoint.target === 'multiplication-fact' && ((kind === 'groups' && stage === 'groups') || (kind === 'table' && stage === 'table'))) {
       onResolved({ target: 'multiplication-fact', completesPrimary: true });
       return;
     }
-    if (kind === 'groups' && step.incomingCarry > 0 && stage === 'groups') {
+    if (((kind === 'groups' && stage === 'groups') || (kind === 'table' && stage === 'table')) && step.incomingCarry > 0) {
       setStage('carry-total');
       setAnswer('');
       return;
@@ -85,7 +88,7 @@ export function MultiplicationVisualAssistance({
       setAnswer('');
       return;
     }
-    if (step.outgoingCarry > 0 && (kind === 'groups' || kind === 'carry')) {
+    if (step.outgoingCarry > 0 && (kind === 'groups' || kind === 'table' || kind === 'carry')) {
       setStage('exchange');
       return;
     }
@@ -111,7 +114,9 @@ export function MultiplicationVisualAssistance({
   };
 
   const showMenu = () => <div className="flex flex-wrap gap-2" data-testid="multiplication-assistance-options">
-    <Button type="button" size="sm" variant="outline" onClick={() => start('groups')}>Voir les groupes égaux</Button>
+    {useTables
+      ? <Button type="button" size="sm" variant="outline" onClick={() => start('table')}>Utiliser les tables</Button>
+      : <Button type="button" size="sm" variant="outline" onClick={() => start('groups')}>Voir les groupes égaux</Button>}
     {step.incomingCarry > 0 && <Button type="button" size="sm" variant="outline" onClick={() => start('carry')}>Suivre la retenue reçue</Button>}
     <Button type="button" size="sm" variant="outline" onClick={() => start('written-digit')}>Choisir le chiffre à écrire</Button>
     {step.outgoingCarry > 0 && <Button type="button" size="sm" variant="outline" onClick={() => start('outgoing-carry')}>Choisir la retenue à reporter</Button>}
@@ -124,6 +129,17 @@ export function MultiplicationVisualAssistance({
       <Button type="button" variant="ghost" size="sm" onClick={onClose}>Fermer</Button>
     </div>
     {!kind && showMenu()}
+
+    {kind === 'table' && stage === 'table' && <form className="space-y-3" data-testid="multiplication-table-remediation" onSubmit={event => {
+      event.preventDefault();
+      checkNumeric(step.multiplicandDigit * step.multiplierDigit, 'multiplication-fact', step.incomingCarry === 0);
+    }}>
+      <p className="text-sm">Retrouve <strong>{step.multiplicandDigit} × {step.multiplierDigit}</strong> dans les tables de multiplication. Tu peux utiliser ta table de référence.</p>
+      <label className="grid gap-1 text-sm">Produit des deux chiffres
+        <input aria-label="Produit des deux chiffres" inputMode="numeric" value={answer} onChange={event => setAnswer(event.target.value)} className="h-11 rounded-md border bg-background px-3" />
+      </label>
+      <Button type="submit" disabled={!answer.trim()}>Vérifier</Button>
+    </form>}
 
     {kind === 'groups' && <div className="space-y-3" data-testid="equal-groups-remediation">
       <p className="text-sm">Multiplier, c’est réunir des groupes de même taille. Construis {step.multiplierDigit} groupes de {step.multiplicandDigit} objets, puis compte-les.</p>

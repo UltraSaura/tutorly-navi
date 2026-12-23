@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAuth } from '@/context/AuthContext';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import type { StudentInClass } from '@/types/teacher';
 import { teacherHomework, type HomeworkDraft, type HomeworkQuestion, type TeacherAssignment } from './homework';
+import { classSubjectsRpc, type ClassSubject } from '@/features/teacherPortal/classSubjects';
 import { HomeworkReview } from './HomeworkReview';
 
 const fieldClass = 'block w-full rounded-md border border-input bg-background p-2';
@@ -15,8 +16,8 @@ function localInput(date: string) {
   return new Date(value.getTime() - value.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-function DraftForm({ classId, students, initial, onDone }: {
-  classId: string; students: StudentInClass[]; initial?: HomeworkDraft; onDone: (saved?: boolean) => void;
+function DraftForm({ classId, students, initial, workspaceId, onDone }: {
+  classId: string; students: StudentInClass[]; initial?: TeacherAssignment; workspaceId?: string; onDone: (saved?: boolean) => void;
 }) {
   const ui = useInterfaceTranslation();
   const { user } = useAuth();
@@ -29,11 +30,16 @@ function DraftForm({ classId, students, initial, onDone }: {
   const [selected, setSelected] = useState(initial?.selected_students ?? []);
   const [preview, setPreview] = useState(false);
   const [dateError, setDateError] = useState(false);
-  const banks = useQuery({ queryKey: ['teacher-homework-banks', user?.id, classId],
-    queryFn: () => teacherHomework<{ id: string; title: string }[]>(classId, 'banks') });
+  const effectiveWorkspace = initial?.class_subject_id ?? workspaceId;
+  const banks = useQuery({ queryKey: ['teacher-homework-banks', user?.id, classId, effectiveWorkspace],
+    queryFn: () => effectiveWorkspace
+      ? classSubjectsRpc<{ id: string; title: string }[]>(classId, 'homework_banks', { workspace_id: effectiveWorkspace })
+      : teacherHomework<{ id: string; title: string }[]>(classId, 'banks') });
   const questions = useQuery({ queryKey: ['teacher-homework-preview', user?.id, classId, bank],
     enabled: preview && Boolean(bank), queryFn: () => teacherHomework<HomeworkQuestion[]>(classId, 'preview', { bank_id: bank }) });
-  const save = useMutation({ retry: false, mutationFn: (draft: HomeworkDraft) => teacherHomework(classId, 'save', draft), onSuccess: () => onDone(true) });
+  const save = useMutation({ retry: false, mutationFn: (draft: HomeworkDraft) => effectiveWorkspace
+    ? classSubjectsRpc(classId, 'save_homework', { ...draft, workspace_id: effectiveWorkspace })
+    : teacherHomework(classId, 'save', draft), onSuccess: () => onDone(true) });
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -104,27 +110,35 @@ function DraftForm({ classId, students, initial, onDone }: {
   );
 }
 
-export function TeacherHomework({ classId, students }: { classId: string; students: StudentInClass[] }) {
+export function TeacherHomework({ classId, students, subject, onEditingChange }: { classId: string; students: StudentInClass[]; subject?: ClassSubject | null; onEditingChange?: (editing: boolean) => void }) {
   const ui = useInterfaceTranslation();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const refreshHomework = () => void queryClient.invalidateQueries({ queryKey: ['teacher-homework', user?.id, classId] });
   const [draft, setDraft] = useState<TeacherAssignment | 'new' | null>(null);
   const [review, setReview] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const list = useQuery({ queryKey: ['teacher-homework', user?.id, classId],
-    queryFn: () => teacherHomework<TeacherAssignment[]>(classId, 'list') });
+  const list = useQuery({ queryKey: ['teacher-homework', user?.id, classId, subject?.id],
+    queryFn: () => subject
+      ? classSubjectsRpc<TeacherAssignment[]>(classId, 'homework_list', { workspace_id: subject.id })
+      : teacherHomework<TeacherAssignment[]>(classId, 'list') });
+  function openDraft(value: TeacherAssignment | 'new' | null) {
+    setDraft(value); onEditingChange?.(value !== null || review !== null);
+  }
   const change = useMutation({
     retry: false,
     mutationFn: ({ id, action }: { id: string; action: 'publish' | 'archive' }) => teacherHomework(classId, action, { id }),
-    onSuccess: (_, { action }) => { setNotice(action === 'publish' ? 'Homework published.' : 'Homework archived.'); void list.refetch(); },
+    onSuccess: (_, { action }) => { setNotice(action === 'publish' ? 'Homework published.' : 'Homework archived.'); refreshHomework(); },
   });
 
   return (
     <Card>
-      <CardHeader><CardTitle>{ui('Class homework')}</CardTitle></CardHeader>
+      <CardHeader><CardTitle>{ui('Class homework')}{subject ? ' — ' + subject.name : ''}</CardTitle></CardHeader>
       <CardContent className="space-y-4">
-        <Button disabled={Boolean(draft)} onClick={() => setDraft('new')}>{ui('New homework')}</Button>
-        {draft && <DraftForm key={draft === 'new' ? draft : draft.id} classId={classId} students={students}
-          initial={draft === 'new' ? undefined : draft} onDone={(saved) => { setDraft(null); if (saved) setNotice('Draft saved.'); void list.refetch(); }} />}
+        {subject && !subject.subject_id && <p className="text-sm text-muted-foreground">{ui('Custom subjects can organize homework using compatible quiz banks. They have no automatic curriculum mastery scores.')}</p>}
+        <Button disabled={Boolean(draft)} onClick={() => openDraft('new')}>{ui('New homework')}</Button>
+        {draft && <DraftForm key={draft === 'new' ? draft : draft.id} classId={classId} students={students} workspaceId={subject?.id}
+          initial={draft === 'new' ? undefined : draft} onDone={(saved) => { openDraft(null); if (saved) { setNotice('Draft saved.'); refreshHomework(); } }} />}
         {notice && <p role="status">{ui(notice)}</p>}
         {list.isLoading && <p role="status">{ui('Loading...')}</p>}
         {list.isError && <div role="alert"><p>{ui('Homework could not be loaded.')}</p>
@@ -137,12 +151,13 @@ export function TeacherHomework({ classId, students }: { classId: string; studen
             {' · '}{ui('Due')} <time dateTime={assignment.due_at}>{new Date(assignment.due_at).toLocaleString()}</time></p>
           <div className="flex flex-wrap gap-2">
             {assignment.status === 'draft' && <>
-              <Button variant="outline" disabled={Boolean(draft)} onClick={() => setDraft(assignment)}>{ui('Edit draft')}</Button>
+              <Button variant="outline" disabled={Boolean(draft)} onClick={() => openDraft(assignment)}>{ui('Edit draft')}</Button>
               <Button disabled={Boolean(draft) || change.isPending} onClick={() => change.mutate({ id: assignment.id, action: 'publish' })}>{ui('Publish')}</Button>
             </>}
             {assignment.status !== 'draft' && <Button variant="outline" onClick={() => {
               if (review && !window.confirm(ui('Close this review? Unsaved changes will be lost.'))) return;
-              setReview(review === assignment.id ? null : assignment.id);
+              const next = review === assignment.id ? null : assignment.id;
+              setReview(next); onEditingChange?.(Boolean(draft || next));
             }}>{ui(review === assignment.id ? 'Close review' : 'Review submissions')}</Button>}
             {assignment.status !== 'archived' && <Button variant="outline" disabled={Boolean(draft) || change.isPending || review === assignment.id} onClick={() => {
               if (window.confirm(ui('Archive this homework?'))) change.mutate({ id: assignment.id, action: 'archive' });

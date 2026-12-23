@@ -12,7 +12,7 @@ export function useTeacherClasses() {
     queryKey: [...teacherClassesKey, user?.id],
     enabled: Boolean(user),
     queryFn: async (): Promise<{ classes: ClassWithStats[]; totalStudents?: number }> => {
-      const { data, error } = await supabase.functions.invoke('teacher-classes');
+      const { data, error } = await supabase.functions.invoke('teacher-classes', { body: { action: 'list' } });
       if (error || data?.error) throw error ?? new Error(data.error);
       return data;
     },
