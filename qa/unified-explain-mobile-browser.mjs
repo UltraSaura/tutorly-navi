@@ -268,9 +268,8 @@ try {
 
   await captureJourney('03-interactive-visual-remediation', async page => {
     await page.getByTestId('request-multiplication-visual-help').click();
-    await page.getByRole('button', { name: 'Voir les groupes égaux' }).click();
-    for (let group = 1; group <= 4; group += 1) await page.getByRole('button', { name: `Ajouter le groupe ${group}` }).click();
-    await page.getByLabel('Nombre total dans les groupes').fill('12');
+    await page.getByTestId('multiplication-table-remediation').waitFor();
+    await page.getByLabel('Produit des deux chiffres').fill('12');
     await page.getByRole('button', { name: 'Vérifier', exact: true }).click();
     await page.getByRole('button', { name: /Échanger 10 unités/ }).click();
     await page.getByRole('button', { name: 'Continuer avec la retenue' }).click();
