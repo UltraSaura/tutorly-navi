@@ -11,7 +11,7 @@ try {
     await page.getByTestId('multiplication-table-intro').waitFor();
     assert.match(await page.getByTestId('unified-teacher-text').innerText(), /tables de multiplication/);
     assert.equal(await page.getByTestId('multiplication-concept-group').count(), 0);
-    await page.getByTestId('unified-primary-continue').click();
+    await page.getByTestId('unified-intro-continue').click();
     await page.getByTestId('unified-checkpoint').waitFor();
     await page.getByTestId('unified-hint-button').click();
     assert.match(await page.getByTestId('unified-hint').innerText(), /tables de multiplication/);
