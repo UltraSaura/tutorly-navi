@@ -66,3 +66,19 @@ export function resolveAdaptiveTeachingPolicy(profile: TeachingProfile, support:
   );
   return { stage, approach, hasLinkedCurriculumContext, writtenCalculationRequested };
 }
+
+export type MultiplicationMethod = 'tables' | 'groups';
+
+/** Use a linked objective when available. Grade provides a conservative presentation
+ * default only, and never establishes mastery or an official curriculum match.
+ */
+export function resolveMultiplicationMethod(profile?: TeachingProfile): MultiplicationMethod {
+  if (!profile) return 'tables';
+  const linked = Boolean(profile.topicId && profile.objectiveId && profile.curriculum && profile.curriculumVersion);
+  const objective = linked ? normalize(profile.learningObjective) : '';
+  const method = linked ? normalize(profile.teachingMethod) : '';
+  if (method === 'place-value-column' || /multiplication posee|poser.*multiplication|tables? (de |des )?multiplication|faits? multiplicatifs|written multiplication/.test(objective)) return 'tables';
+  if (/sens de la multiplication|decouvrir.*multiplication|addition (repetee|reiteree)|groupes egaux|equal groups/.test(objective) || method === 'equal-groups') return 'groups';
+  const grade = canonicalTeachingGrade(profile.countryCode, profile.grade);
+  return france(profile.countryCode) && /^(cp|ce1)$/.test(grade) ? 'groups' : 'tables';
+}
