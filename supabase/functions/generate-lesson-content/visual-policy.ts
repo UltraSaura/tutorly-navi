@@ -6,9 +6,11 @@ export type VisualPolicy = {
   reason: string;
 };
 
-const GEOMETRY_KINDS = ['angle', 'triangle', 'rectangle', 'circle', 'polygon', 'symmetry', 'coordinate_plane', 'geometric_solid', 'solid_section', 'diagram'];
+const GEOMETRY_KINDS = ['angle', 'triangle', 'rectangle', 'circle', 'polygon', 'symmetry', 'coordinate_plane', 'reference_grid', 'geometric_solid', 'solid_section', 'diagram'];
 
 const REQUIRED: Array<{ pattern: RegExp; kinds: string[]; reason: string }> = [
+  { pattern: /repérage.*(?:espace|grille|quadrillage)|quadrillage.*repérage|tableau à double entrée/i, kinds: ['reference_grid'], reason: 'Les lettres et les nombres du quadrillage doivent être visibles pour permettre le repérage.' },
+  { pattern: /diagramme en barres|histogramme|graphique en ligne|courbe de données/i, kinds: ['bar_chart', 'line_chart'], reason: 'Les catégories et les valeurs doivent être visibles dans le graphique.' },
   { pattern: /nombre(?:s)?[\s-]+d[ée]cimal(?:e|es)?|d[ée]cimaux|decimal/i, kinds: ['number_line', 'rectangle'], reason: 'La valeur de position décimale doit être montrée sur une droite graduée ou dans un modèle rectangulaire complet.' },
   { pattern: /heure exacte|lire l'heure|lire une heure|horloge|aiguille|minutes? sur une horloge/i, kinds: ['clock'], reason: "La lecture d'une horloge dépend de la position des aiguilles." },
   { pattern: /fraction|numérateur|dénominateur|parts? égales?|partie(?:s)?[- ]tout/i, kinds: ['fraction_bar', 'fraction_circle'], reason: 'La relation partie/tout doit être visible.' },
@@ -39,5 +41,5 @@ export function determineVisualRequirement(concept: { title?: unknown; content?:
 }
 
 export function isSupportedVisualKind(kind: unknown): boolean {
-  return typeof kind === 'string' && ['clock','timeline','number_line','fraction_bar','fraction_circle','triangle','rectangle','circle','polygon','angle','symmetry','coordinate_plane','geometric_solid','solid_section','measurement','unit_conversion','groups','comparison','part_whole','table','equation','diagram','sequence'].includes(kind);
+  return typeof kind === 'string' && ['clock','timeline','number_line','fraction_bar','fraction_circle','triangle','rectangle','circle','polygon','angle','symmetry','coordinate_plane','reference_grid','bar_chart','line_chart','geometric_solid','solid_section','measurement','unit_conversion','groups','comparison','part_whole','table','equation','diagram','sequence'].includes(kind);
 }

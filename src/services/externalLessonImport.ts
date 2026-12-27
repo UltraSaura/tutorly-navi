@@ -141,7 +141,7 @@ export function buildCompleteLessonGenerationBrief(topic: ExternalLessonTopicCon
     '', 'SUPPORTED BLOCKS',
     'hook, concept, rule, visual, prediction, guided_example, student_try, feedback_checkpoint, contrast, worked_example, reflection, mastery_check, interactive_activity. Use the exact fields of the existing Stuwy contract; do not invent fields.',
     '', 'SUPPORTED VISUALS',
-    'clock, timeline, number_line, fraction_bar, fraction_circle, triangle, rectangle, circle, polygon, angle, symmetry, coordinate_plane, geometric_solid, solid_section, measurement, unit_conversion, groups, comparison, part_whole, table, equation, diagram. Each visual must have drawable data, purpose and alt_text.',
+    'clock, timeline, number_line, fraction_bar, fraction_circle, triangle, rectangle, circle, polygon, angle, symmetry, coordinate_plane, reference_grid, bar_chart, line_chart, geometric_solid, solid_section, measurement, unit_conversion, groups, comparison, part_whole, table, equation, diagram. Each visual must have drawable data, purpose and alt_text.',
     '', 'SUPPORTED ACTIVITIES',
     'fraction-select, fraction-bar, coordinate-plane, algebra-tiles, linear-function, line-fit, equation-decomposition only. Use schemaVersion 1, unique id, schoolLevel, title, prompt and the exact kind-specific fields in the Stuwy activity contract.',
     '', 'PEDAGOGY AND MATH',
