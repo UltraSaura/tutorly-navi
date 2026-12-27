@@ -187,13 +187,31 @@ function CoordinatePlane({ d }: { d: Data }) {
   if (!(maxX > minX && maxY > minY)) return fallback('Les bornes du repère doivent être croissantes.', 'Repère incomplet');
   const left = 35, right = 280, top = 18, bottom = 158;
   const x = (value: number) => left + (value - minX) / (maxX - minX) * (right - left), y = (value: number) => bottom - (value - minY) / (maxY - minY) * (bottom - top);
-  const xs = Array.from({ length: 11 }, (_, i) => minX + (maxX - minX) * i / 10), ys = Array.from({ length: 11 }, (_, i) => minY + (maxY - minY) * i / 10);
+  const step = (raw: unknown, min: number, max: number) => {
+    const explicit = n(raw, NaN);
+    if (Number.isFinite(explicit) && explicit > 0) return explicit;
+    const span = max - min;
+    return Number.isInteger(min) && Number.isInteger(max) && span <= 20 ? 1 : span / 10;
+  };
+  const tickValues = (min: number, max: number, interval: number) => {
+    const count = Math.min(41, Math.floor((max - min) / interval + 1e-8));
+    return Array.from({ length: count + 1 }, (_, index) => {
+      const value = min + index * interval;
+      return Math.abs(value) < 1e-8 ? 0 : Number(value.toFixed(6));
+    });
+  };
+  const xs = tickValues(minX, maxX, step(d.x_step, minX, maxX));
+  const ys = tickValues(minY, maxY, step(d.y_step, minY, maxY));
+  const horizontalAxisY = minY <= 0 && maxY >= 0 ? y(0) : bottom;
+  const verticalAxisX = minX <= 0 && maxX >= 0 ? x(0) : left;
   const points = Array.isArray(d.points) ? d.points.map(data).filter((point) => typeof point.x === 'number' && typeof point.y === 'number') : [];
   return <svg viewBox="0 0 310 195" className="mx-auto w-full max-w-lg" role="img" aria-label={s(d.title, 'Repère cartésien')}>
     {xs.map((value, i) => <line key={`x-grid-${i}`} x1={x(value)} y1={top} x2={x(value)} y2={bottom} stroke="#D8E1F0" strokeWidth="1"/>)}
     {ys.map((value, i) => <line key={`y-grid-${i}`} x1={left} y1={y(value)} x2={right} y2={y(value)} stroke="#D8E1F0" strokeWidth="1"/>)}
-    {minY <= 0 && maxY >= 0 && <line x1={left} y1={y(0)} x2={right} y2={y(0)} stroke="#475569" strokeWidth="2"/>}
-    {minX <= 0 && maxX >= 0 && <line x1={x(0)} y1={top} x2={x(0)} y2={bottom} stroke="#475569" strokeWidth="2"/>}
+    <line x1={left} y1={horizontalAxisY} x2={right} y2={horizontalAxisY} stroke="#475569" strokeWidth="2"/>
+    <line x1={verticalAxisX} y1={top} x2={verticalAxisX} y2={bottom} stroke="#475569" strokeWidth="2"/>
+    {xs.map((value, i) => <g key={`x-tick-${i}`}><line x1={x(value)} y1={horizontalAxisY - 3} x2={x(value)} y2={horizontalAxisY + 3} stroke="#475569" strokeWidth="1.5"/><text x={x(value)} y={horizontalAxisY + 14} textAnchor="middle" fontSize="9" fill="#344054">{value}</text></g>)}
+    {ys.map((value, i) => <g key={`y-tick-${i}`}><line x1={verticalAxisX - 3} y1={y(value)} x2={verticalAxisX + 3} y2={y(value)} stroke="#475569" strokeWidth="1.5"/><text x={verticalAxisX - 6} y={y(value) + 3} textAnchor="end" fontSize="9" fill="#344054">{value}</text></g>)}
     {points.map((point, index) => <g key={`coord-point-${index}`}><circle cx={x(point.x as number)} cy={y(point.y as number)} r="5" fill="#16A085"/><text x={x(point.x as number) + 7} y={y(point.y as number) - 7} fontSize="11" fontWeight="700">{s(point.label)}</text></g>)}
     <text x="158" y="188" textAnchor="middle" fontSize="11">{s(d.x_axis_label, 'x')}</text><text x="12" y="88" textAnchor="middle" fontSize="11" transform="rotate(-90 12 88)">{s(d.y_axis_label, 'y')}</text>
   </svg>;
