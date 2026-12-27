@@ -106,6 +106,7 @@ export default function TeacherDraftReviewPage() {
   const [visualKind, setVisualKind] = useState<(typeof VISUAL_KINDS)[number]>('reference_grid');
   const [visualTitle, setVisualTitle] = useState('Grille de repérage');
   const [visualContent, setVisualContent] = useState('Observe les repères et utilise-les pour comprendre la notion.');
+  const [visualBackground, setVisualBackground] = useState<'blank' | 'math_grid'>('math_grid');
   const [visualDataJson, setVisualDataJson] = useState(JSON.stringify(starterVisualData('reference_grid'), null, 2));
   const [visualInsertAfter, setVisualInsertAfter] = useState('end');
   const [shareLinks, setShareLinks] = useState<Array<{ shareId: string; createdAt: string; expiresAt: string; revokedAt: string | null }>>([]);
@@ -207,6 +208,7 @@ export default function TeacherDraftReviewPage() {
     if (value === 'new') {
       setVisualKind('reference_grid'); setVisualTitle('Grille de repérage');
       setVisualContent('Observe les repères et utilise-les pour comprendre la notion.');
+      setVisualBackground('math_grid');
       setVisualDataJson(JSON.stringify(starterVisualData('reference_grid'), null, 2));
       return;
     }
@@ -217,7 +219,9 @@ export default function TeacherDraftReviewPage() {
     setVisualKind((VISUAL_KINDS as readonly string[]).includes(kind) ? kind as (typeof VISUAL_KINDS)[number] : 'reference_grid');
     setVisualTitle(String(block.title ?? kind.replaceAll('_', ' ')));
     setVisualContent(String(block.content ?? ''));
-    setVisualDataJson(JSON.stringify(visual.data ?? starterVisualData(kind), null, 2));
+    const visualData = visual.data && typeof visual.data === 'object' && !Array.isArray(visual.data) ? visual.data as Record<string, unknown> : starterVisualData(kind);
+    setVisualBackground(visualData.canvas_background === 'math_grid' ? 'math_grid' : 'blank');
+    setVisualDataJson(JSON.stringify(visualData, null, 2));
   };
   const applyVisual = (insert: boolean) => {
     let data: unknown;
@@ -226,7 +230,7 @@ export default function TeacherDraftReviewPage() {
     if (insert) {
       updateLesson((lesson) => {
         const sequence = lesson.sequence as unknown as Array<Record<string, unknown>>;
-        const block = { id: `teacher-visual-${crypto.randomUUID()}`, type: 'visual', title: visualTitle || visualKind.replaceAll('_', ' '), content: visualContent, visual: { kind: visualKind, purpose: visualContent || 'Représentation ajoutée par l’enseignant.', alt_text: visualTitle || `Visuel pédagogique : ${visualKind.replaceAll('_', ' ')}`, data } };
+        const block = { id: `teacher-visual-${crypto.randomUUID()}`, type: 'visual', title: visualTitle || visualKind.replaceAll('_', ' '), content: visualContent, visual: { kind: visualKind, purpose: visualContent || 'Représentation ajoutée par l’enseignant.', alt_text: visualTitle || `Visuel pédagogique : ${visualKind.replaceAll('_', ' ')}`, data: { ...(data as Record<string, unknown>), canvas_background: visualBackground } } };
         const afterIndex = visualInsertAfter === 'end' ? sequence.length - 1 : Number(visualInsertAfter);
         sequence.splice(Math.max(0, Math.min(sequence.length, afterIndex + 1)), 0, block);
       });
@@ -238,7 +242,7 @@ export default function TeacherDraftReviewPage() {
       const oldVisual = block.visual && typeof block.visual === 'object' ? block.visual as Record<string, unknown> : {};
       block.title = visualTitle || visualKind.replaceAll('_', ' ');
       block.content = visualContent;
-      block.visual = { ...oldVisual, kind: visualKind, purpose: visualContent || oldVisual.purpose || 'Représentation pédagogique.', alt_text: visualTitle || `Visuel pédagogique : ${visualKind.replaceAll('_', ' ')}`, data };
+      block.visual = { ...oldVisual, kind: visualKind, purpose: visualContent || oldVisual.purpose || 'Représentation pédagogique.', alt_text: visualTitle || `Visuel pédagogique : ${visualKind.replaceAll('_', ' ')}`, data: { ...(data as Record<string, unknown>), canvas_background: visualBackground } };
     });
     setEditMessage(isEnglish ? 'Visual updated in this lesson level.' : 'Le visuel a été modifié dans ce niveau.');
   };
@@ -278,7 +282,7 @@ export default function TeacherDraftReviewPage() {
       <div className="max-h-[65vh] space-y-2 overflow-y-auto pr-1" role="list" aria-label={copy.draftsList}>{filteredDrafts.map((draft) => <button key={draft.id} type="button" role="listitem" aria-current={draft.id === selected?.id ? 'true' : undefined} onClick={() => { setSelectedId(draft.id); setLevelIndex(0); setEditingId(''); setEditContent(null); setEditError(''); }} className={`w-full rounded-lg border p-3 text-left transition-colors hover:bg-muted/60 ${draft.id === selected?.id ? 'border-primary bg-primary/5' : 'bg-background'}`}><span className="block font-semibold">{draft.topic_name}</span><span className="mt-1 block text-xs text-muted-foreground">{subjectLabel(draft.subject_name)} · {getSchoolLevelLabel(draft.curriculum_level_code, i18n.resolvedLanguage || 'fr') || copy.noLevel} · {dateLabel(draft.created_at, i18n.resolvedLanguage || 'fr')}</span><span className="mt-1 block font-mono text-[10px] text-muted-foreground">{copy.versionTag} {draft.id.slice(0, 8)}</span></button>)}{filteredDrafts.length === 0 && <p className="rounded border border-dashed p-4 text-sm text-muted-foreground">{copy.noMatch}</p>}</div>
       </CardContent></Card>
       {selected && current ? <section className="min-w-0 space-y-4" aria-label={`${copy.lesson} ${selected.topic_name}`}>
-        <Card><CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>{selected.topic_name}</CardTitle><p className="mt-1 text-sm text-muted-foreground">{subjectLabel(selected.subject_name)} · {getSchoolLevelLabel(selected.curriculum_level_code, i18n.resolvedLanguage || 'fr') || copy.noLevel} · {copy.created} {dateLabel(selected.created_at, i18n.resolvedLanguage || 'fr')} · {copy.version} {selected.id}</p></div><div className="flex flex-wrap items-center gap-2"><Badge variant="outline">{selected.status === 'validated' ? (isEnglish ? 'READY TO PUBLISH' : 'PRÊTE À PUBLIER') : copy.draft}</Badge>{canEditLessons && <Button asChild size="sm"><Link to={`/admin/staging-lessons/preview/${selected.id}`}>{isEnglish ? 'Edit lesson' : 'Modifier la leçon'}</Link></Button>}{canPublishLessons && selected.status === 'validated' && <Button asChild size="sm" variant="outline"><Link to={`/admin/staging-lessons/preview/${selected.id}`}>{isEnglish ? 'Publish lesson' : 'Publier la leçon'}</Link></Button>}</div></div></CardHeader></Card>
+        <Card><CardHeader><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>{selected.topic_name}</CardTitle><p className="mt-1 text-sm text-muted-foreground">{subjectLabel(selected.subject_name)} · {getSchoolLevelLabel(selected.curriculum_level_code, i18n.resolvedLanguage || 'fr') || copy.noLevel} · {copy.created} {dateLabel(selected.created_at, i18n.resolvedLanguage || 'fr')} · {copy.version} {selected.id}</p></div><div className="flex flex-wrap items-center gap-2"><Badge variant="outline">{selected.status === 'validated' ? (isEnglish ? 'READY TO PUBLISH' : 'PRÊTE À PUBLIER') : copy.draft}</Badge>{canEditLessons && selected.status === 'draft' && <Button size="sm" onClick={beginEditing}>{isEnglish ? 'Edit lesson' : 'Modifier la leçon'}</Button>}{canPublishLessons && selected.status === 'validated' && <Button asChild size="sm" variant="outline"><Link to={`/admin/staging-lessons/preview/${selected.id}`}>{isEnglish ? 'Publish lesson' : 'Publier la leçon'}</Link></Button>}</div></div></CardHeader></Card>
         <nav className="flex flex-wrap gap-2" aria-label={copy.levels}>{levels.map((level, index) => <Button key={level.id ?? index} size="sm" variant={index === levelIndex ? 'default' : 'outline'} onClick={() => setLevelIndex(index)}>{copy.level} {level.level_number ?? index + 1}: {level.title ?? `${copy.lesson} ${index + 1}`}</Button>)}</nav>
         {canEditLessons && selected.status === 'draft' && <Card><CardHeader><CardTitle>{isEnglish ? 'Edit lesson text' : 'Modifier le texte de la leçon'}</CardTitle><p className="text-sm text-muted-foreground">{isEnglish ? 'Edit the lesson by section. Interactive activities and visuals are kept as they are.' : 'Modifiez la leçon par sections. Les activités interactives et les visuels sont conservés.'}</p></CardHeader><CardContent className="space-y-4">
           {editingId !== selected.id ? <Button onClick={beginEditing}>{isEnglish ? 'Edit text' : 'Modifier le texte'}</Button> : <>
@@ -300,6 +304,7 @@ export default function TeacherDraftReviewPage() {
             <Card className="border-primary/30"><CardHeader><CardTitle>{isEnglish ? 'Graphs and figures' : 'Graphiques et figures'}</CardTitle><p className="text-sm text-muted-foreground">{isEnglish ? 'Edit a visual already in this level, or add any supported graph or figure.' : 'Modifiez un visuel de ce niveau ou ajoutez un graphique ou une figure disponible.'}</p></CardHeader><CardContent className="space-y-3">
               <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Visual to edit' : 'Visuel à modifier'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={visualTarget} onChange={(event) => selectVisualTarget(event.target.value)} aria-label={isEnglish ? 'Visual to edit' : 'Visuel à modifier'}><option value="new">{isEnglish ? '+ Add a new visual' : '+ Ajouter un nouveau visuel'}</option>{current.lesson.sequence.map((block, index) => { const record = block as unknown as Record<string, unknown>; const visual = record.visual && typeof record.visual === 'object' ? record.visual as Record<string, unknown> : null; return visual ? <option key={`${block.id}-visual`} value={String(index)}>{isEnglish ? `Edit · ${String(record.title ?? visual.kind ?? `Visual ${index + 1}`)}` : `Modifier · ${String(record.title ?? visual.kind ?? `Visuel ${index + 1}`)}`}</option> : null; })}</select></label>
               <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Graph or figure type' : 'Type de graphique ou de figure'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={visualKind} onChange={(event) => { const kind = event.target.value as (typeof VISUAL_KINDS)[number]; setVisualKind(kind); setVisualDataJson(JSON.stringify(starterVisualData(kind), null, 2)); }} aria-label={isEnglish ? 'Graph or figure type' : 'Type de graphique ou de figure'}>{VISUAL_KINDS.map((kind) => <option key={kind} value={kind}>{kind.replaceAll('_', ' ')}</option>)}</select></label>
+              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Page background' : 'Fond de page'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={visualBackground} onChange={(event) => setVisualBackground(event.target.value as 'blank' | 'math_grid')} aria-label={isEnglish ? 'Page background' : 'Fond de page'}><option value="math_grid">{isEnglish ? 'Mathematical reference grid' : 'Repère mathématique gradué'}</option><option value="blank">{isEnglish ? 'Blank page' : 'Page blanche'}</option></select></label>
               <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Visual title' : 'Titre du visuel'}</span><Input value={visualTitle} onChange={(event) => setVisualTitle(event.target.value)} /></label>
               <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Instruction or caption' : 'Consigne ou légende'}</span><Textarea className="min-h-20" value={visualContent} onChange={(event) => setVisualContent(event.target.value)} /></label>
               <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Visual data (JSON)' : 'Données du visuel (JSON)'}</span><Textarea className="min-h-48 font-mono text-xs" value={visualDataJson} onChange={(event) => setVisualDataJson(event.target.value)} spellCheck={false} /></label>

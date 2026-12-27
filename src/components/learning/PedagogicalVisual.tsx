@@ -375,4 +375,35 @@ function DataChart({ d, kind }: { d: Data; kind: 'bar_chart' | 'line_chart' }) {
     {kind === 'bar_chart' ? labels.map((label, index) => { const zero = y(0); const valueY = y(values[index]); return <g key={`${label}-${index}`}><rect x={x(index) - 12} y={Math.min(zero, valueY)} width="24" height={Math.max(1, Math.abs(zero - valueY))} fill="#16A085"/><text x={x(index)} y="160" textAnchor="middle" fontSize="10">{label}</text><text x={x(index)} y={Math.min(zero, valueY) - 5} textAnchor="middle" fontSize="10">{values[index]}</text></g>; }) : <><polyline points={values.map((value, index) => `${x(index)},${y(value)}`).join(' ')} fill="none" stroke="#3454A4" strokeWidth="3"/>{values.map((value, index) => <g key={`${labels[index]}-${index}`}><circle cx={x(index)} cy={y(value)} r="4" fill="#16A085"/><text x={x(index)} y="160" textAnchor="middle" fontSize="10">{labels[index]}</text><text x={x(index)} y={y(value) - 7} textAnchor="middle" fontSize="10">{value}</text></g>)}</>}
   </svg>;
 }
-export function PedagogicalVisual({ block }: { block: Block }) { const d=data(block.visual.data), supported=isVisualKind(block.visual.kind), k=supported?block.visual.kind:'diagram'; let visual:ReactNode; try { if(!supported) visual=fallback(`Type de visuel non pris en charge : ${s(block.visual.kind, 'inconnu')}.`, 'Représentation de secours'); else if(k==='clock')visual=<Clock d={d}/>; else if(k==='timeline')visual=<Timeline d={d}/>; else if(k==='number_line')visual=<NumberLine d={d}/>; else if(k==='fraction_bar')visual=<Fraction d={d}/>; else if(k==='fraction_circle')visual=<Fraction d={d} circle/>; else if(k==='unit_conversion')visual=<UnitConversion d={d}/>; else if(k==='reference_grid')visual=<ReferenceGrid d={d}/>; else if(k==='bar_chart'||k==='line_chart')visual=<DataChart d={d} kind={k}/>; else if(['triangle','rectangle','circle','polygon','angle','symmetry','diagram','coordinate_plane','geometric_solid','solid_section'].includes(k))visual=<Geometry kind={k} d={d}/>; else visual=<Generic d={d}/>; } catch(error) { console.warn('[LessonV2] visual fallback',{k,error}); visual=fallback(s(d.alt_text,block.content), 'Représentation de secours'); } return <div data-testid="visual-card" className="rounded-xl border border-[#D8E1F0] bg-[#F4F7FF] p-4" role="group" aria-label={block.visual.alt_text||block.title}><p className="text-xs font-bold uppercase tracking-wide text-[#3448A5]">{k.replace('_',' ')}</p>{block.showText !== false && <p className="mt-2 text-sm text-[#111827]">{block.content}</p>}{block.visual.purpose&&<p className="mt-1 text-xs text-[#667085]">{block.visual.purpose}</p>}<div className="mt-4 rounded-lg bg-white p-3">{visual}</div></div>; }
+export function PedagogicalVisual({ block }: { block: Block }) {
+  const d = data(block.visual.data), supported = isVisualKind(block.visual.kind), k = supported ? block.visual.kind : 'diagram';
+  const useMathGrid = d.canvas_background === 'math_grid';
+  const backgroundStyle = useMathGrid ? {
+    backgroundColor: '#ffffff',
+    backgroundImage: 'linear-gradient(to right, #d8e1f0 1px, transparent 1px), linear-gradient(to bottom, #d8e1f0 1px, transparent 1px), linear-gradient(to right, transparent calc(50% - 1px), #64748b calc(50% - 1px), #64748b calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(to bottom, transparent calc(50% - 1px), #64748b calc(50% - 1px), #64748b calc(50% + 1px), transparent calc(50% + 1px))',
+    backgroundSize: '24px 24px, 24px 24px, 100% 100%, 100% 100%',
+  } : { backgroundColor: '#ffffff' };
+  let visual: ReactNode;
+  try {
+    if (!supported) visual = fallback(`Type de visuel non pris en charge : ${s(block.visual.kind, 'inconnu')}.`, 'Représentation de secours');
+    else if (k === 'clock') visual = <Clock d={d}/>;
+    else if (k === 'timeline') visual = <Timeline d={d}/>;
+    else if (k === 'number_line') visual = <NumberLine d={d}/>;
+    else if (k === 'fraction_bar') visual = <Fraction d={d}/>;
+    else if (k === 'fraction_circle') visual = <Fraction d={d} circle/>;
+    else if (k === 'unit_conversion') visual = <UnitConversion d={d}/>;
+    else if (k === 'reference_grid') visual = <ReferenceGrid d={d}/>;
+    else if (k === 'bar_chart' || k === 'line_chart') visual = <DataChart d={d} kind={k}/>;
+    else if (['triangle','rectangle','circle','polygon','angle','symmetry','diagram','coordinate_plane','geometric_solid','solid_section'].includes(k)) visual = <Geometry kind={k} d={d}/>;
+    else visual = <Generic d={d}/>;
+  } catch (error) {
+    console.warn('[LessonV2] visual fallback', { k, error });
+    visual = fallback(s(d.alt_text, block.content), 'Représentation de secours');
+  }
+  return <div data-testid="visual-card" className="rounded-xl border border-[#D8E1F0] bg-[#F4F7FF] p-4" role="group" aria-label={block.visual.alt_text || block.title}>
+    <p className="text-xs font-bold uppercase tracking-wide text-[#3448A5]">{k.replace('_', ' ')}</p>
+    {block.showText !== false && <p className="mt-2 text-sm text-[#111827]">{block.content}</p>}
+    {block.visual.purpose && <p className="mt-1 text-xs text-[#667085]">{block.visual.purpose}</p>}
+    <div className="mt-4 min-h-56 rounded-lg p-3" style={backgroundStyle}>{visual}</div>
+  </div>;
+}
