@@ -14,6 +14,8 @@ import { useSubjectLabel } from '@/i18n/useSubjectLabel';
 import { getSchoolLevelLabel, normalizeSchoolLevel } from '@/domain/schoolLevels';
 import { useAdminAuth } from '@/hooks/useAdminAuth';
 import { Link } from 'react-router-dom';
+import { VISUAL_KINDS } from '@/components/learning/PedagogicalVisual';
+import { starterVisualData } from '@/pages/admin/StagingLessonWorkflowPage';
 import { classifyStagingTopic, getStoredStagingTopicKind, updateDraftVersion, type LessonVersion } from '@/services/lessonVersionWorkflow';
 
 type Draft = {
@@ -100,6 +102,12 @@ export default function TeacherDraftReviewPage() {
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState('');
   const [editMessage, setEditMessage] = useState('');
+  const [visualTarget, setVisualTarget] = useState('new');
+  const [visualKind, setVisualKind] = useState<(typeof VISUAL_KINDS)[number]>('reference_grid');
+  const [visualTitle, setVisualTitle] = useState('Grille de repérage');
+  const [visualContent, setVisualContent] = useState('Observe les repères et utilise-les pour comprendre la notion.');
+  const [visualDataJson, setVisualDataJson] = useState(JSON.stringify(starterVisualData('reference_grid'), null, 2));
+  const [visualInsertAfter, setVisualInsertAfter] = useState('end');
   const [shareLinks, setShareLinks] = useState<Array<{ shareId: string; createdAt: string; expiresAt: string; revokedAt: string | null }>>([]);
   const [shareUrl, setShareUrl] = useState('');
   const [shareBusy, setShareBusy] = useState(false);
@@ -194,6 +202,53 @@ export default function TeacherDraftReviewPage() {
     const block = sequence[blockIndex];
     if (block && typeof block === 'object') mutator(block as Record<string, unknown>);
   });
+  const selectVisualTarget = (value: string) => {
+    setVisualTarget(value); setEditError(''); setEditMessage('');
+    if (value === 'new') {
+      setVisualKind('reference_grid'); setVisualTitle('Grille de repérage');
+      setVisualContent('Observe les repères et utilise-les pour comprendre la notion.');
+      setVisualDataJson(JSON.stringify(starterVisualData('reference_grid'), null, 2));
+      return;
+    }
+    const block = current?.lesson.sequence[Number(value)] as unknown as Record<string, unknown> | undefined;
+    const visual = block?.visual && typeof block.visual === 'object' ? block.visual as Record<string, unknown> : null;
+    if (!block || !visual) return;
+    const kind = String(visual.kind ?? 'reference_grid');
+    setVisualKind((VISUAL_KINDS as readonly string[]).includes(kind) ? kind as (typeof VISUAL_KINDS)[number] : 'reference_grid');
+    setVisualTitle(String(block.title ?? kind.replaceAll('_', ' ')));
+    setVisualContent(String(block.content ?? ''));
+    setVisualDataJson(JSON.stringify(visual.data ?? starterVisualData(kind), null, 2));
+  };
+  const applyVisual = (insert: boolean) => {
+    let data: unknown;
+    try { data = JSON.parse(visualDataJson); } catch { setEditError(isEnglish ? 'The visual data must be valid JSON.' : 'Les données du visuel doivent être un JSON valide.'); return; }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) { setEditError(isEnglish ? 'The visual data must be a JSON object.' : 'Les données du visuel doivent être un objet JSON.'); return; }
+    if (insert) {
+      updateLesson((lesson) => {
+        const sequence = lesson.sequence as unknown as Array<Record<string, unknown>>;
+        const block = { id: `teacher-visual-${crypto.randomUUID()}`, type: 'visual', title: visualTitle || visualKind.replaceAll('_', ' '), content: visualContent, visual: { kind: visualKind, purpose: visualContent || 'Représentation ajoutée par l’enseignant.', alt_text: visualTitle || `Visuel pédagogique : ${visualKind.replaceAll('_', ' ')}`, data } };
+        const afterIndex = visualInsertAfter === 'end' ? sequence.length - 1 : Number(visualInsertAfter);
+        sequence.splice(Math.max(0, Math.min(sequence.length, afterIndex + 1)), 0, block);
+      });
+      setVisualTarget('new'); setEditMessage(isEnglish ? 'Visual added to this lesson level.' : 'Le visuel a été ajouté à ce niveau.');
+      return;
+    }
+    const blockIndex = Number(visualTarget);
+    updateBlock(blockIndex, (block) => {
+      const oldVisual = block.visual && typeof block.visual === 'object' ? block.visual as Record<string, unknown> : {};
+      block.title = visualTitle || visualKind.replaceAll('_', ' ');
+      block.content = visualContent;
+      block.visual = { ...oldVisual, kind: visualKind, purpose: visualContent || oldVisual.purpose || 'Représentation pédagogique.', alt_text: visualTitle || `Visuel pédagogique : ${visualKind.replaceAll('_', ' ')}`, data };
+    });
+    setEditMessage(isEnglish ? 'Visual updated in this lesson level.' : 'Le visuel a été modifié dans ce niveau.');
+  };
+  const removeSelectedVisual = () => {
+    const blockIndex = Number(visualTarget);
+    if (!Number.isInteger(blockIndex)) return;
+    updateLesson((lesson) => { lesson.sequence.splice(blockIndex, 1); });
+    setVisualTarget('new'); setVisualDataJson(JSON.stringify(starterVisualData('reference_grid'), null, 2));
+    setEditMessage(isEnglish ? 'Visual removed from this lesson level.' : 'Le visuel a été supprimé de ce niveau.');
+  };
   const saveLessonDraft = async () => {
     if (!selected || !editContent) return;
     setEditBusy(true); setEditError(''); setEditMessage('');
@@ -242,6 +297,14 @@ export default function TeacherDraftReviewPage() {
                 {typeof record.takeaway === 'string' && <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Takeaway' : 'À retenir'}</span><Textarea className="min-h-20" value={record.takeaway} onChange={(event) => updateBlock(blockIndex, (value) => { value.takeaway = event.target.value; })} /></label>}
               </CardContent></details></Card>;
             })}</div>
+            <Card className="border-primary/30"><CardHeader><CardTitle>{isEnglish ? 'Graphs and figures' : 'Graphiques et figures'}</CardTitle><p className="text-sm text-muted-foreground">{isEnglish ? 'Edit a visual already in this level, or add any supported graph or figure.' : 'Modifiez un visuel de ce niveau ou ajoutez un graphique ou une figure disponible.'}</p></CardHeader><CardContent className="space-y-3">
+              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Visual to edit' : 'Visuel à modifier'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={visualTarget} onChange={(event) => selectVisualTarget(event.target.value)} aria-label={isEnglish ? 'Visual to edit' : 'Visuel à modifier'}><option value="new">{isEnglish ? '+ Add a new visual' : '+ Ajouter un nouveau visuel'}</option>{current.lesson.sequence.map((block, index) => { const record = block as unknown as Record<string, unknown>; const visual = record.visual && typeof record.visual === 'object' ? record.visual as Record<string, unknown> : null; return visual ? <option key={`${block.id}-visual`} value={String(index)}>{isEnglish ? `Edit · ${String(record.title ?? visual.kind ?? `Visual ${index + 1}`)}` : `Modifier · ${String(record.title ?? visual.kind ?? `Visuel ${index + 1}`)}`}</option> : null; })}</select></label>
+              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Graph or figure type' : 'Type de graphique ou de figure'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={visualKind} onChange={(event) => { const kind = event.target.value as (typeof VISUAL_KINDS)[number]; setVisualKind(kind); setVisualDataJson(JSON.stringify(starterVisualData(kind), null, 2)); }} aria-label={isEnglish ? 'Graph or figure type' : 'Type de graphique ou de figure'}>{VISUAL_KINDS.map((kind) => <option key={kind} value={kind}>{kind.replaceAll('_', ' ')}</option>)}</select></label>
+              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Visual title' : 'Titre du visuel'}</span><Input value={visualTitle} onChange={(event) => setVisualTitle(event.target.value)} /></label>
+              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Instruction or caption' : 'Consigne ou légende'}</span><Textarea className="min-h-20" value={visualContent} onChange={(event) => setVisualContent(event.target.value)} /></label>
+              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Visual data (JSON)' : 'Données du visuel (JSON)'}</span><Textarea className="min-h-48 font-mono text-xs" value={visualDataJson} onChange={(event) => setVisualDataJson(event.target.value)} spellCheck={false} /></label>
+              {visualTarget === 'new' ? <><label className="block space-y-1 text-sm"><span>{isEnglish ? 'Insert after' : 'Insérer après'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={visualInsertAfter} onChange={(event) => setVisualInsertAfter(event.target.value)}><option value="end">{isEnglish ? 'End of this level' : 'Fin de ce niveau'}</option>{current.lesson.sequence.map((block, index) => <option key={`${block.id}-place`} value={String(index)}>{index + 1}. {String((block as unknown as Record<string, unknown>).title ?? block.type)}</option>)}</select></label><Button variant="outline" onClick={() => applyVisual(true)}>{isEnglish ? 'Add graph or figure to lesson' : 'Ajouter le graphique ou la figure à la leçon'}</Button></> : <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => applyVisual(false)}>{isEnglish ? 'Apply visual changes' : 'Appliquer les modifications au visuel'}</Button><Button variant="destructive" onClick={removeSelectedVisual}>{isEnglish ? 'Remove visual' : 'Supprimer le visuel'}</Button></div>}
+            </CardContent></Card>
             <div className="flex flex-wrap gap-2"><Button onClick={() => void saveLessonDraft()} disabled={editBusy}>{editBusy ? (isEnglish ? 'Saving…' : 'Enregistrement…') : (isEnglish ? 'Save draft' : 'Enregistrer le brouillon')}</Button><Button variant="outline" onClick={() => { setEditingId(''); setEditContent(null); setEditError(''); }}>{isEnglish ? 'Cancel' : 'Annuler'}</Button></div>
             {editError && <p role="alert" className="text-sm text-destructive">{editError}</p>}
           </>}
