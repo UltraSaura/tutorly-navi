@@ -58,6 +58,11 @@ serve(async (req) => {
     const excludeTopicId = url.searchParams.get('excludeTopicId') || undefined;
     const preferSameSubdomain = url.searchParams.get('preferSameSubdomain') || undefined;
     const limit = parseInt(url.searchParams.get('limit') || '10', 10);
+    const requestedLevelCode = url.searchParams.get('levelCode') || undefined;
+    const allowedPreviewLevels = new Set(['cp', 'ce1', 'ce2', 'cm1', 'cm2', '6eme', '5eme', '4eme', '3eme', '2nde', '1ere', 'terminale']);
+    if (requestedLevelCode && !allowedPreviewLevels.has(requestedLevelCode.trim().toLowerCase())) {
+      return new Response(JSON.stringify({ error: 'Invalid preview level' }), { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+    }
 
     console.log('[Recommendations] Request:', {
       userId: learnerId,
@@ -74,7 +79,24 @@ serve(async (req) => {
       .eq('id', learnerId)
       .single();
 
-    if (!profile?.curriculum_country_code || !profile?.curriculum_level_code) {
+    let curriculumLevelCode = profile?.curriculum_level_code ?? null;
+    if (requestedLevelCode) {
+      // Only a signed-in admin or tester previewing their own account may
+      // request another level. Parent/child learner scoping stays unchanged.
+      if (learnerId !== user.id) {
+        return new Response(JSON.stringify({ error: 'Preview level is not available for this learner' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+      const [{ data: canReadContent }, { data: roleRows }] = await Promise.all([
+        supabase.rpc('has_admin_permission', { _user_id: user.id, _capability: 'content.read' }),
+        supabase.from('user_roles').select('role').eq('user_id', user.id).eq('role', 'tester'),
+      ]);
+      if (canReadContent !== true && !(roleRows?.length)) {
+        return new Response(JSON.stringify({ error: 'Preview permission required' }), { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+      curriculumLevelCode = requestedLevelCode.trim().toLowerCase();
+    }
+
+    if (!profile?.curriculum_country_code || !curriculumLevelCode) {
       return new Response(
         JSON.stringify({
           recommendations: [],
@@ -112,7 +134,7 @@ serve(async (req) => {
         )
       `)
       .eq('curriculum_country_code', profile.curriculum_country_code)
-      .eq('curriculum_level_code', profile.curriculum_level_code)
+      .eq('curriculum_level_code', curriculumLevelCode)
       .eq('is_active', true);
 
     if (subjectId) {
@@ -140,7 +162,7 @@ serve(async (req) => {
           recommendations: [],
           student_id: learnerId,
           country_code: profile.curriculum_country_code,
-          level_code: profile.curriculum_level_code,
+          level_code: curriculumLevelCode,
         }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
@@ -233,7 +255,7 @@ serve(async (req) => {
         recommendations: topRecommendations,
         student_id: learnerId,
         country_code: profile.curriculum_country_code,
-        level_code: profile.curriculum_level_code,
+        level_code: curriculumLevelCode,
       }),
       { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
@@ -246,3 +268,4 @@ serve(async (req) => {
     );
   }
 });
+
