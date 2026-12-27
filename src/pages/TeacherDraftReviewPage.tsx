@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { LessonV2Player } from '@/components/learning/LessonV2Player';
+import { TeacherLessonVisualGallery } from '@/components/admin/TeacherLessonVisualGallery';
 import { supabase } from '@/integrations/supabase/client';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -301,15 +302,20 @@ export default function TeacherDraftReviewPage() {
                 {typeof record.takeaway === 'string' && <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Takeaway' : 'À retenir'}</span><Textarea className="min-h-20" value={record.takeaway} onChange={(event) => updateBlock(blockIndex, (value) => { value.takeaway = event.target.value; })} /></label>}
               </CardContent></details></Card>;
             })}</div>
-            <Card className="border-primary/30"><CardHeader><CardTitle>{isEnglish ? 'Graphs and figures' : 'Graphiques et figures'}</CardTitle><p className="text-sm text-muted-foreground">{isEnglish ? 'Edit a visual already in this level, or add any supported graph or figure.' : 'Modifiez un visuel de ce niveau ou ajoutez un graphique ou une figure disponible.'}</p></CardHeader><CardContent className="space-y-3">
-              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Visual to edit' : 'Visuel à modifier'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={visualTarget} onChange={(event) => selectVisualTarget(event.target.value)} aria-label={isEnglish ? 'Visual to edit' : 'Visuel à modifier'}><option value="new">{isEnglish ? '+ Add a new visual' : '+ Ajouter un nouveau visuel'}</option>{current.lesson.sequence.map((block, index) => { const record = block as unknown as Record<string, unknown>; const visual = record.visual && typeof record.visual === 'object' ? record.visual as Record<string, unknown> : null; return visual ? <option key={`${block.id}-visual`} value={String(index)}>{isEnglish ? `Edit · ${String(record.title ?? visual.kind ?? `Visual ${index + 1}`)}` : `Modifier · ${String(record.title ?? visual.kind ?? `Visuel ${index + 1}`)}`}</option> : null; })}</select></label>
-              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Graph or figure type' : 'Type de graphique ou de figure'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={visualKind} onChange={(event) => { const kind = event.target.value as (typeof VISUAL_KINDS)[number]; setVisualKind(kind); setVisualDataJson(JSON.stringify(starterVisualData(kind), null, 2)); }} aria-label={isEnglish ? 'Graph or figure type' : 'Type de graphique ou de figure'}>{VISUAL_KINDS.map((kind) => <option key={kind} value={kind}>{kind.replaceAll('_', ' ')}</option>)}</select></label>
-              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Page background' : 'Fond de page'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={visualBackground} onChange={(event) => setVisualBackground(event.target.value as 'blank' | 'math_grid')} aria-label={isEnglish ? 'Page background' : 'Fond de page'}><option value="math_grid">{isEnglish ? 'Mathematical reference grid' : 'Repère mathématique gradué'}</option><option value="blank">{isEnglish ? 'Blank page' : 'Page blanche'}</option></select></label>
-              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Visual title' : 'Titre du visuel'}</span><Input value={visualTitle} onChange={(event) => setVisualTitle(event.target.value)} /></label>
-              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Instruction or caption' : 'Consigne ou légende'}</span><Textarea className="min-h-20" value={visualContent} onChange={(event) => setVisualContent(event.target.value)} /></label>
-              <label className="block space-y-1 text-sm"><span>{isEnglish ? 'Visual data (JSON)' : 'Données du visuel (JSON)'}</span><Textarea className="min-h-48 font-mono text-xs" value={visualDataJson} onChange={(event) => setVisualDataJson(event.target.value)} spellCheck={false} /></label>
-              {visualTarget === 'new' ? <><label className="block space-y-1 text-sm"><span>{isEnglish ? 'Insert after' : 'Insérer après'}</span><select className="w-full rounded-md border bg-background px-3 py-2" value={visualInsertAfter} onChange={(event) => setVisualInsertAfter(event.target.value)}><option value="end">{isEnglish ? 'End of this level' : 'Fin de ce niveau'}</option>{current.lesson.sequence.map((block, index) => <option key={`${block.id}-place`} value={String(index)}>{index + 1}. {String((block as unknown as Record<string, unknown>).title ?? block.type)}</option>)}</select></label><Button variant="outline" onClick={() => applyVisual(true)}>{isEnglish ? 'Add graph or figure to lesson' : 'Ajouter le graphique ou la figure à la leçon'}</Button></> : <div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => applyVisual(false)}>{isEnglish ? 'Apply visual changes' : 'Appliquer les modifications au visuel'}</Button><Button variant="destructive" onClick={removeSelectedVisual}>{isEnglish ? 'Remove visual' : 'Supprimer le visuel'}</Button></div>}
-            </CardContent></Card>
+            <TeacherLessonVisualGallery
+              blocks={current.lesson.sequence}
+              isEnglish={isEnglish}
+              onInsert={(block) => updateLesson((lesson) => {
+                const sequence = lesson.sequence as unknown as unknown[];
+                sequence.push(block);
+              })}
+              onUpdate={(index, block) => updateBlock(index, (record) => {
+                const oldVisual = record.visual && typeof record.visual === 'object' ? record.visual as Record<string, unknown> : {};
+                const oldContent = typeof record.content === 'string' ? record.content : block.content;
+                Object.assign(record, { ...block, content: oldContent, visual: { ...oldVisual, ...block.visual } });
+              })}
+              onRemove={(index) => updateLesson((lesson) => { lesson.sequence.splice(index, 1); })}
+            />
             <div className="flex flex-wrap gap-2"><Button onClick={() => void saveLessonDraft()} disabled={editBusy}>{editBusy ? (isEnglish ? 'Saving…' : 'Enregistrement…') : (isEnglish ? 'Save draft' : 'Enregistrer le brouillon')}</Button><Button variant="outline" onClick={() => { setEditingId(''); setEditContent(null); setEditError(''); }}>{isEnglish ? 'Cancel' : 'Annuler'}</Button></div>
             {editError && <p role="alert" className="text-sm text-destructive">{editError}</p>}
           </>}
