@@ -25,6 +25,7 @@ export interface RecommendationOptions {
   excludeTopicId?: string;
   limit?: number;
   preferSameSubdomain?: string;  // Subdomain ID to boost in scoring
+  levelCode?: string; // Admin preview level, accepted only for an authorized preview
 }
 
 export interface RecommendationsResponse {
@@ -33,3 +34,4 @@ export interface RecommendationsResponse {
   country_code: string;
   level_code: string;
 }
+
