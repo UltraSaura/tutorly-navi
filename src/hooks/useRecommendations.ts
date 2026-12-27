@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useLearner } from '@/context/FamilyProfileContext';
+import { useActiveSchoolLevel } from '@/hooks/useActiveSchoolLevel';
 import type { RecommendedTopic, RecommendationOptions } from '@/types/recommendations';
 
 interface RecommendationsResponse {
@@ -20,9 +21,10 @@ type FallbackMastery = { objective_id: string; status: string; topic_id: string 
 
 async function curriculumFallback(studentId: string, options: RecommendationOptions): Promise<RecommendedTopic[]> {
   const { data: profile } = await supabase.from('users').select('curriculum_country_code, curriculum_level_code').eq('id', studentId).maybeSingle();
-  if (!profile?.curriculum_country_code || !profile.curriculum_level_code) return [];
+  const levelCode = options.levelCode ?? profile?.curriculum_level_code;
+  if (!profile?.curriculum_country_code || !levelCode) return [];
   let query = supabase.from('topics').select('id, name, slug, description, estimated_duration_minutes, curriculum_subject_id, curriculum_domain_id, curriculum_subdomain_id, learning_categories(subjects(id, name, slug, color_scheme)), topic_objective_links(objective_id)')
-    .eq('curriculum_country_code', profile.curriculum_country_code).eq('curriculum_level_code', profile.curriculum_level_code).eq('is_active', true);
+    .eq('curriculum_country_code', profile.curriculum_country_code).eq('curriculum_level_code', levelCode).eq('is_active', true);
   if (options.subjectId) query = query.eq('curriculum_subject_id', options.subjectId);
   if (options.excludeTopicId) query = query.neq('id', options.excludeTopicId);
   const { data: topics } = await query.limit(options.limit ?? 10);
@@ -53,10 +55,12 @@ async function curriculumFallback(studentId: string, options: RecommendationOpti
  */
 export function useRecommendations(options: RecommendationOptions = {}) {
   const { user } = useLearner();
+  const activeSchoolLevel = useActiveSchoolLevel();
+  const levelCode = activeSchoolLevel.isPreviewing ? activeSchoolLevel.normalizedLevel ?? undefined : undefined;
   const { subjectId, excludeTopicId, preferSameSubdomain, limit = 10 } = options;
 
   return useQuery({
-    queryKey: ['recommendations', user?.id, subjectId, excludeTopicId, preferSameSubdomain, limit],
+    queryKey: ['recommendations', user?.id, subjectId, excludeTopicId, preferSameSubdomain, levelCode, limit],
     queryFn: async (): Promise<RecommendedTopic[]> => {
       if (!user?.id) return [];
 
@@ -65,6 +69,7 @@ export function useRecommendations(options: RecommendationOptions = {}) {
       if (subjectId) params.append('subjectId', subjectId);
       if (excludeTopicId) params.append('excludeTopicId', excludeTopicId);
       if (preferSameSubdomain) params.append('preferSameSubdomain', preferSameSubdomain);
+      if (activeSchoolLevel.isPreviewing && levelCode) params.append('levelCode', levelCode);
       params.append('limit', limit.toString());
 
       const query = params.toString();
@@ -74,7 +79,7 @@ export function useRecommendations(options: RecommendationOptions = {}) {
 
       if (error) {
         console.warn('[useRecommendations] Falling back to curriculum ordering:', error);
-        return curriculumFallback(user.id, options);
+        return curriculumFallback(user.id, { ...options, levelCode });
       }
 
       const response = data as RecommendationsResponse;
@@ -96,3 +101,4 @@ export function useTopicNextSteps(currentTopicId: string | undefined, currentSub
     limit: 3,
   });
 }
+

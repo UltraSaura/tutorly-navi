@@ -291,6 +291,7 @@ const GroupedProblemExplanationModal = ({
     countryCode: profile?.countryCode,
     grade,
     subject: unifiedExpression ? 'math' : subjectSlugToLearningSubject(detectedSubjectSlug),
+    expression: originalExpression,
   });
   const unifiedStudentContext = buildUnifiedStudentContext({
     learnerId,

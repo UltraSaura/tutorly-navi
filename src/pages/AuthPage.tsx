@@ -25,7 +25,7 @@ const AuthPage: React.FC = () => {
   const ui = useInterfaceTranslation();
   const { user, loading: authLoading, signIn, signUp, signOut, resetPassword, updatePassword, isPasswordRecovery } = useAuth();
   const family = useFamilyProfile();
-  const { isAdmin, isLoading: adminLoading } = useAdminAuth();
+  const { isAdmin, isLoading: adminLoading, userRoles } = useAdminAuth();
   const { t } = useTranslation();
   const { toast } = useToast();
   const location = useLocation();
@@ -105,6 +105,11 @@ const AuthPage: React.FC = () => {
       }
     }
     
+    // A dedicated teacher starts in their own portal; preserve explicit deep links.
+    if (returnTo === "/" && !isAdmin && userRoles?.includes("teacher")) {
+      return <Navigate to="/teacher" replace />;
+    }
+
     // Regular redirect for non-admin routes
     return <Navigate to={returnTo} replace />;
   }

@@ -6,7 +6,7 @@ const base = { id: z.string().min(1) };
 const answerTypeValues = ['multiple_choice', 'numeric', 'time', 'short_text', 'text', 'selection', 'ordering'] as const;
 export const AnswerTypeSchema = z.enum(answerTypeValues);
 export const VisualSchema = z.object({
-  kind: z.enum(['clock','timeline','number_line','fraction_bar','fraction_circle','triangle','rectangle','circle','polygon','angle','symmetry','coordinate_plane','geometric_solid','solid_section','measurement','unit_conversion','groups','comparison','part_whole','table','equation','diagram','sequence']),
+  kind: z.enum(['clock','timeline','number_line','fraction_bar','fraction_circle','triangle','rectangle','circle','polygon','angle','symmetry','coordinate_plane','reference_grid','bar_chart','line_chart','geometric_solid','solid_section','measurement','unit_conversion','groups','comparison','part_whole','table','equation','diagram','sequence']),
   purpose: z.string().optional(), alt_text: z.string().optional(), data: z.unknown(),
 });
 export const ConceptKeyPointSchema = z.object({ label: z.string().min(1), text: z.string().min(1) });

@@ -24,10 +24,29 @@ const points = (data: Obj, field: string, min: number, path: string, aliases: st
 
 export function geometryVisualDataErrors(kind: string, data: unknown, basePath = 'visual.data'): GeometryContractIssue[] {
   if (kind === 'geometric_solid') return solidVisualDataErrors(data, basePath);
-  if (!['clock', 'timeline', 'unit_conversion', 'diagram', 'angle', 'circle', 'polygon', 'symmetry', 'triangle', 'rectangle'].includes(kind)) return [];
+  if (!['clock', 'timeline', 'unit_conversion', 'diagram', 'angle', 'circle', 'polygon', 'symmetry', 'triangle', 'rectangle', 'reference_grid', 'bar_chart', 'line_chart'].includes(kind)) return [];
   if (!obj(data)) return [issue(basePath, 'missing_geometry_data', `Visual kind ${kind} requires complete renderable data.`)];
   const d = data;
   switch (kind) {
+    case 'bar_chart': case 'line_chart': {
+      const labels = Array.isArray(d.labels) ? d.labels : [];
+      const values = Array.isArray(d.values) ? d.values : [];
+      if (labels.length < 1 || labels.length > 12 || labels.some((label) => typeof label !== 'string' || !label.trim())) return [issue(`${basePath}.labels`, 'invalid_chart_labels', 'A chart requires 1 to 12 non-empty string labels.')];
+      if (values.length !== labels.length || values.some((value) => !finite(value))) return [issue(`${basePath}.values`, 'invalid_chart_values', 'Each chart label must have one finite numeric value.')];
+      return [];
+    }
+    case 'reference_grid': {
+      const labels = (value: unknown) => Array.isArray(value) && value.length > 0 && value.length <= 12 && value.every((label) => typeof label === 'string' && label.trim().length > 0) && new Set(value).size === value.length;
+      const errors: GeometryContractIssue[] = [];
+      if (!labels(d.rows)) errors.push(issue(`${basePath}.rows`, 'invalid_reference_grid_rows', 'Reference grid rows must contain 1 to 12 unique non-empty string labels.'));
+      if (!labels(d.columns)) errors.push(issue(`${basePath}.columns`, 'invalid_reference_grid_columns', 'Reference grid columns must contain 1 to 12 unique non-empty string labels.'));
+      const rows = new Set(Array.isArray(d.rows) ? d.rows : []), columns = new Set(Array.isArray(d.columns) ? d.columns : []);
+      if (d.cells !== undefined && !Array.isArray(d.cells)) errors.push(issue(`${basePath}.cells`, 'invalid_reference_grid_cells', 'Reference grid cells must be an array.'));
+      if (Array.isArray(d.cells)) d.cells.forEach((value, index) => {
+        if (!obj(value) || !rows.has(value.row) || !columns.has(value.column)) errors.push(issue(`${basePath}.cells[${index}]`, 'invalid_reference_grid_cell', 'Each highlighted cell must reference an existing row and column label.'));
+      });
+      return errors;
+    }
     case 'clock':
       return [
         ...(Number.isInteger(d.hour) && Number(d.hour) >= 1 && Number(d.hour) <= 12

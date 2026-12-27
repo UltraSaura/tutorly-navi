@@ -1,16 +1,18 @@
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { useTeacherClasses } from '@/hooks/useTeacherClasses';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Users, BookOpen } from 'lucide-react';
+import { Users, BookOpen, Plus } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Link, useNavigate } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageMeta } from '@/components/seo/PageMeta';
 
+import { sortedClasses } from '@/components/teacher/classNavigation';
+
 export default function TeacherHome() {
   const ui = useInterfaceTranslation();
   const { data, isLoading, isError, refetch } = useTeacherClasses();
-  const classes = data?.classes ?? [];
+  const classes = sortedClasses(data?.classes ?? []);
   const navigate = useNavigate();
 
   if (isLoading) {
@@ -36,9 +38,10 @@ export default function TeacherHome() {
   return (
     <div className="space-y-6">
       <PageMeta title={ui("Teacher Home")} description={ui("Your teacher dashboard — classes, students, and recent activity at a glance.")} />
-      <div>
-        <h1 className="text-3xl font-bold">{ui("Welcome Back!")}</h1>
-        <p className="text-muted-foreground">{ui("Manage your classes and track student progress")}</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div><h1 className="text-3xl font-bold">{ui("Welcome Back!")}</h1>
+        <p className="text-muted-foreground">{ui("Manage your classes and track student progress")}</p></div>
+        <Button onClick={() => navigate('/teacher/classes?create=1')}><Plus className="mr-2 h-4 w-4"/>{ui("New Class")}</Button>
       </div>
 
       {/* Stats Cards */}

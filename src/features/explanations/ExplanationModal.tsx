@@ -92,6 +92,7 @@ export function ExplanationModal({
     countryCode: profile?.countryCode,
     grade,
     subject: subjectSlug || 'math',
+    expression: originalExpression,
   });
   const curriculumResolutionStatus = !safeExpression || !profile?.countryCode || !grade
     ? 'not_attempted'

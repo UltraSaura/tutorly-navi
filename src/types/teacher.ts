@@ -41,5 +41,5 @@ export interface StudentInClass {
   level_code: string | null;
   country_code: string | null;
   enrolled_at: string;
-  progress: { overall_mastery_ratio: number } | null;
+  progress: { overall_mastery_ratio: number; subjects?: { subject_id: string; mastery_ratio: number }[] } | null;
 }

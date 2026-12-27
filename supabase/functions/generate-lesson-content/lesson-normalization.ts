@@ -31,6 +31,7 @@ function fallbackVisual(block: RecordValue, topicName: string, candidate: Record
   // Select the most specific figure supported by the actual lesson text.
   const geometryKind = /angle/i.test(context) ? 'angle'
     : /symétr|symmetr/i.test(context) ? 'symmetry'
+      : /quadrillage|grille de repérage|grille.*case|case.*grille/i.test(context) ? 'reference_grid'
       : /coordonnée|coordonne|repère cartésien|repere cartesien/i.test(context) ? 'coordinate_plane'
         : /triangle/i.test(context) ? 'triangle'
           : /rectangle/i.test(context) ? 'rectangle'

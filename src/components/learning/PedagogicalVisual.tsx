@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { solidVisualDataErrors, type SolidVisualData } from '../../../shared/solid-visual-contract';
 import { solidNetErrors } from '../../../shared/solid-net-contract';
 
-export const VISUAL_KINDS = ['clock','timeline','number_line','fraction_bar','fraction_circle','triangle','rectangle','circle','polygon','angle','symmetry','coordinate_plane','geometric_solid','solid_section','measurement','unit_conversion','groups','comparison','part_whole','table','equation','diagram','sequence'] as const;
+export const VISUAL_KINDS = ['clock','timeline','number_line','fraction_bar','fraction_circle','triangle','rectangle','circle','polygon','angle','symmetry','coordinate_plane','reference_grid','bar_chart','line_chart','geometric_solid','solid_section','measurement','unit_conversion','groups','comparison','part_whole','table','equation','diagram','sequence'] as const;
 type Data = Record<string, unknown>;
 type Block = { title: string; content: string; visual: { kind: string; data: unknown; alt_text?: string; purpose?: string }; showText?: boolean };
 const data = (v: unknown): Data => v && typeof v === 'object' && !Array.isArray(v) ? v as Data : {};
@@ -182,6 +182,40 @@ function Diagram({ d }: { d: Data }) {
     {Array.isArray(d.relations) && d.relations.map((raw, i) => { const relation = data(raw); const text = typeof raw === 'string' ? raw : s(relation.label ?? relation.type); return text ? <text key={`relation-${i}`} x={n(relation.x, 15)} y={n(relation.y, 18 + i * 14)} fontSize="11" fontWeight="700" fill="#B45309">{text}</text> : null; })}
   </svg>;
 }
+function CoordinatePlane({ d }: { d: Data }) {
+  const minX = n(d.minX, -5), maxX = n(d.maxX, 5), minY = n(d.minY, -5), maxY = n(d.maxY, 5);
+  if (!(maxX > minX && maxY > minY)) return fallback('Les bornes du repère doivent être croissantes.', 'Repère incomplet');
+  const left = 35, right = 280, top = 18, bottom = 158;
+  const x = (value: number) => left + (value - minX) / (maxX - minX) * (right - left), y = (value: number) => bottom - (value - minY) / (maxY - minY) * (bottom - top);
+  const step = (raw: unknown, min: number, max: number) => {
+    const explicit = n(raw, NaN);
+    if (Number.isFinite(explicit) && explicit > 0) return explicit;
+    const span = max - min;
+    return Number.isInteger(min) && Number.isInteger(max) && span <= 20 ? 1 : span / 10;
+  };
+  const tickValues = (min: number, max: number, interval: number) => {
+    const count = Math.min(41, Math.floor((max - min) / interval + 1e-8));
+    return Array.from({ length: count + 1 }, (_, index) => {
+      const value = min + index * interval;
+      return Math.abs(value) < 1e-8 ? 0 : Number(value.toFixed(6));
+    });
+  };
+  const xs = tickValues(minX, maxX, step(d.x_step, minX, maxX));
+  const ys = tickValues(minY, maxY, step(d.y_step, minY, maxY));
+  const horizontalAxisY = minY <= 0 && maxY >= 0 ? y(0) : bottom;
+  const verticalAxisX = minX <= 0 && maxX >= 0 ? x(0) : left;
+  const points = Array.isArray(d.points) ? d.points.map(data).filter((point) => typeof point.x === 'number' && typeof point.y === 'number') : [];
+  return <svg viewBox="0 0 310 195" className="mx-auto w-full max-w-lg" role="img" aria-label={s(d.title, 'Repère cartésien')}>
+    {xs.map((value, i) => <line key={`x-grid-${i}`} x1={x(value)} y1={top} x2={x(value)} y2={bottom} stroke="#D8E1F0" strokeWidth="1"/>)}
+    {ys.map((value, i) => <line key={`y-grid-${i}`} x1={left} y1={y(value)} x2={right} y2={y(value)} stroke="#D8E1F0" strokeWidth="1"/>)}
+    <line x1={left} y1={horizontalAxisY} x2={right} y2={horizontalAxisY} stroke="#475569" strokeWidth="2"/>
+    <line x1={verticalAxisX} y1={top} x2={verticalAxisX} y2={bottom} stroke="#475569" strokeWidth="2"/>
+    {xs.map((value, i) => <g key={`x-tick-${i}`}><line x1={x(value)} y1={horizontalAxisY - 3} x2={x(value)} y2={horizontalAxisY + 3} stroke="#475569" strokeWidth="1.5"/><text x={x(value)} y={horizontalAxisY + 14} textAnchor="middle" fontSize="9" fill="#344054">{value}</text></g>)}
+    {ys.map((value, i) => <g key={`y-tick-${i}`}><line x1={verticalAxisX - 3} y1={y(value)} x2={verticalAxisX + 3} y2={y(value)} stroke="#475569" strokeWidth="1.5"/><text x={verticalAxisX - 6} y={y(value) + 3} textAnchor="end" fontSize="9" fill="#344054">{value}</text></g>)}
+    {points.map((point, index) => <g key={`coord-point-${index}`}><circle cx={x(point.x as number)} cy={y(point.y as number)} r="5" fill="#16A085"/><text x={x(point.x as number) + 7} y={y(point.y as number) - 7} fontSize="11" fontWeight="700">{s(point.label)}</text></g>)}
+    <text x="158" y="188" textAnchor="middle" fontSize="11">{s(d.x_axis_label, 'x')}</text><text x="12" y="88" textAnchor="middle" fontSize="11" transform="rotate(-90 12 88)">{s(d.y_axis_label, 'y')}</text>
+  </svg>;
+}
 function Angle({ d }: { d: Data }) {
   const center = point(d.vertex ?? d.center); const rays = Array.isArray(d.rays) ? d.rays.map(point).filter((p): p is Point => Boolean(p)) : [];
   const degrees = n(d.degrees ?? d.angle ?? d.value, NaN); const labels = Array.isArray(d.labels) ? d.labels.filter((v): v is string => typeof v === 'string') : [];
@@ -279,7 +313,7 @@ function Solid({ d }: { d: Data }) {
   }
   return <LegacySolid d={d}/>;
 }
-function Geometry({ kind, d }: { kind: string; d: Data }) { if (kind === 'diagram') return <Diagram d={d}/>; if (kind === 'angle') return <Angle d={d}/>; if (kind === 'circle') return <Circle d={d}/>; if (['triangle','rectangle','polygon'].includes(kind)) return <Polygon d={d} kind={kind}/>; if (kind === 'symmetry') return <Symmetry d={d}/>; if (kind === 'geometric_solid') return <Solid d={d}/>; return <svg viewBox="0 0 300 180" className="mx-auto w-full max-w-sm" role="img" aria-label={kind === 'solid_section' ? 'Solide avec plan de coupe' : kind === 'coordinate_plane' ? 'Repère cartésien' : 'Figure géométrique'}>{kind==='coordinate_plane'?<><line x1="25" y1="90" x2="275" y2="90" stroke="#0f766e" strokeWidth="2"/><line x1="150" y1="165" x2="150" y2="15" stroke="#0f766e" strokeWidth="2"/></>:<path d="M70 55 150 20 230 55 150 90Z M70 55V140L150 175V90 M230 55V140L150 175" fill="#ccfbf1" stroke="#0f766e" strokeWidth="3"/>}</svg>; }
+function Geometry({ kind, d }: { kind: string; d: Data }) { if (kind === 'diagram') return <Diagram d={d}/>; if (kind === 'coordinate_plane') return <CoordinatePlane d={d}/>; if (kind === 'angle') return <Angle d={d}/>; if (kind === 'circle') return <Circle d={d}/>; if (['triangle','rectangle','polygon'].includes(kind)) return <Polygon d={d} kind={kind}/>; if (kind === 'symmetry') return <Symmetry d={d}/>; if (kind === 'geometric_solid') return <Solid d={d}/>; return <svg viewBox="0 0 300 180" className="mx-auto w-full max-w-sm" role="img" aria-label={kind === 'solid_section' ? 'Solide avec plan de coupe' : 'Figure géométrique'}><path d="M70 55 150 20 230 55 150 90Z M70 55V140L150 175V90 M230 55V140L150 175" fill="#ccfbf1" stroke="#0f766e" strokeWidth="3"/></svg>; }
 /** French unit plural: 60 minute → 60 minutes; units already ending in s/x stay unchanged. */
 export function pluralizeUnit(unit: string, count: number): string {
   return count > 1 && !/[sx]$/i.test(unit.trim()) ? `${unit}s` : unit;
@@ -318,4 +352,58 @@ function Generic({ d }: { d: Data }) {
     return <div key={i} className="flex items-center justify-center gap-2 rounded-xl border border-[#D8E1F0] bg-white p-3 text-lg font-semibold text-[#111827]"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#4F6FD8] text-sm font-bold text-white">{i + 1}</span>{label || `Groupe ${i + 1}`}{detail}</div>;
   })}</div>;
 }
-export function PedagogicalVisual({ block }: { block: Block }) { const d=data(block.visual.data), supported=isVisualKind(block.visual.kind), k=supported?block.visual.kind:'diagram'; let visual:ReactNode; try { if(!supported) visual=fallback(`Type de visuel non pris en charge : ${s(block.visual.kind, 'inconnu')}.`, 'Représentation de secours'); else if(k==='clock')visual=<Clock d={d}/>; else if(k==='timeline')visual=<Timeline d={d}/>; else if(k==='number_line')visual=<NumberLine d={d}/>; else if(k==='fraction_bar')visual=<Fraction d={d}/>; else if(k==='fraction_circle')visual=<Fraction d={d} circle/>; else if(k==='unit_conversion')visual=<UnitConversion d={d}/>; else if(['triangle','rectangle','circle','polygon','angle','symmetry','diagram','coordinate_plane','geometric_solid','solid_section'].includes(k))visual=<Geometry kind={k} d={d}/>; else visual=<Generic d={d}/>; } catch(error) { console.warn('[LessonV2] visual fallback',{k,error}); visual=fallback(s(d.alt_text,block.content), 'Représentation de secours'); } return <div data-testid="visual-card" className="rounded-xl border border-[#D8E1F0] bg-[#F4F7FF] p-4" role="group" aria-label={block.visual.alt_text||block.title}><p className="text-xs font-bold uppercase tracking-wide text-[#3448A5]">{k.replace('_',' ')}</p>{block.showText !== false && <p className="mt-2 text-sm text-[#111827]">{block.content}</p>}{block.visual.purpose&&<p className="mt-1 text-xs text-[#667085]">{block.visual.purpose}</p>}<div className="mt-4 rounded-lg bg-white p-3">{visual}</div></div>; }
+function ReferenceGrid({ d }: { d: Data }) {
+  const columns = Array.isArray(d.columns) ? d.columns.map(String).slice(0, 12) : [];
+  const rows = Array.isArray(d.rows) ? d.rows.map(String).slice(0, 12) : [];
+  const cells = Array.isArray(d.cells) ? d.cells.map(data) : [];
+  if (!columns.length || !rows.length) return fallback('La grille nécessite des étiquettes de lignes et de colonnes.', 'Grille incomplète');
+  const cellFor = (row: string, column: string) => cells.find((cell) => String(cell.row) === row && String(cell.column) === column);
+  return <div className="mx-auto w-full max-w-lg overflow-x-auto" role="img" aria-label={s(d.description, 'Grille de repérage avec lettres et nombres')}>
+    <table className="w-full border-collapse text-center text-sm" aria-label={s(d.description, 'Grille de repérage')}>
+      <thead><tr><th className="border border-slate-300 bg-slate-100 p-2" scope="col">{s(d.corner_label, '')}</th>{columns.map((column, index) => <th key={`${column}-${index}`} className="border border-slate-300 bg-blue-50 p-2 font-bold" scope="col">{column}</th>)}</tr></thead>
+      <tbody>{rows.map((row, rowIndex) => <tr key={`${row}-${rowIndex}`}><th className="border border-slate-300 bg-teal-50 p-2 font-bold" scope="row">{row}</th>{columns.map((column, columnIndex) => { const cell = cellFor(row, column); return <td key={`${column}-${columnIndex}`} className="h-12 min-w-12 border border-slate-300 p-2" style={cell?.color ? { backgroundColor: String(cell.color) } : undefined}>{s(cell?.label, '')}</td>; })}</tr>)}</tbody>
+    </table>
+  </div>;
+}
+function DataChart({ d, kind }: { d: Data; kind: 'bar_chart' | 'line_chart' }) {
+  const labels = Array.isArray(d.labels) ? d.labels.map(String).slice(0, 12) : [];
+  const values = Array.isArray(d.values) ? d.values.filter((value): value is number => typeof value === 'number' && Number.isFinite(value)).slice(0, 12) : [];
+  if (!labels.length || labels.length !== values.length) return fallback('Le graphique nécessite une étiquette et une valeur numérique pour chaque donnée.', 'Graphique incomplet');
+  const low = Math.min(0, ...values), high = Math.max(1, ...values), x = (index: number) => 38 + (labels.length === 1 ? 0 : index * 224 / (labels.length - 1)), y = (value: number) => 135 - (value - low) * 100 / Math.max(1, high - low);
+  return <svg viewBox="0 0 300 180" className="mx-auto w-full max-w-lg" role="img" aria-label={s(d.title, kind === 'bar_chart' ? 'Diagramme en barres' : 'Graphique en ligne')}>
+    <line x1="32" y1="140" x2="270" y2="140" stroke="#475569" strokeWidth="2"/><line x1="32" y1="25" x2="32" y2="140" stroke="#475569" strokeWidth="2"/>
+    {kind === 'bar_chart' ? labels.map((label, index) => { const zero = y(0); const valueY = y(values[index]); return <g key={`${label}-${index}`}><rect x={x(index) - 12} y={Math.min(zero, valueY)} width="24" height={Math.max(1, Math.abs(zero - valueY))} fill="#16A085"/><text x={x(index)} y="160" textAnchor="middle" fontSize="10">{label}</text><text x={x(index)} y={Math.min(zero, valueY) - 5} textAnchor="middle" fontSize="10">{values[index]}</text></g>; }) : <><polyline points={values.map((value, index) => `${x(index)},${y(value)}`).join(' ')} fill="none" stroke="#3454A4" strokeWidth="3"/>{values.map((value, index) => <g key={`${labels[index]}-${index}`}><circle cx={x(index)} cy={y(value)} r="4" fill="#16A085"/><text x={x(index)} y="160" textAnchor="middle" fontSize="10">{labels[index]}</text><text x={x(index)} y={y(value) - 7} textAnchor="middle" fontSize="10">{value}</text></g>)}</>}
+  </svg>;
+}
+export function PedagogicalVisual({ block }: { block: Block }) {
+  const d = data(block.visual.data), supported = isVisualKind(block.visual.kind), k = supported ? block.visual.kind : 'diagram';
+  const useMathGrid = d.canvas_background === 'math_grid';
+  const backgroundStyle = useMathGrid ? {
+    backgroundColor: '#ffffff',
+    backgroundImage: 'linear-gradient(to right, #d8e1f0 1px, transparent 1px), linear-gradient(to bottom, #d8e1f0 1px, transparent 1px), linear-gradient(to right, transparent calc(50% - 1px), #64748b calc(50% - 1px), #64748b calc(50% + 1px), transparent calc(50% + 1px)), linear-gradient(to bottom, transparent calc(50% - 1px), #64748b calc(50% - 1px), #64748b calc(50% + 1px), transparent calc(50% + 1px))',
+    backgroundSize: '24px 24px, 24px 24px, 100% 100%, 100% 100%',
+  } : { backgroundColor: '#ffffff' };
+  let visual: ReactNode;
+  try {
+    if (!supported) visual = fallback(`Type de visuel non pris en charge : ${s(block.visual.kind, 'inconnu')}.`, 'Représentation de secours');
+    else if (k === 'clock') visual = <Clock d={d}/>;
+    else if (k === 'timeline') visual = <Timeline d={d}/>;
+    else if (k === 'number_line') visual = <NumberLine d={d}/>;
+    else if (k === 'fraction_bar') visual = <Fraction d={d}/>;
+    else if (k === 'fraction_circle') visual = <Fraction d={d} circle/>;
+    else if (k === 'unit_conversion') visual = <UnitConversion d={d}/>;
+    else if (k === 'reference_grid') visual = <ReferenceGrid d={d}/>;
+    else if (k === 'bar_chart' || k === 'line_chart') visual = <DataChart d={d} kind={k}/>;
+    else if (['triangle','rectangle','circle','polygon','angle','symmetry','diagram','coordinate_plane','geometric_solid','solid_section'].includes(k)) visual = <Geometry kind={k} d={d}/>;
+    else visual = <Generic d={d}/>;
+  } catch (error) {
+    console.warn('[LessonV2] visual fallback', { k, error });
+    visual = fallback(s(d.alt_text, block.content), 'Représentation de secours');
+  }
+  return <div data-testid="visual-card" className="rounded-xl border border-[#D8E1F0] bg-[#F4F7FF] p-4" role="group" aria-label={block.visual.alt_text || block.title}>
+    <p className="text-xs font-bold uppercase tracking-wide text-[#3448A5]">{k.replace('_', ' ')}</p>
+    {block.showText !== false && <p className="mt-2 text-sm text-[#111827]">{block.content}</p>}
+    {block.visual.purpose && <p className="mt-1 text-xs text-[#667085]">{block.visual.purpose}</p>}
+    <div className="mt-4 min-h-56 rounded-lg p-3" style={backgroundStyle}>{visual}</div>
+  </div>;
+}

@@ -1,7 +1,7 @@
 import type { MultiplicationCheckpoint } from './multiplicationCheckpointEngine';
 import type { MultiplicationAssistanceMode } from './multiplicationCheckpointEngine';
 
-import { resolveAdaptiveTeachingPolicy, type TeachingProfile } from './adaptiveTeachingPolicy';
+import { resolveAdaptiveTeachingPolicy, resolveMultiplicationMethod, type TeachingProfile } from './adaptiveTeachingPolicy';
 
 /** Place values for the concrete representation; only operands, never the answer. */
 export function multiplicationPlaceParts(value: number): number[] {
@@ -13,6 +13,9 @@ export function multiplicationPlaceParts(value: number): number[] {
  */
 export function multiplicationConceptIntro(left: number, right: number, grade: string | undefined, mode: MultiplicationAssistanceMode, profile?: TeachingProfile): string {
   const policy = resolveAdaptiveTeachingPolicy(profile ?? { countryCode: 'fr', grade }, mode);
+  if (profile && resolveMultiplicationMethod(profile) === 'tables') {
+    return 'Pour effectuer le calcul posé, utilise les tables de multiplication pour les produits de chiffres. Aligne les rangs, puis tiens compte des retenues et des produits partiels si nécessaire. À toi de calculer chaque colonne.';
+  }
   if (policy.approach === 'independent') return 'Reprenons la multiplication posée : chaque chiffre a une valeur selon sa colonne. Vérifie ton raisonnement à chaque étape.';
   if (right === 0) return `Multiplier ${left} par 0, c’est prendre zéro groupe de ${left}. Regardons comment le calcul posé le montre.`;
   if (right === 1) return `Multiplier ${left} par 1, c’est prendre une seule fois ce nombre. Regardons comment le calcul posé fonctionne.`;
@@ -26,7 +29,7 @@ export function multiplicationConceptIntro(left: number, right: number, grade: s
  * This text follows the existing corrective message, so approved artifact wording remains intact.
  * No result or correct option is disclosed. A retry remains assisted by the existing evidence policy.
  */
-export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, rawAnswer: string): string {
+export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, rawAnswer: string, useTables = false): string {
   const step = checkpoint.digitStep;
   const sum = checkpoint.sumStep;
   const guess = rawAnswer.trim() === '' ? NaN : Number(rawAnswer);
@@ -52,6 +55,8 @@ export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, 
   if (!Number.isFinite(guess)) return 'Prends le temps de lire la question et de repérer la quantité cherchée.';
   if (checkpoint.target === 'carry-sum' || (step && checkpoint.target === 'intermediate' && step.incomingCarry > 0 && (guess === step.multiplicandDigit * step.multiplierDigit || guess === step.multiplicandDigit * step.multiplierDigit + 2 * step.incomingCarry)) || (sum && checkpoint.target === 'addition-total' && sum.incomingCarry > 0 && guess === sum.addends.reduce((total, digit) => total + digit, 0))) return 'La retenue vient d’un regroupement dans la colonne précédente : elle fait partie de la quantité à compter ici.';
   if (step && (checkpoint.target === 'multiplication-fact' || checkpoint.target === 'intermediate')) {
+    if (useTables) return `Retrouve ${step.multiplicandDigit} × ${step.multiplierDigit} dans les tables de multiplication. ${step.incomingCarry ? 'Ajoute ensuite la retenue une seule fois.' : 'Vérifie le produit avant de continuer.'}`;
+
     if (guess === step.multiplicandDigit + step.multiplierDigit) return `Cette réponse correspond aussi à une addition des deux chiffres. Pour multiplier, on forme ${step.multiplierDigit} groupes égaux de ${step.multiplicandDigit} éléments. Compte tous les éléments, pas seulement les deux nombres.`;
     if (guess === step.multiplierDigit || guess === step.multiplicandDigit) return `Tu as donné un des nombres de la multiplication. Ici, ${step.multiplierDigit} indique le nombre de groupes et ${step.multiplicandDigit} la quantité dans chaque groupe. Cherche la quantité totale en ajoutant chaque groupe.`;
     return `Imagine ${step.multiplierDigit} groupes de ${step.multiplicandDigit} éléments. Compte les éléments d’un groupe, puis ajoute la même quantité pour chaque groupe suivant. Tu peux aussi dessiner les groupes.`;
@@ -63,7 +68,7 @@ export function multiplicationRemediation(checkpoint: MultiplicationCheckpoint, 
 /** Suggest a targeted activity without treating a numerical coincidence as a confirmed misconception.
  * Only calculation checkpoints are eligible; never reveal an unvalidated procedural choice.
  */
-export function suggestMultiplicationRemediation(checkpoint: MultiplicationCheckpoint, rawAnswer: string): 'groups' | 'carry' | undefined {
+export function suggestMultiplicationRemediation(checkpoint: MultiplicationCheckpoint, rawAnswer: string, useTables = false): 'groups' | 'carry' | 'table' | undefined {
   const step = checkpoint.digitStep;
   if (!step || checkpoint.kind === 'decision' || !/^\s*[+-]?\d+\s*$/.test(rawAnswer)) return undefined;
   const guess = Number(rawAnswer);
@@ -71,7 +76,7 @@ export function suggestMultiplicationRemediation(checkpoint: MultiplicationCheck
   const product = step.multiplicandDigit * step.multiplierDigit;
   if (checkpoint.target === 'intermediate' && step.incomingCarry > 0 && (guess === product || guess === product + 2 * step.incomingCarry)) return 'carry';
   if (checkpoint.target !== 'intermediate' && checkpoint.target !== 'multiplication-fact') return undefined;
-  if (guess === step.multiplicandDigit || guess === step.multiplierDigit || guess === step.multiplicandDigit + step.multiplierDigit) return 'groups';
+  if (guess === step.multiplicandDigit || guess === step.multiplierDigit || guess === step.multiplicandDigit + step.multiplierDigit) return useTables ? 'table' : 'groups';
   return undefined;
 }
 
@@ -79,12 +84,22 @@ export function suggestMultiplicationRemediation(checkpoint: MultiplicationCheck
  * A matching number suggests a strategy, not proof of a misconception.
  * Never print the original product or use the answer to award mastery.
  */
-export function originalMultiplicationFeedback(expression: string | null, answer: string | undefined): string | undefined {
+export function originalMultiplicationFeedback(expression: string | null, answer: string | undefined, useTables = false): string | undefined {
   const match = expression?.trim().match(/^(\d+)\s*[×xX*]\s*(\d+)$/);
   if (!match || !answer || !/^\s*\d+\s*$/.test(answer)) return undefined;
   const left = Number(match[1]), right = Number(match[2]), guess = Number(answer);
   if (![left, right, guess, left * right].every(Number.isSafeInteger) || guess === left * right) return undefined;
+  if (useTables && (guess === left || guess === right || guess === left + right)) return `Pour ${left} × ${right}, utilise les tables pour multiplier les chiffres de chaque colonne et vérifie les retenues. Entraînons-nous sur un exemple différent.`;
   if (guess === left || guess === right) return `Ta réponse, ${guess}, correspond à un des nombres de ton exercice. Pour calculer ${left} × ${right}, cherche le total de ${right} groupes de ${left}. Nous allons nous entraîner sur un exemple différent.`;
   if (guess === left + right) return `Ta réponse correspond à l’addition des deux nombres. Multiplier, c’est prendre ${right} fois ${left}, et non réunir simplement les deux nombres. Entraînons-nous sur un exemple différent.`;
   return undefined;
+}
+
+/** Keep stored artifacts intact while avoiding a conflicting foundational prompt
+ * in a table-based session. The renderer can use its engine-derived sentence.
+ */
+export function hasGroupBasedMultiplicationCopy(value: unknown): boolean {
+  const text = JSON.stringify(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return /\b(groupes? (egaux|de|contient|contiennent)|boites?|chaque boite|repeated addition|equal groups)\b/.test(text)
+    || /additionne[^"]*\d+\s*\+/.test(text);
 }

@@ -51,7 +51,7 @@ export type MultiplicationCheckpointTarget =
   | 'decision-row-shift' | 'decision-final-carry';
 
 /** Guided support: decisions the learner found difficult are asked again wherever they apply. */
-export interface MultiplicationCheckpointOptions { focus?: Iterable<MultiplicationCheckpointTarget> }
+export interface MultiplicationCheckpointOptions { focus?: Iterable<MultiplicationCheckpointTarget>; method?: 'tables' | 'groups' }
 
 export type MultiplicationCheckpoint = AdaptiveTeachingCheckpoint<MultiplicationCheckpointTarget, 'calculation' | 'sum'> & {
   role: 'primary' | 'conditional';
@@ -243,7 +243,16 @@ function buildSumJourney(engine: MultiplicationEngineResult, step: Multiplicatio
 export function buildMultiplicationCheckpoints(engine: MultiplicationEngineResult, mode: MultiplicationAssistanceMode, options: MultiplicationCheckpointOptions = {}): MultiplicationCheckpoint[] {
   const focus = new Set(options.focus ?? []);
   const checkpoints: MultiplicationCheckpoint[] = [];
-  const scoped = () => checkpoints.map(checkpoint => ({ ...checkpoint, id: `${engine.multiplicand}x${engine.multiplier}:${checkpoint.id}` }));
+  const scoped = () => checkpoints.map(checkpoint => {
+    const step = checkpoint.digitStep;
+    const tableHints = options.method === 'tables' && step && (checkpoint.target === 'intermediate' || checkpoint.target === 'multiplication-fact');
+    return { ...checkpoint, id: `${engine.multiplicand}x${engine.multiplier}:${checkpoint.id}`,
+      ...(tableHints ? { hints: [
+        `Cherche ${step.multiplicandDigit} × ${step.multiplierDigit} dans les tables de multiplication.`,
+        step.incomingCarry ? 'Ajoute ensuite la retenue reçue une seule fois.' : 'Utilise les faits multiplicatifs que tu connais.',
+        'Vérifie le produit avant de continuer.',
+      ] as [string, string, string] } : {}) };
+  });
   const asked: JourneyMemory = { write: false, missing: false, shift: false, sumWrite: false, sumMissing: false };
   engine.digitSteps.forEach((step, stepIndex) => {
     if (mode === 'independent') {
@@ -326,7 +335,7 @@ export function normalizeCheckpointAnswer(value: string): string {
  * when the answer itself establishes it; otherwise the message stays neutral
  * and suggests a strategy. The expected answer is never included.
  */
-export function checkpointFeedback(checkpoint: MultiplicationCheckpoint, rawAnswer: string): string {
+export function checkpointFeedback(checkpoint: MultiplicationCheckpoint, rawAnswer: string, useTables = false): string {
   const answer = normalizeCheckpointAnswer(rawAnswer);
   const expected = normalizeCheckpointAnswer(checkpoint.expectedAnswer);
   const value = Number(answer);
@@ -345,7 +354,7 @@ export function checkpointFeedback(checkpoint: MultiplicationCheckpoint, rawAnsw
     const direction = value < Number(expected) ? 'C’est un peu trop petit.' : 'C’est un peu trop grand.';
     const strategy = step.incomingCarry > 0
       ? `Calcule d’abord ${step.multiplicandDigit} × ${step.multiplierDigit}, puis ajoute la retenue.`
-      : `Essaie de compter ${step.multiplierDigit} groupes de ${step.multiplicandDigit}.`;
+      : useTables ? `Cherche ${step.multiplicandDigit} × ${step.multiplierDigit} dans les tables de multiplication.` : `Essaie de compter ${step.multiplierDigit} groupes de ${step.multiplicandDigit}.`;
     return `${direction} ${strategy}`;
   }
   if (checkpoint.kind === 'decision' && checkpoint.decision) return decisionRetryFeedback(checkpoint.decision, answer);
@@ -361,7 +370,7 @@ export function checkpointFeedback(checkpoint: MultiplicationCheckpoint, rawAnsw
     const direction = value < Number(expected) ? 'C’est un peu trop petit.' : 'C’est un peu trop grand.';
     return checkpoint.target === 'carry-sum'
       ? `${direction} Pars du produit et ajoute la retenue une seule fois.`
-      : `${direction} Essaie de compter ${step.multiplierDigit} groupes de ${step.multiplicandDigit}.`;
+      : useTables ? `${direction} Cherche ${step.multiplicandDigit} × ${step.multiplierDigit} dans les tables de multiplication.` : `${direction} Essaie de compter ${step.multiplierDigit} groupes de ${step.multiplicandDigit}.`;
   }
   if (checkpoint.target === 'written-digit' && step && value === step.intermediate) {
     return 'Tu as donné le total complet. Écris seulement son chiffre des unités dans la colonne du résultat.';

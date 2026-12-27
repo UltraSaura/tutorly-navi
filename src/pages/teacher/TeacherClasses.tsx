@@ -3,8 +3,10 @@ import CreateClassForm from '@/components/teacher/CreateClassForm';
 import { useInterfaceTranslation } from '@/i18n/useInterfaceTranslation';
 import { useTeacherClasses } from '@/hooks/useTeacherClasses';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { matchesClassSearch, sortedClasses } from '@/components/teacher/classNavigation';
 import { Button } from '@/components/ui/button';
-import { Plus, Users } from 'lucide-react';
+import { Plus, Users, Search } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageMeta } from '@/components/seo/PageMeta';
@@ -12,9 +14,16 @@ import { PageMeta } from '@/components/seo/PageMeta';
 export default function TeacherClasses() {
   const ui = useInterfaceTranslation();
   const { data, isLoading, isError, refetch } = useTeacherClasses();
-  const classes = data?.classes ?? [];
-  const [search] = useSearchParams();
-  const [creating, setCreating] = useState(() => search.get('create') === '1');
+  const classes = sortedClasses(data?.classes ?? []);
+  const [params, setParams] = useSearchParams();
+  const creating = params.get('create') === '1';
+  const [search, setSearch] = useState('');
+  const visible = classes.filter(item => matchesClassSearch(item, search));
+  function setCreating(value: boolean) {
+    const next = new URLSearchParams(params);
+    if (value) next.set('create', '1'); else next.delete('create');
+    setParams(next);
+  }
 
   if (isLoading) {
     return (
@@ -49,8 +58,13 @@ export default function TeacherClasses() {
         </div>
       )}
 
+      {!!classes.length && <div className="relative max-w-sm">
+        <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" aria-hidden/>
+        <Input aria-label={ui('Search classes')} placeholder={ui('Search classes')} value={search} onChange={event => setSearch(event.target.value)} className="pl-9"/>
+      </div>}
+      {!!classes.length && !visible.length && <p role="status" className="text-muted-foreground">{ui('No matching classes')}</p>}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {classes.map(cls => (
+        {visible.map(cls => (
           <Card key={cls.id} className="relative hover:shadow-lg transition-shadow">
             <CardHeader>
               <CardTitle className="flex items-center justify-between">

@@ -10,7 +10,9 @@ import '@/index.css';
 
 function UnifiedStudentLayoutQa() {
   const [returned, setReturned] = useState(false);
-  const expression = new URLSearchParams(window.location.search).get('expression') ?? '23 × 4';
+  const params = new URLSearchParams(window.location.search);
+  const cm2 = params.get('profile') === 'cm2';
+  const expression = params.get('expression') ?? '23 × 4';
   const requestedMode = new URLSearchParams(window.location.search).get('assistance') ?? 'guided';
   const initialAssistanceMode = requestedMode === 'independent' || requestedMode === 'intensive' ? requestedMode : 'guided';
   const artifact = (ownerBatchJson as UnifiedTeachingArtifact[]).find(item => item.canonicalExample.expression === expression);
@@ -20,11 +22,12 @@ function UnifiedStudentLayoutQa() {
     countryCode: metadata?.countryCode ?? 'FR',
     curriculum: metadata?.curriculum ?? 'Cycle 3',
     curriculumVersion: metadata?.curriculumVersion ?? 'MENE2504620A',
-    grade: metadata?.schoolLevel ?? 'CM1',
+    grade: cm2 ? 'CM2' : metadata?.schoolLevel ?? 'CM1',
+    topicId: cm2 ? 'synthetic-cm2-topic' : undefined,
     language: (metadata?.language ?? 'fr') as 'fr' | 'en',
-    objectiveId: metadata?.objectiveId,
-    learningObjective: metadata?.learningObjective,
-    teachingMethod: metadata?.teachingMethod,
+    objectiveId: cm2 ? 'synthetic-cm2-objective' : metadata?.objectiveId,
+    learningObjective: cm2 ? 'Poser et effectuer des multiplications de nombres entiers' : metadata?.learningObjective,
+    teachingMethod: cm2 ? 'place-value-column' : metadata?.teachingMethod,
     mathematicalConvention: metadata?.mathematicalConvention,
     difficultyBand: metadata?.difficultyBand,
   };

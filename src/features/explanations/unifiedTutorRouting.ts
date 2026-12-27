@@ -215,13 +215,22 @@ const normalizedContextValue = (value?: string | null) => (value ?? '').normaliz
 /** Use only a unique, high-confidence curriculum match with both authoritative IDs. */
 export function selectUniqueTutorSkillMatch(
   matches: CurriculumSkillMatch[] | undefined,
-  profile: { countryCode?: string | null; grade?: string | null; subject?: string | null },
+  profile: { countryCode?: string | null; grade?: string | null; subject?: string | null; expression?: string | null },
 ): CurriculumSkillMatch | null {
   if (!matches?.length || !profile.countryCode || !profile.grade || !profile.subject) return null;
   const isMath = /^(math|mathematics|mathematiques)$/.test(normalizedContextValue(profile.subject));
   if (!isMath) return null;
+  const operation = profile.expression ? detectTutorArithmeticOperation(profile.expression) : null;
+  if (profile.expression && !operation) return null;
+  const objectivePatterns: Record<TutorArithmeticOperation, RegExp> = {
+    addition: /\b(addition|additionner|somme|sum)\b/,
+    subtraction: /\b(soustraction|soustraire|difference|subtract)\b/,
+    multiplication: /\b(multiplication|multiplications|multiplier|produit|products|multiply)\b/,
+    division: /\b(division|divisions|diviser|quotient|divide)\b/,
+  };
   const eligible = matches.filter(match =>
-    Boolean(match.topicId && match.objectiveId)
+    (!operation || objectivePatterns[operation].test(normalizeCurriculumText(match.objectiveText)))
+    && Boolean(match.topicId && match.objectiveId)
     && match.confidence >= 0.8
     && normalizeCountryCode(match.country) === normalizeCountryCode(profile.countryCode)
     && canonicalTeachingGrade(profile.countryCode, match.gradeLevel) === canonicalTeachingGrade(profile.countryCode, profile.grade)

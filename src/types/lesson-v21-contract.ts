@@ -7,7 +7,7 @@ const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'o
 const text = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
 const array = (v: unknown): v is unknown[] => Array.isArray(v);
 const answers = ['multiple_choice', 'numeric', 'time', 'short_text', 'text', 'selection', 'ordering'];
-const visuals = ['clock','timeline','number_line','fraction_bar','fraction_circle','triangle','rectangle','circle','polygon','angle','symmetry','coordinate_plane','geometric_solid','solid_section','measurement','unit_conversion','groups','comparison','part_whole','table','equation','diagram','sequence'];
+const visuals = ['clock','timeline','number_line','fraction_bar','fraction_circle','triangle','rectangle','circle','polygon','angle','symmetry','coordinate_plane','reference_grid','bar_chart','line_chart','geometric_solid','solid_section','measurement','unit_conversion','groups','comparison','part_whole','table','equation','diagram','sequence'];
 
 export function validateLessonV21(value: unknown, options: LessonV21ValidationOptions = {}): { success: true } | { success: false; issues: ContractIssue[] } {
   const issues: ContractIssue[] = [];

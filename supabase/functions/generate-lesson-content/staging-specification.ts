@@ -60,7 +60,7 @@ export const STAGING_SPECIFICATION_VERSION = 'staging-spec-v1';
 export const RENDERER_CAPABILITIES = [
   'clock', 'timeline', 'number_line', 'fraction_bar', 'fraction_circle',
   'triangle', 'rectangle', 'circle', 'polygon', 'angle', 'symmetry',
-  'coordinate_plane', 'geometric_solid', 'solid_section', 'measurement',
+  'coordinate_plane', 'reference_grid', 'bar_chart', 'line_chart', 'geometric_solid', 'solid_section', 'measurement',
   'unit_conversion', 'groups', 'comparison', 'part_whole', 'table',
   'equation', 'diagram', 'sequence',
 ] as const;

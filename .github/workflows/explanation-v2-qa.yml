@@ -142,7 +142,7 @@ jobs:
       - name: Verify teacher classes, invitations, homework and account isolation
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d stuwy_teacher_test -v ON_ERROR_STOP=1 -f supabase/tests/teacher-homework.sql
+        run: psql -h localhost -U postgres -d stuwy_teacher_test -v ON_ERROR_STOP=1 -f supabase/tests/teacher-class-subjects.sql
 
   unit-and-build:
     runs-on: ubuntu-latest
@@ -215,6 +215,7 @@ jobs:
           node qa/unified-geometry-browser.mjs
           node qa/staging-preview-browser.mjs
           node qa/teacher-portal-browser.mjs
+          node qa/teacher-class-creation-browser.mjs
       - name: Verify actual Tutor simple and grouped explanation entrypoints
         env:
           VITE_UNIFIED_TUTOR_EXPLAIN_ENABLED: 'true'
@@ -231,6 +232,7 @@ jobs:
           QA_BASE_URL=http://127.0.0.1:8090 node qa/tutor-entry-browser.mjs
           QA_BASE_URL=http://127.0.0.1:8090 node qa/unified-explain-mobile-browser.mjs
           QA_BASE_URL=http://127.0.0.1:8090 node qa/decision-journey-browser.mjs
+          QA_BASE_URL=http://127.0.0.1:8090 node qa/multiplication-curriculum-browser.mjs
       - name: Verify standalone demo in production preview server
         run: |
           npm run build

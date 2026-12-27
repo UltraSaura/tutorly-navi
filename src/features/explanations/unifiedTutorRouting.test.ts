@@ -21,6 +21,13 @@ const skillMatch = (overrides: Partial<CurriculumSkillMatch> = {}): CurriculumSk
 });
 
 describe('unified Tutor routing', () => {
+  it('requires an operation-compatible objective when resolving an actual exercise', () => {
+    const profile = { countryCode: 'fr', grade: 'CM1', subject: 'math', expression: '33 × 6' };
+    expect(selectUniqueTutorSkillMatch([skillMatch({ objectiveText: 'Poser une multiplication' })], profile)?.objectiveId).toBe('objective-1');
+    expect(selectUniqueTutorSkillMatch([skillMatch({ objectiveText: 'Poser une addition' })], profile)).toBeNull();
+    expect(selectUniqueTutorSkillMatch([skillMatch()], profile)).toBeNull();
+  });
+
   it('enables only when the flag and an allowed preview or dev host are both present', () => {
     expect(isUnifiedTutorExplainEnabledFor(true, 'tutorly-navi-abc-stuwy.vercel.app', false)).toBe(true);
     expect(isUnifiedTutorExplainEnabledFor(false, 'tutorly-navi-abc-stuwy.vercel.app', false)).toBe(false);
